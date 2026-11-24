@@ -36,6 +36,9 @@ Developers of fitness, nutrition, health, grocery, recipe and food research soft
 - Mandatory AI, accounts, subscriptions or project-operated server.
 - Tracking global quota consumption across devices or instances.
 
+## 1.6 Repository Visibility & Open-source Release
+The repository will remain private until the MVP is complete, then be made public. Develop from the outset as an open-source project, including public-ready documentation, code quality, and repository hygiene. Select the open-source license before public release. Do not commit credentials or other secrets, including during private development.
+
 ## Analysis roadmap
 1. Product Definition — complete
 2. Functional Requirements — complete
