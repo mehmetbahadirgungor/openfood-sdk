@@ -45,7 +45,7 @@ The repository will remain private until the MVP is complete, then be made publi
 3. Non-functional Requirements — complete
 4. Common Data Model — complete
 5. Provider Architecture — complete
-6. Multi-language SDK Architecture — pending
+6. Multi-language SDK Architecture — complete
 7. Security & License Compliance — pending
 8. MVP Scope — pending
 9. Testing & Distribution — pending
