@@ -18,6 +18,8 @@ Status: **POC-001–006 pass on Linux x64; POC-007 is partial; POC-008 is blocke
 
 The tests exercised the native Linux x64 path only. They do not establish macOS, Windows, iOS, Android, browser, or other CPU architecture support.
 
+The earlier interactive Linux run also printed `PASS POC-004B: separate native Rust providers via Dart FFI`. Dart forwarded callbacks to the two libraries using explicit paths. That run exercised the successful ABI version check, repeated searches and removal from a shared registry. Direct Rust plugin loading and automatic native asset discovery remain unverified.
+
 ## Environment and reruns
 
 | Tool | Version / state |
