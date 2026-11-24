@@ -1,6 +1,6 @@
 # Binding & Packaging Proof of Concept
 
-Status: in progress, 2026-11-24. POC-001–003 passed on Linux x64; POC-004A passed on Linux x64; POC-004B and POC-005–008 remain unverified.
+Status: in progress, 2026-11-24. POC-001–003 passed on Linux x64; POC-004A and POC-004B passed on Linux x64; POC-005–008 remain unverified.
 
 | ID | Acceptance criterion |
 |---|---|
@@ -27,7 +27,7 @@ Do not treat a callback smoke test as proof of persistent provider registration,
 | POC-002 | PASS — Rust invokes Dart callback |
 | POC-003 | PASS — Rust awaits asynchronous Dart callback |
 | POC-004A | PASS — separate local Dart packages, retained callbacks, repeated queries and basic registration/removal |
-| POC-004B | Pending — separately compiled Rust provider libraries |
+| POC-004B | PASS — two independently compiled native Rust libraries, C ABI via Dart FFI, same Rust registry |
 | POC-005 | Pending |
 | POC-006 | Pending |
 | POC-007 | Pending |
@@ -37,3 +37,6 @@ Evidence and environment: [Experiment 01 results](../experiments/dart-binding/RE
 
 ### Experiment 02 — 2026-11-24
 User ran experiments/dart-binding/run-packages.sh on the existing Linux x64 Flutter experiment. Both local path packages resolved, bindings generated, native app built, and runtime printed `PASS POC-004A: separate Dart packages and retained callbacks`. The test covers basic registration, repeated queries and removal. It does not verify separately compiled Rust provider libraries, registry publication, in-flight removal, safe cancellation or cross-platform support.
+
+### Experiment 03 — 2026-11-24
+User ran experiments/dart-binding/run-native-packages.sh on Linux x64. Both Rust cdylibs were compiled separately, the Flutter application built, and runtime printed `PASS POC-004B: separate native Rust providers via Dart FFI`. The experiment verified repeated queries (ASCII, UTF-8 and empty strings), C-compatible buffer exchange, ABI version checks on the successful path, registration and removal using a shared core registry. Provider libraries were manually built and loaded using explicit paths, with Dart forwarding callbacks into each library. This is not a direct Rust-to-Rust dynamic plugin test, proof of production async HTTP providers, automatic native asset distribution, or evidence of other platform compatibility. POC-007 remains pending.
