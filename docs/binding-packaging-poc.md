@@ -1,6 +1,6 @@
 # Binding & Packaging Proof of Concept
 
-Status: in progress, 2026-11-24. POC-001–003 passed on Linux x64; POC-004–008 remain unverified.
+Status: in progress, 2026-11-24. POC-001–003 passed on Linux x64; POC-004A passed on Linux x64; POC-004B and POC-005–008 remain unverified.
 
 | ID | Acceptance criterion |
 |---|---|
@@ -26,10 +26,14 @@ Do not treat a callback smoke test as proof of persistent provider registration,
 | POC-001 | PASS — Dart to Rust echo |
 | POC-002 | PASS — Rust invokes Dart callback |
 | POC-003 | PASS — Rust awaits asynchronous Dart callback |
-| POC-004 | Pending |
+| POC-004A | PASS — separate local Dart packages, retained callbacks, repeated queries and basic registration/removal |
+| POC-004B | Pending — separately compiled Rust provider libraries |
 | POC-005 | Pending |
 | POC-006 | Pending |
 | POC-007 | Pending |
 | POC-008 | Pending (browser) |
 
 Evidence and environment: [Experiment 01 results](../experiments/dart-binding/README.md#recorded-result--2026-11-24). These results do not imply equivalent support on other platforms or languages.
+
+### Experiment 02 — 2026-11-24
+User ran experiments/dart-binding/run-packages.sh on the existing Linux x64 Flutter experiment. Both local path packages resolved, bindings generated, native app built, and runtime printed `PASS POC-004A: separate Dart packages and retained callbacks`. The test covers basic registration, repeated queries and removal. It does not verify separately compiled Rust provider libraries, registry publication, in-flight removal, safe cancellation or cross-platform support.
