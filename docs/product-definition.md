@@ -43,7 +43,7 @@ The repository will remain private until the MVP is complete, then be made publi
 1. Product Definition — complete
 2. Functional Requirements — complete
 3. Non-functional Requirements — complete
-4. Common Data Model — pending
+4. Common Data Model — complete
 5. Provider Architecture — pending
 6. Multi-language SDK Architecture — pending
 7. Security & License Compliance — pending
