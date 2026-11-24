@@ -47,7 +47,7 @@ The repository will remain private until the MVP is complete, then be made publi
 5. Provider Architecture — complete
 6. Multi-language SDK Architecture — complete
 7. Security & License Compliance — complete
-8. MVP Scope — pending
+8. MVP Scope — complete
 9. Testing & Distribution — pending
 
-Initial MVP direction (not a finalized scope): Rust core, Open Food Facts, USDA FoodData Central and Dart SDK. Validate asynchronous Dart-to-Rust custom provider callbacks in a proof of concept before promising equivalent support across bindings.
+Approved MVP scope: Rust core, Open Food Facts, USDA FoodData Central, and SDKs for Rust, Dart/Flutter, Python, JavaScript/TypeScript, Swift, Kotlin/Java and C#. See docs/mvp-scope.md. Validate asynchronous Dart-to-Rust custom provider callbacks in a proof of concept before promising equivalent support across bindings.
