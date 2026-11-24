@@ -19,7 +19,7 @@ An open-source, provider-agnostic, extensible, cross-language SDK for unified ac
 Developers of fitness, nutrition, health, grocery, recipe and food research software, and other consumers of food data.
 
 ## 1.4 Core Principles
-- Open source; no proprietary SDK dependency required. Exact license selection remains open (MIT or Apache-2.0 discussed).
+- Open source; no proprietary SDK dependency required. Approved source code license: MIT OR Apache-2.0.
 - Independence from individual applications and providers.
 - No mandatory project-operated central server; consumers may use their own backend.
 - Live access to source APIs and developer-provided data sources.
@@ -37,7 +37,7 @@ Developers of fitness, nutrition, health, grocery, recipe and food research soft
 - Tracking global quota consumption across devices or instances.
 
 ## 1.6 Repository Visibility & Open-source Release
-The repository will remain private until the MVP is complete, then be made public. Develop from the outset as an open-source project, including public-ready documentation, code quality, and repository hygiene. Select the open-source license before public release. Do not commit credentials or other secrets, including during private development.
+The repository will remain private until the MVP is complete, then be made public. Develop from the outset as an open-source project, including public-ready documentation, code quality, and repository hygiene. Include the approved MIT OR Apache-2.0 license texts before public release. Do not commit credentials or other secrets, including during private development.
 
 ## Analysis roadmap
 1. Product Definition — complete
@@ -46,7 +46,7 @@ The repository will remain private until the MVP is complete, then be made publi
 4. Common Data Model — complete
 5. Provider Architecture — complete
 6. Multi-language SDK Architecture — complete
-7. Security & License Compliance — pending
+7. Security & License Compliance — complete
 8. MVP Scope — pending
 9. Testing & Distribution — pending
 
