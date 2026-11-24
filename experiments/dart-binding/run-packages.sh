@@ -30,35 +30,47 @@ Future<String> search(String query) async {
   return '$provider:' + query;
 }
 DART
-  flutter pub add "$package" --path="poc_packages/$package"
+  if ! grep -qE "^  $package:" pubspec.yaml; then
+    flutter pub add --offline "$package" --path="poc_packages/$package"
+  fi
 done
 
 cat > rust/src/api/poc_registry.rs <<'RUST'
 use flutter_rust_bridge::DartFnFuture;
 use std::collections::BTreeMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 
 type Callback = Arc<dyn Fn(String) -> DartFnFuture<String> + Send + Sync + 'static>;
 
-// Experiment-only global registry, not the production instance architecture.
-static PROVIDERS: LazyLock<Mutex<BTreeMap<String, Callback>>> =
-    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+// Each SDK instance owns its callbacks. This is an experiment-only model of the
+// approved per-instance lifecycle, not production SDK code.
+pub struct PocRegistry {
+    providers: Mutex<BTreeMap<String, Callback>>,
+}
+
+pub fn poc_registry_create() -> PocRegistry {
+    PocRegistry {
+        providers: Mutex::new(BTreeMap::new()),
+    }
+}
 
 pub async fn poc_package_register(
+    registry: &PocRegistry,
     id: String,
     callback: impl Fn(String) -> DartFnFuture<String> + Send + Sync + 'static,
 ) -> bool {
-    let mut registry = PROVIDERS.lock().expect("registry lock");
-    if registry.contains_key(&id) {
+    let mut providers = registry.providers.lock().expect("registry lock");
+    if providers.contains_key(&id) {
         return false;
     }
-    registry.insert(id, Arc::new(callback));
+    providers.insert(id, Arc::new(callback));
     true
 }
 
-pub async fn poc_package_search(query: String) -> Vec<String> {
+pub async fn poc_package_search(registry: &PocRegistry, query: String) -> Vec<String> {
     // Clone handles, never hold a synchronous mutex across an await.
-    let callbacks: Vec<Callback> = PROVIDERS
+    let callbacks: Vec<Callback> = registry
+        .providers
         .lock()
         .expect("registry lock")
         .values()
@@ -71,11 +83,33 @@ pub async fn poc_package_search(query: String) -> Vec<String> {
     results
 }
 
-pub async fn poc_package_remove(id: String) -> bool {
-    let removed = PROVIDERS.lock().expect("registry lock").remove(&id);
+pub async fn poc_package_remove(registry: &PocRegistry, id: String) -> bool {
+    let removed = registry.providers.lock().expect("registry lock").remove(&id);
     removed.is_some()
 }
 RUST
+
+if ! grep -q '^anyhow =' rust/Cargo.toml; then
+  sed -i '/^flutter_rust_bridge =/a anyhow = "1"' rust/Cargo.toml
+fi
+if ! grep -q 'pub async fn poc_provider_call' rust/src/api/simple.rs; then
+  cat >> rust/src/api/simple.rs <<'RUST'
+
+pub async fn poc_provider_call(
+    query: String,
+    callback: impl Fn(String) -> DartFnFuture<String>,
+) -> anyhow::Result<String> {
+    let response = callback(query).await;
+    if let Some(message) = response.strip_prefix("error:") {
+        anyhow::bail!(message.to_owned());
+    }
+    let Some(value) = response.strip_prefix("ok:") else {
+        anyhow::bail!("invalid provider response envelope");
+    };
+    Ok(value.to_owned())
+}
+RUST
+fi
 
 if ! grep -q '^pub mod poc_registry;' rust/src/api/mod.rs; then
   printf '\npub mod poc_registry;\n' >> rust/src/api/mod.rs
@@ -100,26 +134,27 @@ Future<void> main() async {
   String result;
   try {
     await RustLib.init();
-    check(await pocPackageRegister(id: 'off', callback: off.search),
+    final registry = await pocRegistryCreate();
+    check(await pocPackageRegister(registry: registry, id: 'off', callback: off.search),
         'OFF registration failed');
-    check(await pocPackageRegister(id: 'usda', callback: usda.search),
+    check(await pocPackageRegister(registry: registry, id: 'usda', callback: usda.search),
         'USDA registration failed');
 
-    final first = await pocPackageSearch(query: 'apple')
+    final first = await pocPackageSearch(registry: registry, query: 'apple')
         .timeout(const Duration(seconds: 10));
     check(first.join(',') == 'off:apple,usda:apple', 'Unexpected first results: $first');
 
-    final second = await pocPackageSearch(query: 'milk')
+    final second = await pocPackageSearch(registry: registry, query: 'milk')
         .timeout(const Duration(seconds: 10));
     check(second.join(',') == 'off:milk,usda:milk', 'Unexpected second results: $second');
 
-    check(await pocPackageRemove(id: 'off'), 'OFF removal failed');
-    final third = await pocPackageSearch(query: 'rice')
+    check(await pocPackageRemove(registry: registry, id: 'off'), 'OFF removal failed');
+    final third = await pocPackageSearch(registry: registry, query: 'rice')
         .timeout(const Duration(seconds: 10));
     check(third.join(',') == 'usda:rice', 'Unexpected third results: $third');
 
-    check(await pocPackageRemove(id: 'usda'), 'USDA removal failed');
-    check((await pocPackageSearch(query: 'rice')
+    check(await pocPackageRemove(registry: registry, id: 'usda'), 'USDA removal failed');
+    check((await pocPackageSearch(registry: registry, query: 'rice')
         .timeout(const Duration(seconds: 10))).isEmpty, 'Registry not empty');
     result = 'PASS POC-004A: separate Dart packages and retained callbacks';
   } catch (error, stack) {
@@ -132,4 +167,4 @@ Future<void> main() async {
 DART
 
 flutter_rust_bridge_codegen generate
-flutter run -d linux -t lib/poc_packages.dart
+flutter build linux --release --no-pub -t lib/poc_packages.dart

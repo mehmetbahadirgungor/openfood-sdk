@@ -1,0 +1,11 @@
+{
+  "name": "openfood-poc-provider-off",
+  "version": "0.0.1",
+  "description": "Independent experimental OFF provider package",
+  "main": "index.cjs",
+  "files": ["index.cjs", "native/libpoc_native_off.so"],
+  "peerDependencies": {
+    "openfood-poc-core": "0.0.1"
+  },
+  "license": "MIT OR Apache-2.0"
+}

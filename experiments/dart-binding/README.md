@@ -1,42 +1,55 @@
-# Experiment 01 — Dart/Rust asynchronous callback smoke test
+# Dart / Rust binding and provider-package experiments
 
-Status: PASS on native Linux (2026-11-24). Scope: POC-001–003 only.
-
-This disposable Flutter app checks a Dart-to-Rust call and a Dart-defined asynchronous mock provider callback invoked and awaited by Rust. It does not implement production SDK code, a persistent provider registry or independent packages.
+Status on Linux x64, 2026-11-24: POC-001–006 PASS; POC-007 runtime check PARTIAL; POC-008 BLOCKED. All code generated or written here is disposable experimental code, not the production SDK.
 
 ## Prerequisites
-- A working Flutter Linux desktop development environment (check `flutter doctor -v`).
-- Rust/Cargo.
-- Flutter Rust Bridge generator 2.13.0 (candidate version for this experiment, not a final project dependency).
+
+- Flutter 3.50.0-0.3.pre and Dart 3.15.0-122.0.dev.
+- Rust/Cargo 1.96.0.
+- `flutter_rust_bridge_codegen` 2.13.0.
+- Linux desktop build dependencies for the native Flutter release build.
+
+Install the candidate generator with:
 
 ```bash
 cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
 ```
 
-Run from the repository root:
+## Run
+
+From the repository root, create the initial isolated app. It prints the temporary directory and normally starts the Linux Flutter UI for POC-001–003:
 
 ```bash
 bash experiments/dart-binding/run.sh
 ```
 
-The script generates an isolated temporary application outside the repository using the official FRB generator, adds experimental Rust functions and a Dart test UI, regenerates bindings and starts the Linux app. No provider credentials or live API calls are needed. The temporary directory is printed for inspection and retained for debugging.
+Capture the printed app directory, then add independent Dart provider packages, generate bindings and build the Linux app:
 
-Expected UI and terminal output: `PASS POC-001/002/003`. A failed build, timeout or mismatch is not a pass. Close the app after recording the outcome.
+```bash
+bash experiments/dart-binding/run-packages.sh /path/to/openfood_binding_poc
+```
 
-Record Flutter, Rust and codegen versions and any errors. The generated project and build artifacts are not production sources.
+Add two independently compiled Rust provider libraries, build the native app and run the headless acceptance harness:
 
-References:
-- https://cjycode.com/flutter_rust_bridge/quickstart
-- https://cjycode.com/flutter_rust_bridge/guides/direction/rust-call-dart
+```bash
+bash experiments/dart-binding/run-native-packages.sh /path/to/openfood_binding_poc
+```
 
-## Recorded result — 2026-11-24
+The headless runner needs the Flutter/Dart SDK, but removes Cargo and Rust from the consumer process `PATH`. The desktop app executable itself was built successfully; this environment could not open a display, so the runtime checks use the Dart VM against the generated native library.
 
-User-reported execution on EndeavourOS/Linux x64:
-- Rust 1.96.0; Cargo 1.96.0.
-- Flutter 3.50.0-0.3.pre (user branch, b77d0517a2); Dart 3.15.0-122.0.dev.
-- Flutter Rust Bridge codegen 2.13.0.
-- Initial generation omitted poc_roundtrip when DartFnFuture was referenced via a fully qualified path. Importing DartFnFuture directly and enabling stop_on_error resolved generation. The generated Dart API contained pocRoundtrip; Linux debug build succeeded.
-- Observed runtime output: `PASS POC-001/002/003`.
-- Nonfatal cursor-theme warning appeared.
+## Checks and recorded result
 
-The current repository script already incorporates the corrected import, stop_on_error and a generated-function check. The successful run used the manually corrected temporary project; a clean run of the current script has not been independently verified. This result establishes an asynchronous callback smoke test only, not persistent registration, independent packages, lifecycle, error propagation, mobile or web compatibility.
+`headless-runtime.dart` checks:
+
+- POC-001–003: Rust call, callback into Dart and awaited asynchronous callback.
+- POC-004A: independent Dart provider packages, per-instance callback registry, duplicate IDs, repeated/empty/UTF-8 queries, and removal.
+- POC-004B: separate Rust `cdylib`s loaded through `dart:ffi` using ABI version `1` and caller-owned byte buffers.
+- POC-005: same provider ID in independent registries; removal excludes new calls while a blocked callback already in flight completes.
+- POC-006: callback exception caught at the Dart edge, error envelope mapped to a Rust `anyhow::Result` error and returned to Dart.
+- POC-007 runtime portion: prebuilt libraries still run with Cargo/Rust removed from runtime `PATH`.
+
+On 2026-11-24 the Linux release build and headless runtime all passed. Directly throwing an exception from a Dart callback initially caused the FRB Rust worker to panic. Keep foreign callback errors inside an explicit result/error envelope; do not let exceptions unwind across the binding.
+
+POC-007 remains partial because Cargokit compiled the core from source during the Flutter build (`Precompiled binaries are disabled`). A consumer installing a release package with prebuilt core binaries was not tested. POC-008 was not built: the Rust WebAssembly target, `wasm-pack` and matching Flutter Web SDK were unavailable, and network DNS prevented installation. See [the main POC report](../../docs/binding-packaging-poc.md#unresolved-blockers-and-reproducible-validation-procedures).
+
+The full test matrix, platform limits and architectural findings are in [docs/binding-packaging-poc.md](../../docs/binding-packaging-poc.md).

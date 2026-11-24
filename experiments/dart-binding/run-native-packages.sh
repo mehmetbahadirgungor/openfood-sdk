@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [[ $# -ne 1 ]]; then
   echo "Usage: bash run-native-packages.sh /path/to/openfood_binding_poc" >&2
@@ -66,6 +67,7 @@ RUST
   cat > "$root/lib/$package.dart" <<DART
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:ffi/ffi.dart';
 
@@ -74,7 +76,15 @@ typedef _NativeSearch = IntPtr Function(
 typedef _DartSearch = int Function(
     Pointer<Uint8>, int, Pointer<Uint8>, int);
 
-final _library = DynamicLibrary.open(const String.fromEnvironment('$key'));
+DynamicLibrary _loadLibrary() {
+  final path = Platform.environment['$key'];
+  if (path == null || path.isEmpty) {
+    throw StateError('Set $key to the independent native provider library path');
+  }
+  return DynamicLibrary.open(path);
+}
+
+final _library = _loadLibrary();
 final _version = _library.lookupFunction<Uint32 Function(), int Function()>(
     'poc_abi_version');
 final _search = _library.lookupFunction<_NativeSearch, _DartSearch>('poc_search');
@@ -96,7 +106,9 @@ Future<String> search(String query) async {
   }
 }
 DART
-  flutter pub add "$package" --path="poc_packages/$package"
+  if ! grep -qE "^  $package:" pubspec.yaml; then
+    flutter pub add --offline "$package" --path="poc_packages/$package"
+  fi
 done
 
 cat > lib/poc_native_packages.dart <<'DART'
@@ -115,22 +127,23 @@ Future<void> main() async {
   String result;
   try {
     await RustLib.init();
-    check(await pocPackageRegister(id: 'off', callback: off.search),
+    final registry = await pocRegistryCreate();
+    check(await pocPackageRegister(registry: registry, id: 'off', callback: off.search),
         'OFF registration failed');
-    check(await pocPackageRegister(id: 'usda', callback: usda.search),
+    check(await pocPackageRegister(registry: registry, id: 'usda', callback: usda.search),
         'USDA registration failed');
     for (final query in ['apple', 'süt', '']) {
-      final values = await pocPackageSearch(query: query)
+      final values = await pocPackageSearch(registry: registry, query: query)
           .timeout(const Duration(seconds: 10));
       check(values.join(',') == 'off:$query,usda:$query',
           'Unexpected native results: $values');
     }
-    check(await pocPackageRemove(id: 'off'), 'OFF removal failed');
-    final remaining = await pocPackageSearch(query: 'rice')
+    check(await pocPackageRemove(registry: registry, id: 'off'), 'OFF removal failed');
+    final remaining = await pocPackageSearch(registry: registry, query: 'rice')
         .timeout(const Duration(seconds: 10));
     check(remaining.join(',') == 'usda:rice', 'Unexpected remaining results');
-    check(await pocPackageRemove(id: 'usda'), 'USDA removal failed');
-    check((await pocPackageSearch(query: 'rice')).isEmpty, 'Registry not empty');
+    check(await pocPackageRemove(registry: registry, id: 'usda'), 'USDA removal failed');
+    check((await pocPackageSearch(registry: registry, query: 'rice')).isEmpty, 'Registry not empty');
     result = 'PASS POC-004B: separate native Rust providers via Dart FFI';
   } catch (error, stack) {
     result = 'FAIL POC-004B: $error';
@@ -141,6 +154,5 @@ Future<void> main() async {
 }
 DART
 
-flutter run -d linux -t lib/poc_native_packages.dart \
-  --dart-define="POC_NATIVE_OFF=$PWD/poc_packages/poc_native_off/native/libpoc_native_off.so" \
-  --dart-define="POC_NATIVE_USDA=$PWD/poc_packages/poc_native_usda/native/libpoc_native_usda.so"
+flutter build linux --release --no-pub -t lib/poc_native_packages.dart
+bash "$script_dir/run-headless.sh" "$PWD"

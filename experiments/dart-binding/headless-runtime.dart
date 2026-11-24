@@ -1,0 +1,157 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
+    show ExternalLibrary;
+import 'package:poc_native_off/poc_native_off.dart' as nativeOff;
+import 'package:poc_native_usda/poc_native_usda.dart' as nativeUsda;
+import 'package:poc_off/poc_off.dart' as off;
+import 'package:poc_usda/poc_usda.dart' as usda;
+
+import 'src/rust/api/poc_registry.dart';
+import 'src/rust/api/simple.dart';
+import 'src/rust/frb_generated.dart';
+
+void check(bool condition, String message) {
+  if (!condition) throw StateError(message);
+}
+
+Future<String> safeProviderCall(
+  Future<String> Function(String) provider,
+  String query,
+) async {
+  try {
+    return 'ok:${await provider(query)}';
+  } catch (error) {
+    return 'error:$error';
+  }
+}
+
+Future<void> main() async {
+  final corePath = Platform.environment['OPENFOOD_RUST_LIB'];
+  check(corePath != null && corePath.isNotEmpty,
+      'Set OPENFOOD_RUST_LIB to the built core library.');
+
+  await RustLib.init(externalLibrary: ExternalLibrary.open(corePath!));
+  try {
+    final registry = await pocRegistryCreate();
+    final isolatedRegistry = await pocRegistryCreate();
+    check(await pocEcho(query: 'apple') == 'rust:apple', 'POC-001 failed');
+
+    var callbackCount = 0;
+    final roundtrip = await pocRoundtrip(
+      query: 'apple',
+      callback: (query) async {
+        callbackCount++;
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        return 'dart-provider:$query';
+      },
+    ).timeout(const Duration(seconds: 10));
+    check(roundtrip == 'rust:dart-provider:apple' && callbackCount == 1,
+        'POC-002/003 failed: $roundtrip ($callbackCount callbacks)');
+
+    check(await pocPackageRegister(registry: registry, id: 'off', callback: off.search),
+        'Dart OFF package registration failed');
+    check(await pocPackageRegister(registry: registry, id: 'usda', callback: usda.search),
+        'Dart USDA package registration failed');
+    check(!await pocPackageRegister(registry: registry, id: 'off', callback: usda.search),
+        'Duplicate registration was accepted');
+    check(await pocPackageRegister(
+        registry: isolatedRegistry, id: 'off', callback: usda.search),
+        'An independent SDK instance could not register the same provider id');
+    check((await pocPackageSearch(registry: isolatedRegistry, query: 'instance-b'))
+            .join('|') == 'usda:instance-b',
+        'Independent registry did not retain its own provider');
+
+    for (final query in ['apple', 'süt', '']) {
+      final values = await pocPackageSearch(registry: registry, query: query)
+          .timeout(const Duration(seconds: 10));
+      check(values.join('|') == 'off:$query|usda:$query',
+          'POC-004A returned $values for $query');
+    }
+    check(await pocPackageRemove(registry: registry, id: 'off'), 'Dart OFF removal failed');
+    check(!await pocPackageRemove(registry: registry, id: 'off'), 'Missing removal returned true');
+    check((await pocPackageSearch(registry: registry, query: 'rice')).join('|') == 'usda:rice',
+        'Dart provider removal left it registered');
+    check(await pocPackageRemove(registry: registry, id: 'usda'), 'Dart USDA removal failed');
+    check((await pocPackageSearch(registry: registry, query: 'rice')).isEmpty,
+        'Dart provider registry was not empty');
+    check(await pocPackageRemove(registry: isolatedRegistry, id: 'off'),
+        'Independent registry cleanup failed');
+    check((await pocPackageSearch(registry: isolatedRegistry, query: 'rice')).isEmpty,
+        'Independent registry did not clean up');
+    print('PASS POC-001/002/003/004A: Dart/Rust, packages, and per-instance isolation');
+
+    check(await pocPackageRegister(registry: registry, id: 'native-off', callback: nativeOff.search),
+        'Native OFF package registration failed');
+    check(
+        await pocPackageRegister(registry: registry, id: 'native-usda', callback: nativeUsda.search),
+        'Native USDA package registration failed');
+    for (final query in ['apple', 'süt', '']) {
+      final values = await pocPackageSearch(registry: registry, query: query)
+          .timeout(const Duration(seconds: 10));
+      check(values.join('|') == 'off:$query|usda:$query',
+          'POC-004B returned $values for $query');
+    }
+    check(await pocPackageRemove(registry: registry, id: 'native-off'), 'Native OFF removal failed');
+    check(await pocPackageRemove(registry: registry, id: 'native-usda'),
+        'Native USDA removal failed');
+    check((await pocPackageSearch(registry: registry, query: 'rice')).isEmpty,
+        'Native provider registry was not empty');
+    print('PASS POC-004B: independently compiled Rust provider libraries');
+
+    final entered = Completer<void>();
+    final release = Completer<String>();
+    check(
+        await pocPackageRegister(
+          registry: registry,
+          id: 'slow',
+          callback: (query) {
+            if (!entered.isCompleted) entered.complete();
+            return release.future;
+          },
+        ),
+        'Slow provider registration failed');
+    final inFlight = pocPackageSearch(registry: registry, query: 'slow')
+        .timeout(const Duration(seconds: 10));
+    await entered.future.timeout(const Duration(seconds: 10));
+    check(await pocPackageRemove(registry: registry, id: 'slow'), 'In-flight removal failed');
+    check((await pocPackageSearch(registry: registry, query: 'after-remove')).isEmpty,
+        'A new query targeted the removed provider');
+    release.complete('slow:completed');
+    check((await inFlight).join() == 'slow:completed',
+        'Removal invalidated a callback already in flight');
+    print('PASS POC-005: removal excludes new calls and retains in-flight callback');
+
+    final providerValue = await pocProviderCall(
+      query: 'soup',
+      callback: (query) => safeProviderCall(off.search, query),
+    ).timeout(const Duration(seconds: 10));
+    check(providerValue == 'off:soup',
+        'Successful provider response was not decoded: $providerValue');
+
+    Object? providerError;
+    try {
+      await pocProviderCall(
+        query: 'error',
+        callback: (query) => safeProviderCall(
+          (_) async => throw StateError('poc-provider-error'),
+          query,
+        ),
+      ).timeout(
+        const Duration(seconds: 10),
+      );
+    } catch (error) {
+      providerError = error;
+    }
+    check(providerError?.toString().contains('poc-provider-error') ?? false,
+        'Provider error did not cross Rust/Dart boundary: $providerError');
+    print('PASS POC-006: callback errors are enveloped and returned as Rust errors');
+
+    if (Platform.environment['POC_NO_RUST_TOOLCHAIN'] == '1') {
+      print('PASS POC-007-runtime: prebuilt native artifacts run without Rust tooling');
+    }
+  } finally {
+    RustLib.dispose();
+  }
+}

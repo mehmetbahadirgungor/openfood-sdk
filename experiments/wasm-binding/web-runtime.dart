@@ -1,0 +1,116 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:poc_off/poc_off.dart' as off;
+
+import 'src/rust/api/poc_registry.dart';
+import 'src/rust/api/simple.dart';
+import 'src/rust/frb_generated.dart';
+
+void check(bool condition, String message) {
+  if (!condition) throw StateError(message);
+}
+
+Future<String> safeProviderCall(
+  Future<String> Function(String) provider,
+  String query,
+) async {
+  try {
+    return 'ok:${await provider(query)}';
+  } catch (error) {
+    return 'error:$error';
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  String result;
+  try {
+    await RustLib.init();
+    check(await pocEcho(query: 'apple') == 'rust:apple', 'POC-001 failed');
+
+    var callbackCount = 0;
+    final callbackResult = await pocRoundtrip(
+      query: 'apple',
+      callback: (query) async {
+        callbackCount++;
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        return 'web-provider:$query';
+      },
+    ).timeout(const Duration(seconds: 10));
+    check(callbackResult == 'rust:web-provider:apple' && callbackCount == 1,
+        'POC-002/003 failed: $callbackResult ($callbackCount callbacks)');
+
+    final registry = await pocRegistryCreate();
+    final isolatedRegistry = await pocRegistryCreate();
+    check(await pocPackageRegister(registry: registry, id: 'off', callback: off.search),
+        'OFF registration failed');
+    check(await pocPackageRegister(
+        registry: isolatedRegistry, id: 'off', callback: off.search),
+        'Independent registry registration failed');
+    for (final query in ['apple', 'süt', '']) {
+      final values = await pocPackageSearch(registry: registry, query: query)
+          .timeout(const Duration(seconds: 10));
+      check(values.join('|') == 'off:$query', 'Provider result mismatch: $values');
+    }
+    check(await pocPackageRemove(registry: registry, id: 'off'),
+        'Provider removal failed');
+    check((await pocPackageSearch(registry: registry, query: 'rice')).isEmpty,
+        'Removed provider received a new query');
+    check((await pocPackageSearch(registry: isolatedRegistry, query: 'pear'))
+            .join('|') == 'off:pear',
+        'Registry instances were not isolated');
+    check(await pocPackageRemove(registry: isolatedRegistry, id: 'off'),
+        'Independent provider removal failed');
+
+    final entered = Completer<void>();
+    final release = Completer<String>();
+    check(await pocPackageRegister(
+        registry: registry,
+        id: 'slow',
+        callback: (_) {
+          if (!entered.isCompleted) entered.complete();
+          return release.future;
+        }), 'Slow provider registration failed');
+    final inFlight = pocPackageSearch(registry: registry, query: 'slow')
+        .timeout(const Duration(seconds: 10));
+    await entered.future.timeout(const Duration(seconds: 10));
+    check(await pocPackageRemove(registry: registry, id: 'slow'),
+        'In-flight provider removal failed');
+    check((await pocPackageSearch(registry: registry, query: 'after-remove')).isEmpty,
+        'Removed provider received a new operation');
+    release.complete('slow:completed');
+    check((await inFlight).join() == 'slow:completed',
+        'In-flight callback was not retained');
+
+    final success = await pocProviderCall(
+      query: 'soup',
+      callback: (query) => safeProviderCall(off.search, query),
+    ).timeout(const Duration(seconds: 10));
+    check(success == 'off:soup', 'Successful callback result mismatch: $success');
+    Object? providerError;
+    try {
+      await pocProviderCall(
+        query: 'error',
+        callback: (query) => safeProviderCall(
+          (_) async => throw StateError('poc-web-provider-error'),
+          query,
+        ),
+      ).timeout(const Duration(seconds: 10));
+    } catch (error) {
+      providerError = error;
+    }
+    check(providerError?.toString().contains('poc-web-provider-error') ?? false,
+        'Callback error did not cross the Rust/Dart boundary: $providerError');
+
+    result = 'PASS POC-001/002/003/004A/005/006: browser Flutter/WASM runtime';
+  } catch (error, stack) {
+    result = 'FAIL browser Flutter/WASM runtime: $error';
+    debugPrintStack(stackTrace: stack);
+  }
+  debugPrint(result);
+  runApp(Directionality(
+    textDirection: TextDirection.ltr,
+    child: Center(child: Text(result)),
+  ));
+}

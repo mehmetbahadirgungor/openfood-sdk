@@ -1,0 +1,11 @@
+{
+  "name": "openfood-poc-provider-usda",
+  "version": "0.0.1",
+  "description": "Independent experimental USDA provider package",
+  "main": "index.cjs",
+  "files": ["index.cjs", "native/libpoc_native_usda.so"],
+  "peerDependencies": {
+    "openfood-poc-core": "0.0.1"
+  },
+  "license": "MIT OR Apache-2.0"
+}

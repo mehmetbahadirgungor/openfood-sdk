@@ -1,0 +1,9 @@
+{
+  "name": "openfood-poc-core",
+  "version": "0.0.1",
+  "description": "Experimental Node-API binding package for the OpenFood Rust C ABI",
+  "main": "index.cjs",
+  "types": "index.d.ts",
+  "files": ["index.cjs", "index.d.ts", "native/*.node"],
+  "license": "MIT OR Apache-2.0"
+}
