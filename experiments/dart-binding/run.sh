@@ -21,13 +21,15 @@ cd openfood_binding_poc
 
 cat >> rust/src/api/simple.rs <<'RUST'
 
+use flutter_rust_bridge::DartFnFuture;
+
 pub fn poc_echo(query: String) -> String {
     format!("rust:{query}")
 }
 
 pub async fn poc_roundtrip(
     query: String,
-    callback: impl Fn(String) -> flutter_rust_bridge::DartFnFuture<String>,
+    callback: impl Fn(String) -> DartFnFuture<String>,
 ) -> String {
     let response = callback(query).await;
     format!("rust:{response}")
@@ -76,5 +78,7 @@ Future<void> main() async {
 }
 DART
 
+printf '\nstop_on_error: true\n' >> flutter_rust_bridge.yaml
 flutter_rust_bridge_codegen generate
+grep -q 'pocRoundtrip' lib/src/rust/api/simple.dart
 flutter run -d linux
