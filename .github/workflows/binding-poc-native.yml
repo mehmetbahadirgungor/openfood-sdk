@@ -1,12 +1,18 @@
 name: Binding PoC native runtime
 on:
   workflow_dispatch:
+    inputs:
+      windows_jvm_only:
+        description: Run only the Windows Maven consumer
+        type: boolean
+        default: false
   push:
     branches: [binding-poc-validation]
 permissions:
   contents: read
 jobs:
   swift:
+    if: ${{ !inputs.windows_jvm_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +40,7 @@ jobs:
           RUN_IOS_SIM: '1'
         run: bash experiments/uniffi-binding/run-spm-macos.sh
   csharp:
+    if: ${{ !inputs.windows_jvm_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +69,7 @@ jobs:
           RUSTUP_TOOLCHAIN: 1.96.0
         run: bash experiments/native-binding/run.sh
   node:
+    if: ${{ !inputs.windows_jvm_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -88,6 +96,7 @@ jobs:
           tsc --version
           bash experiments/node-binding/napi-rs/run.sh
   python:
+    if: ${{ !inputs.windows_jvm_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -113,7 +122,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+        os: ${{ fromJSON(inputs.windows_jvm_only && '["windows-2025"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
