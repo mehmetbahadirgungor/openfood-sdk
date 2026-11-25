@@ -55,3 +55,4 @@ xcrun simctl bootstatus "$simulator" -b
 xcrun simctl install "$simulator" "$app"
 xcrun simctl launch --console "$simulator" org.openfood.bindingpoc | tee "$work/console.log"
 grep -F 'PASS Swift UniFFI async callbacks, typed errors and instance isolation' "$work/console.log"
+grep -F 'PASS Swift callback replacement and release after in-flight operation' "$work/console.log"

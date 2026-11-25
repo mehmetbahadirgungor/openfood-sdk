@@ -11,6 +11,45 @@ private final class SwiftProvider: Provider {
     }
 }
 
+private actor Gate {
+    private var entered = false
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var release: CheckedContinuation<Void, Never>?
+
+    func pause() async {
+        await withCheckedContinuation { continuation in
+            release = continuation
+            entered = true
+            waiting?.resume()
+            waiting = nil
+        }
+    }
+
+    func waitUntilEntered() async {
+        if !entered {
+            await withCheckedContinuation { waiting = $0 }
+        }
+    }
+
+    func resume() {
+        release?.resume()
+        release = nil
+    }
+}
+
+private final class PausedProvider: Provider {
+    let gate: Gate
+
+    init(gate: Gate) {
+        self.gate = gate
+    }
+
+    func search(query: String) async throws -> String {
+        await gate.pause()
+        return "paused:\(query)"
+    }
+}
+
 @main
 struct Consumer {
     static func main() async throws {
@@ -36,6 +75,27 @@ struct Consumer {
         } catch SearchError.UnknownProvider {}
         let isolated = try await second.search(id: "test", query: "")
         precondition(isolated == "swift:")
+        let gate = Gate()
+        var paused: PausedProvider? = PausedProvider(gate: gate)
+        weak var retained = paused
+        precondition(first.register(id: "test", provider: paused!))
+        paused = nil
+        async let pending = first.search(id: "test", query: "rice")
+        await gate.waitUntilEntered()
+        precondition(first.remove(id: "test"))
+        precondition(retained != nil)
+        precondition(first.register(id: "test", provider: SwiftProvider()))
+        let replacement = try await first.search(id: "test", query: "rice")
+        precondition(replacement == "swift:rice")
+        await gate.resume()
+        let completed = try await pending
+        precondition(completed == "paused:rice")
+        for _ in 0..<100 {
+            if retained == nil { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        precondition(retained == nil)
+        print("PASS Swift callback replacement and release after in-flight operation")
         print("PASS Swift UniFFI async callbacks, typed errors and instance isolation")
     }
 }
