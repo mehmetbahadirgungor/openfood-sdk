@@ -20,7 +20,7 @@ slices=(-library "$build/libopenfood_poc_uniffi.a" -headers "$work/headers")
 if [[ "${BUILD_IOS_SLICES:-0}" == 1 ]]; then
   for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
     rustup target add "$target"
-    cargo rustc --locked --lib --crate-type staticlib --target "$target" --target-dir "$work/target"
+    cargo rustc --locked --no-default-features --lib --crate-type staticlib --target "$target" --target-dir "$work/target"
   done
   mkdir "$work/simulator"
   xcrun lipo -create \
@@ -53,6 +53,12 @@ if [[ "${RUN_IOS_SIM:-0}" == 1 ]]; then
     arm64) simulator_target=aarch64-apple-ios-sim ;;
     x86_64) simulator_target=x86_64-apple-ios ;;
   esac
+  simulator_library="$work/target/$simulator_target/debug/libopenfood_poc_uniffi.a"
+  if [[ ! -f "$simulator_library" ]]; then
+    rustup target add "$simulator_target"
+    cargo rustc --manifest-path "$root/Cargo.toml" --locked --no-default-features \
+      --lib --crate-type staticlib --target "$simulator_target" --target-dir "$work/target"
+  fi
   bash "$root/run-ios-simulator.sh" "$work/generated" \
-    "$work/target/$simulator_target/debug/libopenfood_poc_uniffi.a" "$root/Consumer.swift"
+    "$simulator_library" "$root/Consumer.swift"
 fi
