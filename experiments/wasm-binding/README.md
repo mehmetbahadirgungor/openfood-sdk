@@ -28,3 +28,9 @@ workers. JavaScript evaluation remains disabled.
 
 Set `POC_BROWSER=firefox` to run the same fixtures with the Playwright Firefox
 installation. The explicit garbage-collection checks run in Chromium.
+
+For a subpath deployment, set `POC_BASE_HREF=/openfood/` for the build
+and browser command. Set `POC_CROSS_ORIGIN_ASSETS=1` on the browser
+command to serve the FRB Rust assets from a separate CORS/CORP origin.
+The Flutter consumer installs its Pub packages and builds with Rust tools
+excluded from PATH.

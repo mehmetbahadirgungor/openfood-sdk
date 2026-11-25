@@ -1,21 +1,22 @@
 // The stock FRB 2.13 worker pool discovers its script URL through eval.
-// This fixture uses its explicit constructor and serves the bundle at the origin root.
+// This fixture passes the URL resolved by its static browser bootstrap.
 use flutter_rust_bridge::for_generated::{SimpleThreadPool, lazy_static, wasm_bindgen};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(js_namespace = location, js_name = origin)]
-    static ORIGIN: JsValue;
+    #[wasm_bindgen(js_namespace = globalThis, js_name = openfoodRustWorkerUrl)]
+    static SCRIPT_URL: JsValue;
 }
 
 thread_local! {
     static THREAD_POOL: SimpleThreadPool = {
-        let origin = ORIGIN.as_string().expect("browser origin");
+        let script_url = SCRIPT_URL.as_string().expect("bootstrap supplied Rust script URL");
+        let worker_preamble = format!("globalThis.openfoodRustWorkerUrl = {script_url:?};");
         SimpleThreadPool::new_raw(
             2,
-            format!("{origin}/pkg/rust_lib_openfood_binding_poc.js"),
-            String::new(),
+            script_url,
+            worker_preamble,
             "wasm_bindgen".to_owned(),
         ).expect("create FRB Web workers")
     };

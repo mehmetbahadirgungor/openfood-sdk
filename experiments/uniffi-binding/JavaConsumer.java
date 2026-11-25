@@ -1,8 +1,14 @@
 package poc;
 
 import java.lang.ref.WeakReference;
+import java.util.HashSet;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
@@ -28,6 +34,30 @@ public class JavaConsumer {
         };
         check(client.register("tracked", provider));
         return new WeakReference<>(provider);
+    }
+
+    private static void verifyThreadedCalls(Client client) throws Exception {
+        var workers = Executors.newFixedThreadPool(4);
+        var barrier = new CyclicBarrier(4);
+        List<Future<Long>> calls = new ArrayList<>();
+        try {
+            for (int i = 0; i < 4; i++) {
+                final String query = Integer.toString(i);
+                calls.add(workers.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    check(JavaFacade.search(client, "java", query).equals("new:" + query));
+                    return Thread.currentThread().getId();
+                }));
+            }
+            var threads = new HashSet<Long>();
+            for (var call : calls) {
+                threads.add(call.get(5, TimeUnit.SECONDS));
+            }
+            check(threads.size() == 4);
+        } finally {
+            workers.shutdownNow();
+        }
+        System.out.println("PASS Java shared UniFFI client on four OS threads");
     }
 
     public static void main(String[] args) throws Exception {
@@ -95,6 +125,7 @@ public class JavaConsumer {
                 check(providerFuture.isCancelled());
                 check(client.remove("slow"));
             }
+            verifyThreadedCalls(client);
             WeakReference<Provider> tracked = registerTracked(client);
             check(tracked.get() != null);
             check(client.remove("tracked"));

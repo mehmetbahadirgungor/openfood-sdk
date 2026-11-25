@@ -96,7 +96,21 @@ manifest = manifest.replace(
 )
 pubspec.write_text(manifest)
 PYTHON
-flutter pub get
+flutter_bin="$(command -v flutter)"
+consumer_path="$work/consumer-bin"
+mkdir "$consumer_path"
+for utility in bash sh git dirname basename readlink realpath uname which flock \
+    awk cat chmod cmp cp cut date env file find grep head install ln mkdir mktemp \
+    mv rm sed sleep sort stat tail tar touch tr unzip wc xargs; do
+  executable="$(type -P "$utility" || true)"
+  if [[ -n "$executable" ]]; then ln -s "$executable" "$consumer_path/$utility"; fi
+done
+if PATH="$consumer_path" command -v cargo >/dev/null ||
+   PATH="$consumer_path" command -v rustc >/dev/null; then
+  echo "Rust tooling was visible in the Web consumer stage" >&2
+  exit 1
+fi
+PATH="$consumer_path" "$flutter_bin" pub get
 for package in openfood_poc_web poc_off poc_usda; do
   grep -A7 "^  $package:" pubspec.lock | grep -F "$registry" >/dev/null
   grep -F "GET /archive/$package" "$work/registry.log" >/dev/null
@@ -117,6 +131,8 @@ mv web/pkg "$work/build-pkg"
 cp -r "$installed_core/lib/pkg" web/pkg
 cp "$installed_core/lib/flutter_bootstrap.js" web/flutter_bootstrap.js
 echo 'PASS FRB Web resolved prebuilt core and both provider archives through hosted Pub'
-flutter build web --release --no-web-resources-cdn --no-pub -t lib/poc_web.dart
+PATH="$consumer_path" "$flutter_bin" build web --release --no-web-resources-cdn --no-pub \
+  --base-href "${POC_BASE_HREF:-/}" -t lib/poc_web.dart
+echo "PASS Flutter Web consumer installed and built without Rust tools on PATH"
 echo "Browser bundle: $app/build/web"
 echo "Verify it with: node experiments/wasm-binding/chromium-test.cjs "$app/build/web""

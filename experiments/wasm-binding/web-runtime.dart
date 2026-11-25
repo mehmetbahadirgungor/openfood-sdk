@@ -50,6 +50,11 @@ Future<void> main() async {
     await initializeOpenFood();
     check(await pocEcho(query: 'apple') == 'rust:apple', 'POC-001 failed');
 
+    final packagedClient = await OpenFoodWebClient.create();
+    check(await packagedClient.register('off', off.search), 'Web SDK registration failed');
+    check((await packagedClient.search('apple')).single == 'off:apple', 'Web SDK search failed');
+    check(await packagedClient.remove('off'), 'Web SDK removal failed');
+
     var callbackCount = 0;
     final callbackResult = await pocRoundtrip(
       query: 'apple',
