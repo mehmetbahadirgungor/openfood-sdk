@@ -2,35 +2,20 @@ name: Binding PoC native runtime
 on:
   workflow_dispatch:
     inputs:
-      windows_jvm_only:
-        description: Run only the Windows Maven consumer
-        type: boolean
-        default: false
-      dart_only:
-        description: Run only the portable Dart consumer matrix
-        type: boolean
-        default: false
-      flutter_ios_only:
-        description: Run only the Flutter iOS simulator
-        type: boolean
-        default: false
-      windows_arm_only:
-        description: Run the native Windows ARM64 packages only
-        type: boolean
-        default: false
-      swift_only:
-        description: Run only the SwiftPM and Swift simulator fixtures
-        type: boolean
-        default: false
+      suite:
+        description: Select a binding fixture or the standard host matrix
+        type: choice
+        default: all
+        options: [all, windows-jvm, windows-arm, dart, flutter-ios, swift, rust-ios]
   push:
     branches: [binding-poc-validation]
 permissions:
   contents: read
 env:
-  RUSTUP_TOOLCHAIN: ${{ inputs.windows_arm_only && '1.96.0-aarch64-pc-windows-msvc' || '1.96.0' }}
+  RUSTUP_TOOLCHAIN: ${{ inputs.suite == 'windows-arm' && '1.96.0-aarch64-pc-windows-msvc' || '1.96.0' }}
 jobs:
   swift:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only && !inputs.windows_arm_only }}
+    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'swift' }}
     strategy:
       fail-fast: false
       matrix:
@@ -56,11 +41,11 @@ jobs:
           RUN_IOS_SIM: '1'
         run: bash experiments/uniffi-binding/run-spm-macos.sh
   csharp:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only && !inputs.swift_only }}
+    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
+        os: ${{ fromJSON(inputs.suite == 'windows-arm' && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -97,11 +82,11 @@ jobs:
         shell: bash
         run: bash experiments/native-binding/run.sh
   node:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only && !inputs.swift_only }}
+    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
+        os: ${{ fromJSON(inputs.suite == 'windows-arm' && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -124,11 +109,11 @@ jobs:
           tsc --version
           bash experiments/node-binding/napi-rs/run.sh
   python:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only && !inputs.swift_only }}
+    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
+        os: ${{ fromJSON(inputs.suite == 'windows-arm' && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -151,11 +136,11 @@ jobs:
           fi
           bash experiments/python-binding/pyo3/run.sh
   jvm:
-    if: ${{ !inputs.dart_only && !inputs.flutter_ios_only && !inputs.swift_only }}
+    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'windows-jvm' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || inputs.windows_jvm_only && '["windows-2025"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
+        os: ${{ fromJSON(inputs.suite == 'windows-arm' && '["windows-11-arm"]' || inputs.suite == 'windows-jvm' && '["windows-2025"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -195,11 +180,11 @@ jobs:
           mvn --version
           bash experiments/uniffi-binding/run-maven.sh
   dart:
-    if: ${{ !inputs.windows_jvm_only && !inputs.flutter_ios_only && !inputs.swift_only }}
+    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'dart' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
+        os: ${{ fromJSON(inputs.suite == 'windows-arm' && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -224,7 +209,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then export PYTHON=python; fi
           bash experiments/dart-binding/prebuilt/build-and-run.sh
   flutter-ios:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.windows_arm_only && !inputs.swift_only }}
+    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'flutter-ios' }}
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -245,3 +230,18 @@ jobs:
           flutter --version
           xcodebuild -version
           bash experiments/dart-binding/run-ios-simulator.sh
+  rust-ios:
+    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'rust-ios' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Run native Cargo provider packages on the iOS simulator
+        run: |
+          uname -sm
+          bash experiments/native-binding/run-ios-simulator.sh

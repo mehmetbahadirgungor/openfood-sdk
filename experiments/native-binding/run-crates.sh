@@ -68,4 +68,10 @@ async fn main() {
     println!("PASS independent Cargo provider archives share one Rust client");
 }
 RUST
-cargo run --manifest-path "$work/consumer/Cargo.toml"
+if [[ -n "${POC_CRATE_TARGET:-}" ]]; then
+  : "${POC_CRATE_BINARY:?set POC_CRATE_BINARY to the destination executable path}"
+  cargo build --manifest-path "$work/consumer/Cargo.toml" --target "$POC_CRATE_TARGET"
+  cp "$work/consumer/target/$POC_CRATE_TARGET/debug/openfood-crate-consumer" "$POC_CRATE_BINARY"
+else
+  cargo run --manifest-path "$work/consumer/Cargo.toml"
+fi
