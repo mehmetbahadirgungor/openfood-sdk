@@ -1,0 +1,52 @@
+name: Binding PoC native runtime
+on:
+  workflow_dispatch:
+  push:
+    branches: [binding-poc-validation]
+permissions:
+  contents: read
+jobs:
+  swift:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.96.0 --profile minimal
+      - name: Record runner and execute Swift consumer
+        env:
+          RUSTUP_TOOLCHAIN: 1.96.0
+        run: |
+          uname -sm
+          sw_vers
+          swiftc --version
+          xcodebuild -version
+          rustc --version
+          bash experiments/uniffi-binding/run-swift-macos.sh
+  csharp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 8.0.419
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.96.0 --profile minimal
+      - name: Install and run the prebuilt NuGet package
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: 1.96.0
+        run: |
+          uname -sm
+          dotnet --version
+          rustc --version
+          bash experiments/csharp-binding/run.sh

@@ -1,10 +1,11 @@
 import Foundation
+import OpenFoodPocBinding
 
 private final class SwiftProvider: Provider {
     func search(query: String) async throws -> String {
         await Task.yield()
         if query == "error" {
-            throw SearchError.ProviderFailed(message: "swift provider failure")
+            throw SearchError.ProviderFailed(detail: "swift provider failure")
         }
         return "swift:\(query)"
     }

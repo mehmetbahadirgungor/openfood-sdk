@@ -9,8 +9,8 @@ uniffi::setup_scaffolding!();
 pub enum SearchError {
     #[error("unknown provider")]
     UnknownProvider,
-    #[error("provider failed: {message}")]
-    ProviderFailed { message: String },
+    #[error("provider failed: {detail}")]
+    ProviderFailed { detail: String },
 }
 
 #[uniffi::export(with_foreign)]

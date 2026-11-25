@@ -1,0 +1,15 @@
+[package]
+name = "openfood-poc-node"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "=2.16.17", features = ["napi8", "tokio_rt"] }
+napi-derive = "=2.16.13"
+tokio = { version = "=1.48.0", features = ["time"] }
+
+[build-dependencies]
+napi-build = "=2.2.4"
