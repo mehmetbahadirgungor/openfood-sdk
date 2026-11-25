@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# -ne 3 || "$(uname -m)" != arm64 ]]; then
-  echo "Usage on macOS ARM64: bash run-ios-simulator.sh GENERATED_DIR RUST_STATIC_LIB CONSUMER_SOURCE" >&2
+if [[ $# -ne 3 || "$(uname -s)" != Darwin ]]; then
+  echo "Usage on macOS: bash run-ios-simulator.sh GENERATED_DIR RUST_STATIC_LIB CONSUMER_SOURCE" >&2
   exit 2
 fi
 generated="$1"
@@ -27,7 +27,7 @@ app="$work/OpenFoodBindingPoC.app"
 mkdir "$app"
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 map="$generated/openfood_poc_uniffiFFI.modulemap"
-swift=(xcrun swiftc -sdk "$sdk" -target arm64-apple-ios16.0-simulator -parse-as-library
+swift=(xcrun swiftc -sdk "$sdk" -target "$(uname -m)-apple-ios16.0-simulator" -parse-as-library
        -I "$generated" -Xcc "-fmodule-map-file=$map")
 "${swift[@]}" -swift-version 5 -emit-object -emit-module -module-name OpenFoodPocBinding \
   -emit-module-path "$generated/OpenFoodPocBinding.swiftmodule" \

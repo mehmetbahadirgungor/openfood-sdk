@@ -30,8 +30,8 @@ jobs:
       - name: Install prebuilt XCFramework into a SwiftPM consumer
         env:
           RUSTUP_TOOLCHAIN: 1.96.0
-          BUILD_IOS_SLICES: ${{ matrix.os == 'macos-15' && '1' || '0' }}
-          RUN_IOS_SIM: ${{ matrix.os == 'macos-15' && '1' || '0' }}
+          BUILD_IOS_SLICES: '1'
+          RUN_IOS_SIM: '1'
         run: bash experiments/uniffi-binding/run-spm-macos.sh
   csharp:
     strategy:

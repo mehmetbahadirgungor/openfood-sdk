@@ -9,6 +9,8 @@ uniffi::setup_scaffolding!();
 pub enum SearchError {
     #[error("unknown provider")]
     UnknownProvider,
+    #[error("provider operation cancelled")]
+    Cancelled,
     #[error("provider failed: {detail}")]
     ProviderFailed { detail: String },
 }
@@ -17,6 +19,22 @@ pub enum SearchError {
 #[async_trait::async_trait]
 pub trait Provider: Send + Sync {
     async fn search(&self, query: String) -> Result<String, SearchError>;
+}
+
+/// A one-shot cancellation signal owned by one operation.
+#[derive(Default, uniffi::Object)]
+pub struct Cancellation(tokio::sync::Notify);
+
+#[uniffi::export]
+impl Cancellation {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn cancel(&self) {
+        self.0.notify_one();
+    }
 }
 
 #[derive(Default, uniffi::Object)]
@@ -53,5 +71,18 @@ impl Client {
             .cloned()
             .ok_or(SearchError::UnknownProvider)?;
         provider.search(query).await
+    }
+
+    pub async fn search_cancellable(
+        &self,
+        id: String,
+        query: String,
+        cancellation: Arc<Cancellation>,
+    ) -> Result<String, SearchError> {
+        tokio::select! {
+            biased;
+            _ = cancellation.0.notified() => Err(SearchError::Cancelled),
+            result = self.search(id, query) => result,
+        }
     }
 }

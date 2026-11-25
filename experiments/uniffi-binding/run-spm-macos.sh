@@ -49,6 +49,10 @@ SWIFT
 cd "$consumer"
 PATH=/usr/bin:/bin /usr/bin/swift run Consumer
 if [[ "${RUN_IOS_SIM:-0}" == 1 ]]; then
+  case "$(uname -m)" in
+    arm64) simulator_target=aarch64-apple-ios-sim ;;
+    x86_64) simulator_target=x86_64-apple-ios ;;
+  esac
   bash "$root/run-ios-simulator.sh" "$work/generated" \
-    "$work/target/aarch64-apple-ios-sim/debug/libopenfood_poc_uniffi.a" "$root/Consumer.swift"
+    "$work/target/$simulator_target/debug/libopenfood_poc_uniffi.a" "$root/Consumer.swift"
 fi

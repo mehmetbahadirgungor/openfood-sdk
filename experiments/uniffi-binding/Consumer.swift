@@ -74,13 +74,22 @@ private func verifyCancellation(_ client: Client, deadline: Duration?) async thr
     let provider = CancellableProvider()
     precondition(client.register(id: "cancel", provider: provider))
     defer { _ = client.remove(id: "cancel") }
-    let operation = Task { try await client.search(id: "cancel", query: "apple") }
+    let cancellation = Cancellation()
+    let operation = Task {
+        try await withTaskCancellationHandler {
+            try await client.searchCancellable(id: "cancel", query: "apple", cancellation: cancellation)
+        } onCancel: {
+            cancellation.cancel()
+        }
+    }
     await provider.entered.waitUntilEntered()
     if let deadline { try await Task.sleep(for: deadline) }
     operation.cancel()
-    switch await operation.result {
-    case .success: fatalError("Cancelled Swift operation completed successfully")
-    case .failure: await provider.stopped.waitUntilEntered()
+    do {
+        _ = try await operation.value
+        fatalError("Cancelled Swift operation completed successfully")
+    } catch SearchError.Cancelled {
+        await provider.stopped.waitUntilEntered()
     }
 }
 
