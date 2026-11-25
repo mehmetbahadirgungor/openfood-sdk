@@ -1,5 +1,9 @@
 import Foundation
 import OpenFoodPocBinding
+#if canImport(OpenFoodOff) && canImport(OpenFoodUsda)
+import OpenFoodOff
+import OpenFoodUsda
+#endif
 
 private final class SwiftProvider: Provider {
     func search(query: String) async throws -> String {
@@ -98,6 +102,15 @@ struct Consumer {
     static func main() async throws {
         let first = Client()
         let second = Client()
+        #if canImport(OpenFoodOff) && canImport(OpenFoodUsda)
+        precondition(first.register(id: "off", provider: OffProvider()))
+        precondition(first.register(id: "usda", provider: UsdaProvider()))
+        let off = try await first.search(id: "off", query: "apple")
+        let usda = try await first.search(id: "usda", query: "rice")
+        precondition(off == "off:apple" && usda == "usda:rice")
+        print("PASS independent SwiftPM provider packages share one UniFFI client")
+        #endif
+
         precondition(first.register(id: "test", provider: SwiftProvider()))
         precondition(!first.register(id: "test", provider: SwiftProvider()))
         precondition(second.register(id: "test", provider: SwiftProvider()))

@@ -90,6 +90,7 @@ Future<void> main() async {
           if (!entered.isCompleted) entered.complete();
           return release.future;
         }), 'Slow provider registration failed');
+    final releasedBefore = await pocRegistryReleased(registry: registry);
     final inFlight = pocPackageSearch(registry: registry, query: 'slow')
         .timeout(const Duration(seconds: 10));
     await entered.future.timeout(const Duration(seconds: 10));
@@ -97,9 +98,14 @@ Future<void> main() async {
         'In-flight provider removal failed');
     check((await pocPackageSearch(registry: registry, query: 'after-remove')).isEmpty,
         'Removed provider received a new operation');
+    check(await pocRegistryReleased(registry: registry) == releasedBefore,
+        'Rust dropped the callback while its search was in flight');
     release.complete('slow:completed');
     check((await inFlight).join() == 'slow:completed',
         'In-flight callback was not retained');
+    check(await pocRegistryReleased(registry: registry) == releasedBefore + 1,
+        'Rust retained the removed callback after its final search completed');
+    print('PASS FRB released the removed callback after its in-flight search');
 
     for (final reason in [PocErrorCode.cancelled, PocErrorCode.timedOut]) {
       final entered = Completer<void>();

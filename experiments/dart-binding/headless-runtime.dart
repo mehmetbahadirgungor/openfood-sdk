@@ -123,15 +123,21 @@ Future<void> main() async {
           },
         ),
         'Slow provider registration failed');
+    final releasedBefore = await pocRegistryReleased(registry: registry);
     final inFlight = pocPackageSearch(registry: registry, query: 'slow')
         .timeout(const Duration(seconds: 10));
     await entered.future.timeout(const Duration(seconds: 10));
     check(await pocPackageRemove(registry: registry, id: 'slow'), 'In-flight removal failed');
     check((await pocPackageSearch(registry: registry, query: 'after-remove')).isEmpty,
         'A new query targeted the removed provider');
+    check(await pocRegistryReleased(registry: registry) == releasedBefore,
+        'Rust dropped the callback while its search was in flight');
     release.complete('slow:completed');
     check((await inFlight).join() == 'slow:completed',
         'Removal invalidated a callback already in flight');
+    check(await pocRegistryReleased(registry: registry) == releasedBefore + 1,
+        'Rust retained the removed callback after its final search completed');
+    print('PASS FRB released the removed callback after its in-flight search');
     print('PASS POC-005: removal excludes new calls and retains in-flight callback');
 
     for (final reason in [PocErrorCode.cancelled, PocErrorCode.timedOut]) {

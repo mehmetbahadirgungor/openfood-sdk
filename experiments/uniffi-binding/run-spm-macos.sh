@@ -31,23 +31,57 @@ if [[ "${BUILD_IOS_SLICES:-0}" == 1 ]]; then
   slices+=(-library "$work/simulator/libopenfood_poc_uniffi.a" -headers "$work/headers")
 fi
 xcodebuild -create-xcframework "${slices[@]}" -output "$package/RustBinding.xcframework"
+for provider in Off Usda; do
+  module="OpenFood$provider"
+  prefix="$(printf '%s' "$provider" | tr '[:upper:]' '[:lower:]')"
+  mkdir -p "$work/$module/Sources/$module"
+  cat > "$work/$module/Package.swift" <<SWIFT
+// swift-tools-version: 6.0
+import PackageDescription
+let package = Package(
+    name: "$module",
+    platforms: [.macOS(.v13), .iOS(.v16)],
+    products: [.library(name: "$module", targets: ["$module"])],
+    dependencies: [.package(name: "Binding", path: "../Binding")],
+    targets: [.target(name: "$module", dependencies: [
+        .product(name: "OpenFoodPocBinding", package: "Binding")
+    ])]
+)
+SWIFT
+  cat > "$work/$module/Sources/$module/Provider.swift" <<SWIFT
+import OpenFoodPocBinding
+public final class ${provider}Provider: Provider {
+    public init() {}
+    public func search(query: String) async throws -> String { "$prefix:\(query)" }
+}
+SWIFT
+done
 cat > "$consumer/Package.swift" <<'SWIFT'
 // swift-tools-version: 6.0
 import PackageDescription
 let package = Package(
     name: "Consumer",
     platforms: [.macOS(.v13)],
-    dependencies: [.package(name: "Binding", path: "../Binding")],
+    dependencies: [
+        .package(name: "Binding", path: "../Binding"),
+        .package(name: "OpenFoodOff", path: "../OpenFoodOff"),
+        .package(name: "OpenFoodUsda", path: "../OpenFoodUsda")
+    ],
     targets: [
         .executableTarget(
             name: "Consumer",
-            dependencies: [.product(name: "OpenFoodPocBinding", package: "Binding")]
+            dependencies: [
+                .product(name: "OpenFoodPocBinding", package: "Binding"),
+                .product(name: "OpenFoodOff", package: "OpenFoodOff"),
+                .product(name: "OpenFoodUsda", package: "OpenFoodUsda")
+            ]
         )
     ]
 )
 SWIFT
 cd "$consumer"
-PATH=/usr/bin:/bin /usr/bin/swift run Consumer
+PATH=/usr/bin:/bin /usr/bin/swift run Consumer | tee "$work/swiftpm.log"
+grep -F "PASS independent SwiftPM provider packages share one UniFFI client" "$work/swiftpm.log"
 if [[ "${RUN_IOS_SIM:-0}" == 1 ]]; then
   case "$(uname -m)" in
     arm64) simulator_target=aarch64-apple-ios-sim ;;

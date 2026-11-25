@@ -38,19 +38,32 @@ done
 cat > rust/src/api/poc_registry.rs <<'RUST'
 use flutter_rust_bridge::DartFnFuture;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::{AtomicU32, Ordering}};
 
-type Callback = Arc<dyn Fn(String) -> DartFnFuture<String> + Send + Sync + 'static>;
+type ProviderFn = dyn Fn(String) -> DartFnFuture<String> + Send + Sync + 'static;
+
+struct Callback {
+    handler: Box<ProviderFn>,
+    released: Arc<AtomicU32>,
+}
+
+impl Drop for Callback {
+    fn drop(&mut self) {
+        self.released.fetch_add(1, Ordering::Relaxed);
+    }
+}
 
 // Each SDK instance owns its callbacks. This is an experiment-only model of the
 // approved per-instance lifecycle, not production SDK code.
 pub struct PocRegistry {
-    providers: Mutex<BTreeMap<String, Callback>>,
+    providers: Mutex<BTreeMap<String, Arc<Callback>>>,
+    released: Arc<AtomicU32>,
 }
 
 pub fn poc_registry_create() -> PocRegistry {
     PocRegistry {
         providers: Mutex::new(BTreeMap::new()),
+        released: Arc::new(AtomicU32::new(0)),
     }
 }
 
@@ -63,13 +76,16 @@ pub async fn poc_package_register(
     if providers.contains_key(&id) {
         return false;
     }
-    providers.insert(id, Arc::new(callback));
+    providers.insert(id, Arc::new(Callback {
+        handler: Box::new(callback),
+        released: Arc::clone(&registry.released),
+    }));
     true
 }
 
 pub async fn poc_package_search(registry: &PocRegistry, query: String) -> Vec<String> {
     // Clone handles, never hold a synchronous mutex across an await.
-    let callbacks: Vec<Callback> = registry
+    let callbacks: Vec<Arc<Callback>> = registry
         .providers
         .lock()
         .expect("registry lock")
@@ -78,9 +94,13 @@ pub async fn poc_package_search(registry: &PocRegistry, query: String) -> Vec<St
         .collect();
     let mut results = Vec::new();
     for callback in callbacks {
-        results.push(callback(query.clone()).await);
+        results.push((callback.handler)(query.clone()).await);
     }
     results
+}
+
+pub fn poc_registry_released(registry: &PocRegistry) -> u32 {
+    registry.released.load(Ordering::Relaxed)
 }
 
 pub async fn poc_package_remove(registry: &PocRegistry, id: String) -> bool {

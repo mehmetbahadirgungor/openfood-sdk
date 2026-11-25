@@ -24,6 +24,13 @@ rustc --edition 2024 --crate-type cdylib "$root/callback.rs" \
   -o "$work/binding/runtimes/$rid/native/$library"
 export NUGET_PACKAGES="$work/nuget-cache"
 "$dotnet" pack "$work/binding/Binding.csproj" --output "$work/feed" -p:NuGetAudit=false
+for provider in Off Usda; do
+  mkdir "$work/$provider"
+  cp "$root/providers/Provider.csproj" "$work/$provider/$provider.csproj"
+  cp "$root/providers/$provider.cs" "$work/$provider/"
+  "$dotnet" pack "$work/$provider/$provider.csproj" --output "$work/feed" \
+    -p:NuGetAudit=false "-p:RestoreSources=$work/feed" "-p:PackageId=OpenFood.Poc.$provider"
+done
 PATH="$work/consumer" "$dotnet" restore "$work/consumer/Callback.csproj" \
   --source "$work/feed" -p:NuGetAudit=false
 PATH="$work/consumer" "$dotnet" build "$work/consumer/Callback.csproj" \

@@ -88,6 +88,12 @@ internal static class Program
         disposingClient.Dispose();
         finishAfterDisposal.SetResult(42);
         Check(await detached == 42);
+        Check(OpenFood.Poc.Off.OffProvider.Register(first));
+        Check(OpenFood.Poc.Usda.UsdaProvider.Register(first));
+        Check(await first.SearchAsync(10, 1, TimeSpan.FromSeconds(5)) == 11);
+        Check(await first.SearchAsync(20, 1, TimeSpan.FromSeconds(5)) == 21);
+        await Expect<KeyNotFoundException>(second.SearchAsync(10, 1, TimeSpan.FromSeconds(5)));
+        Console.WriteLine("PASS independent NuGet provider packages share one native client");
         using var stressed = new Client();
         const int operationCount = 64;
         int started = 0;

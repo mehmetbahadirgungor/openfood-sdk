@@ -28,7 +28,7 @@ The [acceptance report](../../docs/binding-packaging-poc.md) records runtime evi
 bash experiments/uniffi-binding/run-jvm-linux.sh
 ```
 
-Run `bash experiments/uniffi-binding/run-maven-linux.sh` with Maven 3.9.12,
+Run `bash experiments/uniffi-binding/run-maven.sh` with Maven 3.9.12,
 Kotlin 2.2.21, JNA 5.17.0 and coroutines 1.8.0 to install the generated core
 JAR in a clean Maven repository and load its embedded Rust library from
 both Kotlin and Java.

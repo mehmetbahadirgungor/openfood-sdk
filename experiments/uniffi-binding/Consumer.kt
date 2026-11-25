@@ -1,6 +1,10 @@
 package poc
 
+import java.lang.ref.WeakReference
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.function.Function
 import kotlinx.coroutines.*
@@ -38,6 +42,31 @@ object JavaFacade {
         }
     }
 
+}
+
+private fun registerTracked(client: Client): WeakReference<Provider> {
+    val callback = object : Provider {
+        override suspend fun search(query: String): String = query
+    }
+    check(client.register("tracked-kotlin", callback))
+    return WeakReference(callback)
+}
+
+private suspend fun verifyThreadedCalls(client: Client) {
+    val barrier = CyclicBarrier(4)
+    Executors.newFixedThreadPool(4).asCoroutineDispatcher().use { dispatcher ->
+        coroutineScope {
+            val calls = (0..3).map { index ->
+                async(dispatcher) {
+                    val thread = Thread.currentThread().id
+                    barrier.await(5, TimeUnit.SECONDS)
+                    check(client.search("test", index.toString()) == "new:$index")
+                    thread
+                }
+            }
+            check(calls.awaitAll().toSet().size == 4)
+        }
+    }
 }
 
 fun main() = runBlocking {
@@ -91,9 +120,19 @@ fun main() = runBlocking {
                     withTimeout(200) { first.search("slow", "") }
                 }.exceptionOrNull() is TimeoutCancellationException)
                 stopped.await()
-
+                verifyThreadedCalls(first)
+                val tracked = registerTracked(first)
+                check(tracked.get() != null)
+                check(first.remove("tracked-kotlin"))
+                for (attempt in 0..49) {
+                    if (tracked.get() == null) break
+                    System.gc()
+                    delay(20)
+                }
+                check(tracked.get() == null)
             }
         }
     }
+    println("PASS Kotlin UniFFI shared client on four OS threads and callback release")
     println("PASS Kotlin UniFFI async callbacks, typed errors, isolation, replacement and timeout cancellation")
 }
