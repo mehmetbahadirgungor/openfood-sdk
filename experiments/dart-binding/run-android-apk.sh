@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 2 || ! -f "$2" ]]; then
+  echo "Usage: bash run-android-apk.sh DEVICE_SERIAL /absolute/path/to/app-release.apk" >&2
+  exit 2
+fi
+
+adb=(adb -s "$1")
+package=com.example.openfood_binding_poc
+for i in {1..60}; do
+  if [[ "$("${adb[@]}" shell getprop sys.boot_completed 2>/dev/null || true)" == 1 ]]; then
+    break
+  fi
+  sleep 2
+done
+[[ "$("${adb[@]}" shell getprop sys.boot_completed)" == 1 ]]
+"${adb[@]}" shell getprop ro.product.cpu.abi
+"${adb[@]}" shell getprop ro.build.version.sdk
+"${adb[@]}" install -r "$2"
+"${adb[@]}" shell am force-stop "$package"
+"${adb[@]}" shell am start -W -n "$package/.MainActivity"
+for i in {1..20}; do
+  pid="$("${adb[@]}" shell pidof -s "$package" || true)"
+  if [[ -n "$pid" ]]; then
+    logs="$("${adb[@]}" logcat -d --pid="$pid" -s flutter:I AndroidRuntime:E)"
+    if grep -F 'PASS POC-004A: separate Dart packages and retained callbacks' <<<"$logs"; then
+      exit 0
+    fi
+    if grep -E 'FAIL POC-004A|FATAL EXCEPTION' <<<"$logs"; then
+      exit 1
+    fi
+  fi
+  sleep 1
+done
+echo "No acceptance result received from $package" >&2
+exit 1

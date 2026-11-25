@@ -53,3 +53,20 @@ On 2026-11-24 the Linux release build and headless runtime all passed. Directly 
 POC-007 remains partial because Cargokit compiled the core from source during the Flutter build (`Precompiled binaries are disabled`). A consumer installing a release package with prebuilt core binaries was not tested. POC-008 was not built: the Rust WebAssembly target, `wasm-pack` and matching Flutter Web SDK were unavailable, and network DNS prevented installation. See [the main POC report](../../docs/binding-packaging-poc.md#unresolved-blockers-and-reproducible-validation-procedures).
 
 The full test matrix, platform limits and architectural findings are in [docs/binding-packaging-poc.md](../../docs/binding-packaging-poc.md).
+
+## Android release APK
+
+On a disposable project with the local provider packages and generated FRB bindings,
+build the package fixture and install it into a dedicated emulator.
+
+```bash
+rustup target add x86_64-linux-android
+(cd "$APP" && flutter build apk --release --no-pub --target-platform android-x64 -t lib/poc_packages.dart)
+bash experiments/dart-binding/run-android-apk.sh emulator-5560 "$APP/build/app/outputs/flutter-apk/app-release.apk"
+```
+
+If the generated app registers the unused `integration_test` plugin in its release
+build and Java compilation fails, remove that dev dependency from the disposable
+project and run `flutter pub get --offline` before rebuilding. On memory-constrained
+hosts, build first with one Gradle worker and a 1.5 GiB JVM heap. Once Gradle exits,
+start the emulator with two cores and a 2 GiB guest memory limit.
