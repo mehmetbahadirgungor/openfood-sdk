@@ -29,3 +29,6 @@ bash experiments/dart-binding/run-android-apk.sh SERIAL /tmp/openfood-uniffi-and
 Android API 36 executed the x64 path directly. The ARM64 variant ran on the
 same x64 emulator with Android's native translation layer. The install check
 requires Android to report the selected primary ABI.
+
+The Kotlin and Java harnesses exercise a shared client from four OS threads.
+Both runtimes verify removal, in-flight retention and cancellation. On removal the harness observes the generated UniFFI callback handle count return to its starting value. The desktop JVM also runs a weak-reference GC probe.

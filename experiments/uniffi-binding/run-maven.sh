@@ -49,7 +49,7 @@ done
 "$work/target/debug/generate" generate --library "$library" --language kotlin \
   --out-dir "$work/generated" --no-format
 bindings="$work/generated/uniffi/openfood_poc_uniffi/openfood_poc_uniffi.kt"
-kotlinc -cp "$(classpath_of "$JNA_JAR" "$COROUTINES_JAR")" "$bindings" -d "$work/core.jar"
+kotlinc -cp "$(classpath_of "$JNA_JAR" "$COROUTINES_JAR")" "$bindings" CallbackHandles.kt -d "$work/core.jar"
 mkdir "$work/$platform"
 cp "$library" "$work/$platform/"
 jar --update --file "$work/core.jar" -C "$work" "$platform"

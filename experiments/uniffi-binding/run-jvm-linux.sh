@@ -13,7 +13,7 @@ library="$work/target/debug/libopenfood_poc_uniffi.so"
   --out-dir "$work/generated" --no-format
 bindings="$work/generated/uniffi/openfood_poc_uniffi/openfood_poc_uniffi.kt"
 classpath="$work/consumer.jar:$JNA_JAR:$COROUTINES_JAR"
-kotlinc -cp "$JNA_JAR:$COROUTINES_JAR" "$bindings" Consumer.kt -include-runtime -d "$work/consumer.jar"
+kotlinc -cp "$JNA_JAR:$COROUTINES_JAR" "$bindings" CallbackHandles.kt Consumer.kt -include-runtime -d "$work/consumer.jar"
 javac -cp "$classpath" -d "$work" JavaConsumer.java
 PATH="$work" "$java" -Djna.library.path="$(dirname "$library")" -cp "$classpath" poc.ConsumerKt
 PATH="$work" "$java" -Djna.library.path="$(dirname "$library")" -cp "$work:$classpath" poc.JavaConsumer

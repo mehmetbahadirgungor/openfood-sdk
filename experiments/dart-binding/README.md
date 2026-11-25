@@ -83,3 +83,39 @@ prebuilt Linux core and the separate providers, then installs the extracted
 packages into a clean Dart consumer with Dart Pub offline. Set
 `POC_HOSTED=1` to download the same archives through a disposable loopback Pub
 registry. Both consumer paths exclude Rust tools. Neither path publishes packages.
+
+## Portable hosted Pub and iOS simulator
+
+Run `bash experiments/dart-binding/prebuilt/build-and-run.sh` with Dart
+3.14.1, Rust 1.96.0 and the FRB 2.13.0 generator. The consumer downloads the
+core and both provider packages, then tests its main isolate and three workers.
+The pinned toolchains and desktop runner selection are in the
+`binding-poc-native.yml` workflow.
+
+On a macOS ARM64 runner with Xcode and an iOS simulator, run
+`bash experiments/dart-binding/run-ios-simulator.sh`. The app writes the
+acceptance marker into its simulator data container and also logs it to the
+console. Physical iOS and native Android ARM64 execution are scheduled for
+pre-release testing.
+
+## Android APK from prebuilt Pub packages
+
+Build the producer for Android x64 and ARM64 as above. Pass the matching
+generated Dart bindings and both shared libraries from the same generator run
+to the consumer harness. FRB detects stale native libraries at runtime by
+checking the binding content hash.
+
+```bash
+LIBS="$APP/build/rust_lib_openfood_binding_poc/jniLibs/release"
+bash experiments/dart-binding/prebuilt/run-android.sh "$APP" \
+  "$LIBS/x86_64/librust_lib_openfood_binding_poc.so" \
+  "$LIBS/arm64-v8a/librust_lib_openfood_binding_poc.so" \
+  /tmp/openfood-flutter-prebuilt.apk
+ANDROID_ABI=x86_64 bash experiments/dart-binding/run-android-apk.sh SERIAL /tmp/openfood-flutter-prebuilt.apk
+ANDROID_ABI=arm64-v8a bash experiments/dart-binding/run-android-apk.sh SERIAL /tmp/openfood-flutter-prebuilt.apk
+```
+
+The clean Flutter consumer downloads the generated core and two providers from
+a disposable hosted Pub registry. It stages each prebuilt shared library under
+its Android ABI. Flutter and Gradle build the release APK with Cargo and rustc
+absent from PATH. The ARM64 runtime probe uses the emulator's translation layer.

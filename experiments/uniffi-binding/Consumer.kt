@@ -73,6 +73,23 @@ fun main() = runBlocking {
     withTimeout(10_000) {
         Client().use { first ->
             Client().use { second ->
+                val handlesBeforeRegistration = CallbackHandles.count()
+                val tracked = registerTracked(first)
+                check(CallbackHandles.count() == handlesBeforeRegistration + 1)
+                check(tracked.get() != null)
+                check(first.remove("tracked-kotlin"))
+                check(CallbackHandles.count() == handlesBeforeRegistration)
+                println("PASS Kotlin UniFFI callback handle released")
+                // ART does not guarantee collection during this explicit-GC probe.
+                if (System.getProperty("java.vm.name") != "Dalvik") {
+                    for (attempt in 0..49) {
+                        if (tracked.get() == null) break
+                        System.gc()
+                        delay(20)
+                    }
+                    check(tracked.get() == null)
+                    println("PASS Kotlin UniFFI callback collection")
+                }
                 val entered = CompletableDeferred<Unit>()
                 val release = CompletableDeferred<Unit>()
                 val callback = object : Provider {
@@ -121,18 +138,9 @@ fun main() = runBlocking {
                 }.exceptionOrNull() is TimeoutCancellationException)
                 stopped.await()
                 verifyThreadedCalls(first)
-                val tracked = registerTracked(first)
-                check(tracked.get() != null)
-                check(first.remove("tracked-kotlin"))
-                for (attempt in 0..49) {
-                    if (tracked.get() == null) break
-                    System.gc()
-                    delay(20)
-                }
-                check(tracked.get() == null)
             }
         }
     }
-    println("PASS Kotlin UniFFI shared client on four OS threads and callback release")
+    println("PASS Kotlin UniFFI shared client on four OS threads")
     println("PASS Kotlin UniFFI async callbacks, typed errors, isolation, replacement and timeout cancellation")
 }

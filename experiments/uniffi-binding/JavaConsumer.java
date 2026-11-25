@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import kotlin.coroutines.Continuation;
 import kotlin.coroutines.intrinsics.IntrinsicsKt;
 import uniffi.openfood_poc_uniffi.Client;
+import uniffi.openfood_poc_uniffi.CallbackHandles;
 import uniffi.openfood_poc_uniffi.Provider;
 import uniffi.openfood_poc_uniffi.SearchException;
 
@@ -62,6 +63,22 @@ public class JavaConsumer {
 
     public static void main(String[] args) throws Exception {
         try (Client client = new Client(); Client isolated = new Client()) {
+            int handlesBeforeRegistration = CallbackHandles.count();
+            WeakReference<Provider> tracked = registerTracked(client);
+            check(CallbackHandles.count() == handlesBeforeRegistration + 1);
+            check(tracked.get() != null);
+            check(client.remove("tracked"));
+            check(CallbackHandles.count() == handlesBeforeRegistration);
+            System.out.println("PASS Java UniFFI callback handle released");
+            // ART does not guarantee collection during this explicit-GC probe.
+            if (!"Dalvik".equals(System.getProperty("java.vm.name"))) {
+                for (int attempts = 0; tracked.get() != null && attempts < 50; attempts++) {
+                    System.gc();
+                    Thread.sleep(20);
+                }
+                check(tracked.get() == null);
+                System.out.println("PASS Java UniFFI callback collection");
+            }
             CountDownLatch entered = new CountDownLatch(1);
             CompletableFuture<String> release = new CompletableFuture<>();
             Provider callback = new Provider() {
@@ -126,15 +143,7 @@ public class JavaConsumer {
                 check(client.remove("slow"));
             }
             verifyThreadedCalls(client);
-            WeakReference<Provider> tracked = registerTracked(client);
-            check(tracked.get() != null);
-            check(client.remove("tracked"));
-            for (int attempts = 0; tracked.get() != null && attempts < 50; attempts++) {
-                System.gc();
-                Thread.sleep(20);
-            }
-            check(tracked.get() == null);
         }
-        System.out.println("PASS Java caller and provider through UniFFI with isolation, replacement, typed errors, cancellation and callback release");
+        System.out.println("PASS Java caller and provider through UniFFI with isolation, replacement, typed errors, and cancellation");
     }
 }

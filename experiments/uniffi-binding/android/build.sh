@@ -26,7 +26,7 @@ for target in x86_64-linux-android aarch64-linux-android; do
 done
 cp "$work/target/x86_64-linux-android/debug/libopenfood_poc_uniffi.so" "$work/aar/jni/x86_64/"
 cp "$work/target/aarch64-linux-android/debug/libopenfood_poc_uniffi.so" "$work/aar/jni/arm64-v8a/"
-kotlinc -cp "$JNA_JAR:$COROUTINES_JAR" "$bindings" -d "$work/aar/classes.jar"
+kotlinc -cp "$JNA_JAR:$COROUTINES_JAR" "$bindings" CallbackHandles.kt -d "$work/aar/classes.jar"
 printf '%s\n' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.openfood.poc.uniffi"><uses-sdk android:minSdkVersion="24" /></manifest>' > "$work/aar/AndroidManifest.xml"
 touch "$work/aar/R.txt"
 jar --create --no-manifest --file "$output/openfood-uniffi.aar" -C "$work/aar" .
