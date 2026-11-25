@@ -19,10 +19,14 @@ private actor Gate {
     func pause() async {
         await withCheckedContinuation { continuation in
             release = continuation
-            entered = true
-            waiting?.resume()
-            waiting = nil
+            markEntered()
         }
+    }
+
+    func markEntered() {
+        entered = true
+        waiting?.resume()
+        waiting = nil
     }
 
     func waitUntilEntered() async {
@@ -47,6 +51,36 @@ private final class PausedProvider: Provider {
     func search(query: String) async throws -> String {
         await gate.pause()
         return "paused:\(query)"
+    }
+}
+
+private final class CancellableProvider: Provider {
+    let entered = Gate()
+    let stopped = Gate()
+
+    func search(query: String) async throws -> String {
+        await entered.markEntered()
+        do {
+            try await Task.sleep(for: .seconds(10))
+            return query
+        } catch {
+            await stopped.markEntered()
+            throw error
+        }
+    }
+}
+
+private func verifyCancellation(_ client: Client, deadline: Duration?) async throws {
+    let provider = CancellableProvider()
+    precondition(client.register(id: "cancel", provider: provider))
+    defer { _ = client.remove(id: "cancel") }
+    let operation = Task { try await client.search(id: "cancel", query: "apple") }
+    await provider.entered.waitUntilEntered()
+    if let deadline { try await Task.sleep(for: deadline) }
+    operation.cancel()
+    switch await operation.result {
+    case .success: fatalError("Cancelled Swift operation completed successfully")
+    case .failure: await provider.stopped.waitUntilEntered()
     }
 }
 
@@ -95,6 +129,9 @@ struct Consumer {
             try await Task.sleep(for: .milliseconds(10))
         }
         precondition(retained == nil)
+        try await verifyCancellation(first, deadline: nil)
+        try await verifyCancellation(first, deadline: .milliseconds(50))
+        print("PASS Swift cancellation and timeout reached the provider")
         print("PASS Swift callback replacement and release after in-flight operation")
         print("PASS Swift UniFFI async callbacks, typed errors and instance isolation")
     }
