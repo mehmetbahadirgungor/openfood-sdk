@@ -48,3 +48,7 @@ let package = Package(
 SWIFT
 cd "$consumer"
 PATH=/usr/bin:/bin /usr/bin/swift run Consumer
+if [[ "${RUN_IOS_SIM:-0}" == 1 ]]; then
+  bash "$root/run-ios-simulator.sh" "$work/generated" \
+    "$work/target/aarch64-apple-ios-sim/debug/libopenfood_poc_uniffi.a" "$root/Consumer.swift"
+fi
