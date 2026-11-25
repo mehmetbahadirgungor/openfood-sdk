@@ -18,7 +18,7 @@ esac
 
 rid="$os-$arch"
 mkdir -p "$work/binding/runtimes/$rid/native" "$work/consumer"
-cp "$root"/{Binding.csproj,Client.cs} "$work/binding"
+cp "$root"/{Binding.csproj,Client.cs,AsyncOperation.cs} "$work/binding"
 cp "$root"/{Callback.csproj,Program.cs} "$work/consumer"
 rustc --edition 2024 --crate-type cdylib "$root/callback.rs" \
   -o "$work/binding/runtimes/$rid/native/$library"

@@ -90,6 +90,8 @@ pub async fn poc_package_remove(registry: &PocRegistry, id: String) -> bool {
 
 pub enum PocErrorCode {
     ProviderFailed,
+    Cancelled,
+    TimedOut,
 }
 
 pub struct PocOutcome {
@@ -102,6 +104,28 @@ pub async fn poc_typed_call(
     callback: impl Fn(String) -> DartFnFuture<PocOutcome>,
 ) -> PocOutcome {
     callback(query).await
+}
+
+
+type AbortCallback = Box<dyn Fn(PocErrorCode) -> DartFnFuture<()> + Send + Sync + 'static>;
+
+pub struct PocCancellation {
+    callback: Mutex<Option<AbortCallback>>,
+}
+
+pub fn poc_cancellation_create(
+    callback: impl Fn(PocErrorCode) -> DartFnFuture<()> + Send + Sync + 'static,
+) -> PocCancellation {
+    PocCancellation { callback: Mutex::new(Some(Box::new(callback))) }
+}
+
+pub async fn poc_abort(cancellation: &PocCancellation, reason: PocErrorCode) -> bool {
+    let callback = cancellation.callback.lock().expect("abort lock").take();
+    if let Some(callback) = callback {
+        callback(reason).await;
+        return true;
+    }
+    false
 }
 
 RUST

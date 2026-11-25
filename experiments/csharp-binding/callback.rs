@@ -65,3 +65,54 @@ pub extern "C" fn poc_search(client: &Client, id: u32, query: i32, output: &mut 
         None => 2,
     }
 }
+
+type StartAsync = extern "C" fn(usize, i32);
+type FinishAsync = extern "C" fn(usize, i32, i32);
+type CancelAsync = extern "C" fn(usize);
+
+pub struct Operation {
+    context: usize,
+    start: StartAsync,
+    finish: FinishAsync,
+    cancel: CancelAsync,
+    finished: std::sync::atomic::AtomicBool,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn poc_async_create(
+    context: usize,
+    start: StartAsync,
+    finish: FinishAsync,
+    cancel: CancelAsync,
+) -> *mut Operation {
+    Box::into_raw(Box::new(Operation {
+        context,
+        start,
+        finish,
+        cancel,
+        finished: false.into(),
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn poc_async_destroy(op: *mut Operation) {
+    drop(unsafe { Box::from_raw(op) });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn poc_async_begin(op: &Operation, query: i32) {
+    (op.start)(op.context, query);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn poc_async_cancel(op: &Operation) {
+    (op.cancel)(op.context);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn poc_async_complete(op: &Operation, status: i32, result: i32) {
+    use std::sync::atomic::Ordering;
+    if !op.finished.swap(true, Ordering::AcqRel) {
+        (op.finish)(op.context, status, result);
+    }
+}

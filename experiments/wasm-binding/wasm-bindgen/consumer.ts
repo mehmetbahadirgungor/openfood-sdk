@@ -1,4 +1,6 @@
-import initialize, { Client } from './pkg/openfood_poc_browser.js';
+import initialize, { Client } from 'openfood-poc-browser';
+import { register as registerOff } from 'openfood-poc-browser-off';
+import { register as registerUsda } from 'openfood-poc-browser-usda';
 
 function check(condition: boolean): asserts condition {
   if (!condition) throw new Error('Browser binding assertion failed');
@@ -9,6 +11,13 @@ async function main() {
   const first = new Client();
   const second = new Client();
   try {
+    check(registerOff(first));
+    check(registerUsda(first));
+    check(registerOff(second));
+    check(await first.search('off', 'apple', undefined) === 'off:apple');
+    check(await first.search('usda', 'apple', undefined) === 'usda:apple');
+    check(first.remove('off'));
+    check(await second.search('off', 'apple', undefined) === 'off:apple');
     let enter!: () => void, release!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
     const released = new Promise<void>(resolve => { release = resolve; });

@@ -17,7 +17,15 @@ done
 [[ "$("${adb[@]}" shell getprop sys.boot_completed)" == 1 ]]
 "${adb[@]}" shell getprop ro.product.cpu.abi
 "${adb[@]}" shell getprop ro.build.version.sdk
-"${adb[@]}" install -r "$2"
+install_options=(-r)
+if [[ -n "${ANDROID_ABI:-}" ]]; then
+  install_options+=(--abi "$ANDROID_ABI")
+fi
+"${adb[@]}" install "${install_options[@]}" "$2"
+if [[ -n "${ANDROID_ABI:-}" ]]; then
+  package_info="$("${adb[@]}" shell dumpsys package "$package")"
+  grep -F "primaryCpuAbi=$ANDROID_ABI" <<<"$package_info"
+fi
 "${adb[@]}" shell am force-stop "$package"
 "${adb[@]}" shell am start -W -n "$package/.MainActivity"
 for i in {1..20}; do

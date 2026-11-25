@@ -70,3 +70,8 @@ build and Java compilation fails, remove that dev dependency from the disposable
 project and run `flutter pub get --offline` before rebuilding. On memory-constrained
 hosts, build first with one Gradle worker and a 1.5 GiB JVM heap. Once Gradle exits,
 start the emulator with two cores and a 2 GiB guest memory limit.
+
+For the ARM64 build, use `--target-platform android-arm64` and set
+`ANDROID_ABI=arm64-v8a` when running the APK check. A translated ARM64 run on
+an x64 emulator must report `primaryCpuAbi=arm64-v8a`; record it separately
+from execution on an ARM64 device.

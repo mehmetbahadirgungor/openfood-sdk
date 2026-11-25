@@ -83,6 +83,29 @@ Future<void> main() async {
     check((await inFlight).join() == 'slow:completed',
         'In-flight callback was not retained');
 
+    for (final reason in [PocErrorCode.cancelled, PocErrorCode.timedOut]) {
+      final entered = Completer<void>();
+      final stopped = Completer<PocErrorCode>();
+      final cancellation = await pocCancellationCreate(callback: (reason) async => stopped.complete(reason));
+      final pending = pocTypedCall(
+        query: 'slow',
+        callback: (_) async {
+          entered.complete();
+          return PocOutcome(error: await stopped.future);
+        },
+      );
+      await entered.future.timeout(const Duration(seconds: 10));
+      final abort = reason == PocErrorCode.timedOut
+          ? Future<bool>.delayed(const Duration(milliseconds: 50),
+              () => pocAbort(cancellation: cancellation, reason: reason))
+          : pocAbort(cancellation: cancellation, reason: reason);
+      check(await abort.timeout(const Duration(seconds: 10)), 'Abort was not dispatched');
+      check((await pending.timeout(const Duration(seconds: 10))).error == reason,
+          'Abort reason did not reach the pending provider');
+      check(!await pocAbort(cancellation: cancellation, reason: reason), 'Abort dispatched twice');
+    }
+    print('PASS FRB cooperative cancellation and timeout');
+
     final typed = await pocTypedCall(
       query: 'error',
       callback: (_) async {
