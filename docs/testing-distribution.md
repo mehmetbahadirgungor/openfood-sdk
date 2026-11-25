@@ -57,5 +57,6 @@ The following checks must be completed before making the repository public and r
 - [ ] Repository history is reviewed for secrets and security issues.
 - [ ] Standalone Flutter example-app integration is validated.
 - [ ] Package installation and distribution are tested.
+- [ ] Install and execute release candidates on a physical iOS device and a physical Android ARM64 device. Both checks were deferred from the Binding & Packaging PoC and remain unverified.
 
 The repository remains private until MVP completion and release readiness checks. No automatic visibility change is authorized by this document.

@@ -69,6 +69,17 @@ Future<void> main() async {
       check(values.join('|') == 'off:$query|usda:$query',
           'POC-004A returned $values for $query');
     }
+    final parallel = List.generate(32, (index) => 'parallel-$index');
+    final responses = await Future.wait(parallel.map(
+        (query) => pocPackageSearch(registry: registry, query: query)))
+        .timeout(const Duration(seconds: 10));
+    for (var index = 0; index < parallel.length; index++) {
+      final query = parallel[index];
+      check(responses[index].toSet().containsAll(['off:$query', 'usda:$query']) &&
+          responses[index].length == 2, 'Concurrent provider response mismatch for $query');
+    }
+    print('PASS native FRB 32 overlapping searches');
+
     check(await pocPackageRemove(registry: registry, id: 'off'), 'Dart OFF removal failed');
     check(!await pocPackageRemove(registry: registry, id: 'off'), 'Missing removal returned true');
     check((await pocPackageSearch(registry: registry, query: 'rice')).join('|') == 'usda:rice',

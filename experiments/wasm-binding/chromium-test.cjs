@@ -42,6 +42,11 @@ const server = createServer(async (request, response) => {
       headers['Content-Security-Policy'] =
         `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-${hash}'; connect-src 'self' ${fixtureOrigin}`;
     }
+    if (!direct) {
+      headers['Content-Security-Policy'] =
+        "default-src 'self'; script-src 'self' 'unsafe-eval'; worker-src 'self' blob:; " +
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:";
+    }
     response.writeHead(200, headers);
     response.end(data);
   } catch {
@@ -65,10 +70,19 @@ async function main() {
   try {
     const page = await browser.newPage();
     const errors = [];
+    const externalRequests = [];
+    if (!direct) {
+      page.on('request', request => {
+        if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== appOrigin) {
+          externalRequests.push(request.url());
+        }
+      });
+    }
     page.on('pageerror', error => errors.push(error.message));
     const result = new Promise(resolve => page.on('console', message => {
       const value = message.text();
       if (resultPattern.test(value)) resolve(value);
+      if (value.startsWith("PASS FRB")) console.log(value);
       if (message.type() === 'error') console.error(value);
     }));
     const wasm = page.waitForResponse(response =>
@@ -84,6 +98,7 @@ async function main() {
     const status = await result;
     assert.match(status, /^PASS/);
     assert.deepEqual(errors, []);
+    assert.deepEqual(externalRequests, []);
     console.log(status, '| Rust WASM bytes:', bytes.length);
   } finally {
     await browser.close();

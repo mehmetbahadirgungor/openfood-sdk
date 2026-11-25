@@ -24,6 +24,6 @@ fi
 cp "$script_dir/web-runtime.dart" "$app/lib/poc_web.dart"
 cd "$app"
 flutter_rust_bridge_codegen build-web
-flutter build web --release --no-pub -t lib/poc_web.dart
+flutter build web --release --no-web-resources-cdn --no-pub -t lib/poc_web.dart
 echo "Browser bundle: $app/build/web"
-echo "Serve it with: python3 -m http.server 8000 --directory $app/build/web"
+echo "Verify it with: node experiments/wasm-binding/chromium-test.cjs "$app/build/web""

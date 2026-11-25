@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:poc_off/poc_off.dart' as off;
+import 'package:poc_usda/poc_usda.dart' as usda;
 
 import 'src/rust/api/poc_registry.dart';
 import 'src/rust/api/simple.dart';
@@ -62,6 +63,23 @@ Future<void> main() async {
         'Registry instances were not isolated');
     check(await pocPackageRemove(registry: isolatedRegistry, id: 'off'),
         'Independent provider removal failed');
+
+    check(await pocPackageRegister(registry: registry, id: 'off', callback: off.search),
+        'OFF package re-registration failed');
+    check(await pocPackageRegister(registry: registry, id: 'usda', callback: usda.search),
+        'USDA package registration failed');
+    final queries = List.generate(32, (index) => 'query-$index');
+    final results = await Future.wait(queries.map(
+        (query) => pocPackageSearch(registry: registry, query: query)))
+        .timeout(const Duration(seconds: 10));
+    for (var index = 0; index < queries.length; index++) {
+      final query = queries[index];
+      check(results[index].toSet().containsAll(['off:$query', 'usda:$query']) &&
+          results[index].length == 2, 'Concurrent provider response mismatch for $query');
+    }
+    check(await pocPackageRemove(registry: registry, id: 'off'), 'OFF cleanup failed');
+    check(await pocPackageRemove(registry: registry, id: 'usda'), 'USDA cleanup failed');
+    print('PASS FRB two provider packages and 32 overlapping searches');
 
     final entered = Completer<void>();
     final release = Completer<String>();

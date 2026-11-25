@@ -27,5 +27,5 @@ The Rust NAPI-RS crate was not cached and crates.io DNS was unavailable, so NAPI
 The [acceptance report](../../docs/binding-packaging-poc.md) records runtime evidence and prerequisites.
 
 ```bash
-TSC=/absolute/path/to/tsc bash experiments/node-binding/napi-rs/run-linux.sh
+TSC=/absolute/path/to/tsc bash experiments/node-binding/napi-rs/run.sh
 ```

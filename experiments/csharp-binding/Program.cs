@@ -88,6 +88,27 @@ internal static class Program
         disposingClient.Dispose();
         finishAfterDisposal.SetResult(42);
         Check(await detached == 42);
+        using var stressed = new Client();
+        const int operationCount = 64;
+        int started = 0;
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Check(stressed.RegisterAsync(1, async (query, token) =>
+        {
+            if (Interlocked.Increment(ref started) == operationCount)
+                ready.TrySetResult();
+            await finish.Task.WaitAsync(token);
+            return query;
+        }));
+        var operations = Enumerable.Range(0, operationCount)
+            .Select(query => Task.Run(() => stressed.SearchAsync(1, query, TimeSpan.FromSeconds(10))))
+            .ToArray();
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Check(stressed.Remove(1));
+        stressed.Dispose();
+        finish.SetResult();
+        Check((await Task.WhenAll(operations)).SequenceEqual(Enumerable.Range(0, operationCount)));
+        Console.WriteLine("PASS C# 64 concurrent async operations retained across removal and disposal");
         Console.WriteLine("PASS C# asynchronous P/Invoke registry, replacement, cancellation, and timeout");
         Console.WriteLine("PASS C# LibraryImport: SafeHandle, callback lifetime, isolation, replacement and typed errors");
     }

@@ -1,4 +1,6 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, get_ident
 import gc
 import shutil
 import weakref
@@ -105,5 +107,38 @@ async def main():
     print("PASS PyO3 wheel: asyncio callbacks, registry lifecycle, typed errors, cancellation and timeout")
 
 
+def test_threads():
+    client = Client()
+    barrier = Barrier(4, timeout=10)
+
+    async def callback(query):
+        await asyncio.sleep(0)
+        return f"{get_ident()}:{query}"
+
+    assert client.register("shared", callback)
+
+    def worker(index):
+        name = f"provider-{index}"
+        assert client.register(name, callback)
+        barrier.wait()
+
+        async def probe():
+            queries = [f"{index}-{attempt}" for attempt in range(8)]
+            results = await asyncio.gather(*(
+                client.search(name if attempt % 2 else "shared", query, 5000)
+                for attempt, query in enumerate(queries)
+            ))
+            assert results == [f"{get_ident()}:{query}" for query in queries]
+
+        asyncio.run(asyncio.wait_for(probe(), 10))
+        assert client.remove(name)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(worker, range(4), timeout=20))
+    assert client.remove("shared")
+    print("PASS PyO3 shared client across four OS threads with distinct asyncio loops")
+
+
 if __name__ == "__main__":
     asyncio.run(asyncio.wait_for(main(), 20))
+    test_threads()

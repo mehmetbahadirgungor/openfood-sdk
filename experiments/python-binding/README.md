@@ -32,5 +32,5 @@ Do not treat the ctypes baseline as evidence that PyO3 or wheel packaging passed
 The [acceptance report](../../docs/binding-packaging-poc.md) records runtime evidence and prerequisites.
 
 ```bash
-TOKIO_WORKER_THREADS=2 bash experiments/python-binding/pyo3/run-linux.sh
+TOKIO_WORKER_THREADS=2 bash experiments/python-binding/pyo3/run.sh
 ```
