@@ -22,12 +22,12 @@ and checks both an allowed and a denied cross-origin request.
 
 The Flutter release fixture downloads the core and separate provider archives
 from a local hosted Pub registry and stages the core's prebuilt WebAssembly
-and static bootstrap. The fixture serves from the origin root. Its test
+and static bootstrap. The fixture serves from the origin root by default. Its test
 headers use COOP/COEP, allow WebAssembly evaluation, and permit blob and data
 workers. JavaScript evaluation remains disabled.
 
 Set `POC_BROWSER=firefox` to run the same fixtures with the Playwright Firefox
-installation. The explicit garbage-collection checks run in Chromium.
+installation. Both engines verify that at least two FRB workers initialize the Rust WASM module. The explicit garbage-collection checks run in Chromium.
 
 For a subpath deployment, set `POC_BASE_HREF=/openfood/` for the build
 and browser command. Set `POC_CROSS_ORIGIN_ASSETS=1` on the browser

@@ -65,10 +65,16 @@ fi
 if [[ "${POC_HOSTED:-0}" == 1 ]]; then
   "${PYTHON:-python3}" "$root/pub-server.py" "$work" "$work/port" >"$work/registry.log" 2>&1 &
   registry_pid=$!
-  for i in {1..50}; do
+  for i in {1..300}; do
     [[ -s "$work/port" ]] && break
+    kill -0 "$registry_pid" 2>/dev/null || break
     sleep 0.1
   done
+  if [[ ! -s "$work/port" ]]; then
+    echo 'Disposable Pub registry failed to start' >&2
+    cat "$work/registry.log" >&2
+    exit 1
+  fi
   registry="http://127.0.0.1:$(cat "$work/port")"
   sed '/^dependencies:/,$d' pubspec.yaml > "$work/hosted-manifest.yaml"
   mv "$work/hosted-manifest.yaml" pubspec.yaml

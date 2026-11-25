@@ -158,6 +158,13 @@ async function main() {
     } else {
       assert.deepEqual(externalRequests, []);
     }
+    if (!direct) {
+      const workers = await Promise.all(page.workers().map(worker =>
+        worker.evaluate(() => typeof wasm_bindgen === 'function')
+          .catch(() => false)));
+      assert(workers.filter(Boolean).length >= 2, 'FRB Web worker pool was not initialized');
+      console.log('PASS FRB Web initialized its Rust module in at least two browser workers');
+    }
     if (browserName === 'chromium') {
       assert(markers.has(direct ? 'PASS WASM callback state became collectible'
         : 'PASS FRB browser removed callback state became collectible'));
