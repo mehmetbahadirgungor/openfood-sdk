@@ -5,7 +5,8 @@ use async_trait::async_trait;
 use flutter_rust_bridge::DartFnFuture;
 use openfood_comparison_core::{
     normalize_gtin as normalize_core_gtin, parse_custom_json, Cancellation as CoreCancellation,
-    Client as CoreClient, Food, FoodProvider, ProviderFailure,
+    process_documents as process_core_documents, Client as CoreClient, Food, FoodProvider,
+    ProviderFailure,
 };
 
 type ProviderCallback =
@@ -139,4 +140,11 @@ pub async fn cancellation_wait(token: &DartCancellationToken) {
 #[flutter_rust_bridge::frb(sync)]
 pub fn normalize_gtin(value: String) -> Option<String> {
     normalize_core_gtin(&value)
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn process_documents(off_json: String, usda_json: String) -> Result<String, String> {
+    let groups = process_core_documents(&off_json, &usda_json)
+        .map_err(|error| format!("{}: {}", error.code, error.message))?;
+    serde_json::to_string(&groups).map_err(|error| error.to_string())
 }

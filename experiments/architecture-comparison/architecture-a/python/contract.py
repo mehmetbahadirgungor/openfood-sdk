@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from urllib.request import urlopen
 
-from openfood_architecture_comparison_a import Client, normalize_gtin
+from openfood_architecture_comparison_a import Client, normalize_gtin, process_documents
 
 
 HERE = Path(__file__).resolve().parent
@@ -30,6 +30,12 @@ async def main():
     check(normalize_gtin("036000291452") == "00036000291452", "valid GTIN was not normalized")
     check(normalize_gtin("036000291453") is None, "invalid GTIN check digit was accepted")
     expected = fixture("expected-apple.json")
+    processed = json.loads(process_documents(
+        (FIXTURES / "off-apple.json").read_text(encoding="utf-8"),
+        (FIXTURES / "usda-apple.json").read_text(encoding="utf-8"),
+    ))
+    expected_off_usda = [group for group in expected["groups"] if group["gtin"] is not None]
+    check(processed == expected_off_usda, "processing-only result differs from golden fixture")
     orchard_foods = fixture("custom-apple.json")
     async with Client(BASE_URL, timeout_ms=3000, cache_ttl_ms=30000) as client:
         async def orchard(_query):

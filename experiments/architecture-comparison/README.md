@@ -41,12 +41,23 @@ Correctness and required-platform coverage are hard gates rather than score comp
 
 ## 🧪 Benchmark procedure
 
-The runner will use five warmups and 30 recorded batches per case. Each batch records operation count, wall time, process CPU time, RSS before/peak/after, and per-operation latency samples. The report will retain raw JSONL, summarize median/p95/p99, and show bootstrap intervals across batches. Initialization is timed separately from process start. Processing-only runs parse already-loaded fixture bytes; loopback runs include HTTP request/response handling but no external network.
+The completed runner uses five warmups and 30 recorded batches per worker. Each worker runs as one process. Processing-only batches contain 50 operations; sequential loopback batches contain 20; concurrent batches contain exactly 8 or 32 queries, with two providers per query. The local mock server handles the same fixture responses for both architectures. The exact query count is bounded so concurrency does not unintentionally multiply the declared workload.
 
-The workload uses sequential requests and concurrency levels 8 and 32, plus cache-hit and cache-bypass cases. Larger throughput runs are bounded to keep this experiment local and reproducible. Package install and build timings are repeated three times from clean disposable directories; benchmark runs are not allowed to publish artifacts.
+Raw JSONL records include the host/tool metadata, per-operation samples, batch elapsed and CPU time, and RSS observations. The summarizer reports median/p95/p99 values and 10,000 bootstrap replicates over the 30 within-process batches. These intervals do not represent between-process or between-host variation. Initialization is timed separately from process start and fixture reads. Processing-only parses loaded fixture content; loopback end-to-end includes HTTP and parsing but no external service.
+
+The runtime comparison used one Linux x64 host and one run per worker, without counterbalanced order. At capture, available memory was about 6.4 GiB and free swap about 12 KiB. Repeat on a second host and counterbalance worker order before treating small performance margins as general. Install timings use three clean disposable installs. Producer timings are recorded in build-raw.jsonl; clean native builds and package steps were measured as recorded, not uniformly repeated three times. No paid CI was used.
 
 ## 📦 Evidence and limits
 
-`fixtures/` contains the deterministic provider bodies and expected normalized response. `tests/` validates fixture shape, and both Architecture A and B have runnable contract prototypes for Dart/Flutter, Python, and JavaScript/TypeScript. See `architecture-a/README.md` and `architecture-b/README.md` for runners and harness limits. The benchmark runner, raw results, and `docs/architecture-comparison.md` are the remaining work.
+fixtures/ contains deterministic OFF and USDA response bodies and expected normalized results. tests/ validates fixture shape. Both Architecture A and B have runnable contracts for Dart/Flutter, Python, and JavaScript/TypeScript. See architecture-a/README.md and architecture-b/README.md for runners and binding/package limits.
 
-Comparisons are within each language/ecosystem first. Cross-language rankings are descriptive because Dart VM, CPython, and Node.js have different runtime and package semantics. Current hosted CI pricing, when used in a cost scenario, must be sourced and clearly separated from measured local time.
+The completed [comparative report](../../docs/architecture-comparison.md) contains all 12 requested metrics, the seven-ecosystem evidence matrix, maintenance probes, the assumption-based one/three/five-year cost model, and limitations. Raw files are in results/: benchmark-raw.jsonl, benchmark-summary.json, build-raw.jsonl, delivery-results.json, and maintenance-probes.json. The local benchmark runner is benchmarks/run_benchmarks.py; summarize_benchmarks.py derives the summary. These commands may overwrite the captured benchmark results:
+
+    TMPDIR=/path/to/disk-backed-temp \
+    ARCH_COMPARISON_TARGET_DIR=/path/to/persistent-cargo-targets \
+    CARGO_BUILD_JOBS=2 \
+    python3 experiments/architecture-comparison/benchmarks/run_benchmarks.py
+
+    python3 experiments/architecture-comparison/benchmarks/summarize_benchmarks.py
+
+The comparison is limited to three independent-language prototypes. Existing Architecture A platform evidence and its gaps remain recorded in docs/binding-packaging-poc.md. This experiment does not change the approved architecture.

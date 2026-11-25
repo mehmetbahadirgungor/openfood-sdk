@@ -717,6 +717,18 @@ fn parse_usda(document: &Value) -> Result<Vec<Food>, ProviderFailure> {
     Ok(foods)
 }
 
+pub fn process_documents(
+    off_json: &str,
+    usda_json: &str,
+) -> Result<Vec<FoodGroup>, ProviderFailure> {
+    let off_document: Value = serde_json::from_str(off_json)
+        .map_err(|_| ProviderFailure::new("parse", "invalid OFF JSON"))?;
+    let usda_document: Value = serde_json::from_str(usda_json)
+        .map_err(|_| ProviderFailure::new("parse", "invalid USDA JSON"))?;
+    let foods = [parse_off(&off_document)?, parse_usda(&usda_document)?].concat();
+    Ok(aggregate(foods))
+}
+
 pub fn parse_custom_json(value: &str, provider_id: &str) -> Result<Vec<Food>, ProviderFailure> {
     let mut foods: Vec<Food> = serde_json::from_str(value)
         .map_err(|error| ProviderFailure::new("parse", error.to_string()))?;

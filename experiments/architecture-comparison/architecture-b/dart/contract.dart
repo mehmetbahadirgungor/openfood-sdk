@@ -26,6 +26,16 @@ Future<void> main() async {
   final baseUrl = Platform.environment['BASE_URL'];
   check(baseUrl != null, 'BASE_URL is required');
   final expected = decodeFixture('expected-apple.json');
+  final fixtureDirectory = 'experiments/architecture-comparison/fixtures';
+  final processed = processDocuments(
+    File('$fixtureDirectory/off-apple.json').readAsStringSync(),
+    File('$fixtureDirectory/usda-apple.json').readAsStringSync(),
+  );
+  final expectedOffUsda = (expected['groups'] as List)
+      .where((group) => (group as Map)['gtin'] != null)
+      .toList();
+  check(jsonEncode(processed) == jsonEncode(expectedOffUsda),
+      'processing-only result differs from golden fixture');
   check(normalizeGtin('036000291452') == '00036000291452', 'valid GTIN was not normalized');
   check(normalizeGtin('036000291453') == null, 'invalid GTIN check digit was accepted');
   final orchardFoods = (jsonDecode(File('experiments/architecture-comparison/fixtures/custom-apple.json')

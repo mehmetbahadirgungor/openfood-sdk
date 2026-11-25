@@ -110,6 +110,10 @@ export function aggregate(foods) {
   return [...groups.keys()].sort().map((key) => groups.get(key));
 }
 
+export function processDocuments(offJson, usdaJson) {
+  return aggregate([...parseOff(JSON.parse(offJson)), ...parseUsda(JSON.parse(usdaJson))]);
+}
+
 function status(providerId, state, error = null) {
   return { providerId, status: state, error };
 }

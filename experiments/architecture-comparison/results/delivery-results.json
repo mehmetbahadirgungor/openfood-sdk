@@ -1,0 +1,145 @@
+{
+  "host": {
+    "platform": "linux",
+    "python": "3.14.10 (main, Nov  4 2026, 18:21:50) [GCC 16.2.1 20260810]"
+  },
+  "javascript": {
+    "a": {
+      "tarball": "openfood-architecture-comparison-a-0.1.0.tgz",
+      "download_bytes": 2910033,
+      "unpacked_bytes": 7729785,
+      "installed_package_bytes": [
+        7729785,
+        7729785,
+        7729785
+      ],
+      "install_ns_repeated_3": [
+        374572047,
+        367174324,
+        366217639
+      ],
+      "native_addon_bytes": 7725568
+    },
+    "b": {
+      "tarball": "openfood-architecture-comparison-b-0.1.0.tgz",
+      "download_bytes": 3336,
+      "unpacked_bytes": 10183,
+      "installed_package_bytes": [
+        10183,
+        10183,
+        10183
+      ],
+      "install_ns_repeated_3": [
+        256050578,
+        249157178,
+        248503465
+      ],
+      "native_addon_bytes": null
+    }
+  },
+  "python": {
+    "a": {
+      "wheel": "openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl",
+      "download_bytes": 2967648,
+      "installed_distribution_bytes_repeated_3": [
+        {
+          "openfood-architecture-comparison-a": 7896842
+        },
+        {
+          "openfood-architecture-comparison-a": 7896842
+        },
+        {
+          "openfood-architecture-comparison-a": 7896842
+        }
+      ],
+      "install_ns_repeated_3": [
+        347708308,
+        340706586,
+        337693635
+      ],
+      "runtime_dependencies": []
+    },
+    "b": {
+      "wheel": "openfood_architecture_comparison_b-0.1.0-py3-none-any.whl",
+      "download_bytes": 4279,
+      "installed_distribution_bytes_repeated_3": [
+        {
+          "openfood-architecture-comparison-b": 31043,
+          "aiohttp": 7887608,
+          "aiohappyeyeballs": 66682,
+          "aiosignal": 20914,
+          "attrs": 450718,
+          "frozenlist": 793532,
+          "idna": 527766,
+          "multidict": 1309297,
+          "propcache": 818711,
+          "yarl": 481488
+        },
+        {
+          "openfood-architecture-comparison-b": 31043,
+          "aiohttp": 7887608,
+          "aiohappyeyeballs": 66682,
+          "aiosignal": 20914,
+          "attrs": 450718,
+          "frozenlist": 793532,
+          "idna": 527766,
+          "multidict": 1309297,
+          "propcache": 818711,
+          "yarl": 481488
+        },
+        {
+          "openfood-architecture-comparison-b": 31043,
+          "aiohttp": 7887608,
+          "aiohappyeyeballs": 66682,
+          "aiosignal": 20914,
+          "attrs": 450718,
+          "frozenlist": 793532,
+          "idna": 527766,
+          "multidict": 1309297,
+          "propcache": 818711,
+          "yarl": 481488
+        }
+      ],
+      "install_ns_repeated_3": [
+        669384136,
+        664938602,
+        668945741
+      ],
+      "runtime_dependencies": [
+        "aiohttp==3.14.3",
+        "aiohappyeyeballs==2.7.1",
+        "aiosignal==1.4.0",
+        "attrs==26.1.0",
+        "frozenlist==1.8.0",
+        "idna==3.20",
+        "multidict==6.9.1",
+        "propcache==0.5.4",
+        "yarl==1.25.1"
+      ]
+    }
+  },
+  "dart": {
+    "a": {
+      "native_library_bytes": 7900264,
+      "generated_binding_source_bytes": 66095,
+      "staged_compressed_payload_bytes": 2905027,
+      "consumer": {
+        "executable_bytes": 6704520,
+        "cold_build_ns": 1623126706,
+        "repeat_build_ns": 1554793593
+      }
+    },
+    "b": {
+      "source_bytes": 12958,
+      "staged_compressed_payload_bytes": 4039,
+      "consumer": {
+        "executable_bytes": 6719704,
+        "cold_build_ns": 1376142751,
+        "repeat_build_ns": 1387304476
+      }
+    },
+    "consumer_combined_deployable_bytes_a_exe_plus_native_library": 14604784,
+    "consumer_executable_delta_a_combined_minus_b_bytes": 7885080,
+    "package_note": "A is a staged Linux x64 generated FRB binding plus native library payload, not a published package; B is a compressed source payload."
+  }
+}

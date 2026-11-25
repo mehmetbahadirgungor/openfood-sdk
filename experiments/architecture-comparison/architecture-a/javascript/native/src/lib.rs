@@ -11,6 +11,7 @@ use napi::{
 use napi_derive::napi;
 use openfood_comparison_core::{
     Cancellation as CoreCancellation, Client as CoreClient, Food, FoodProvider, ProviderFailure,
+    process_documents as process_core_documents,
 };
 use serde_json::Value;
 
@@ -230,4 +231,12 @@ impl Client {
         serde_json::to_string(&result)
             .map_err(|error| napi::Error::new(Status::GenericFailure, error.to_string()))
     }
+}
+
+#[napi]
+pub fn process_documents(off_json: String, usda_json: String) -> Result<String> {
+    let groups = process_core_documents(&off_json, &usda_json)
+        .map_err(|error| napi::Error::new(Status::GenericFailure, error.message))?;
+    serde_json::to_string(&groups)
+        .map_err(|error| napi::Error::new(Status::GenericFailure, error.to_string()))
 }

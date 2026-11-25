@@ -72,3 +72,7 @@ export function normalizeGtin(value) {
   if ((10 - (total % 10)) % 10 !== Number(value.at(-1))) return null;
   return value.padStart(14, '0');
 }
+
+export function processDocuments(offJson, usdaJson) {
+  return JSON.parse(native.processDocuments(offJson, usdaJson));
+}

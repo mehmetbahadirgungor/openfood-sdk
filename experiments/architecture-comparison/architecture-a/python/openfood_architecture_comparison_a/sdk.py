@@ -3,6 +3,7 @@ import json
 from ._native import Client as _NativeClient
 from ._native import ProviderError
 from ._native import normalize_gtin
+from ._native import process_documents
 
 
 class Client:

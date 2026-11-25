@@ -189,6 +189,12 @@ List<Map<String, dynamic>> aggregate(List<Map<String, dynamic>> foods) {
   return keys.map((key) => groups[key]!).toList();
 }
 
+List<Map<String, dynamic>> processDocuments(String offJson, String usdaJson) {
+  final off = Map<String, dynamic>.from(jsonDecode(offJson) as Map);
+  final usda = Map<String, dynamic>.from(jsonDecode(usdaJson) as Map);
+  return aggregate([...parseOff(off), ...parseUsda(usda)]);
+}
+
 class Client {
   Client({
     required String baseUrl,

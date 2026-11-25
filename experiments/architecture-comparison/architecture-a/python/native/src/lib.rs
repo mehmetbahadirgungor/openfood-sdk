@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use futures::FutureExt;
 use openfood_comparison_core::{
     Cancellation as CoreCancellation, Client as CoreClient, Food, FoodProvider, ProviderFailure,
-    normalize_gtin, parse_custom_json,
+    normalize_gtin, parse_custom_json, process_documents as process_core_documents,
 };
 use pyo3::{
     PyTraverseError, PyVisit, create_exception,
@@ -256,10 +256,18 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Client>()?;
     module.add("ProviderError", module.py().get_type::<ProviderError>())?;
     module.add_function(wrap_pyfunction!(normalize_gtin_py, module)?)?;
+    module.add_function(wrap_pyfunction!(process_documents_py, module)?)?;
     Ok(())
 }
 
 #[pyfunction(name = "normalize_gtin")]
 fn normalize_gtin_py(value: &str) -> Option<String> {
     normalize_gtin(value)
+}
+
+#[pyfunction(name = "process_documents")]
+fn process_documents_py(off_json: &str, usda_json: &str) -> PyResult<String> {
+    let groups = process_core_documents(off_json, usda_json)
+        .map_err(|error| PyRuntimeError::new_err(error.message))?;
+    serde_json::to_string(&groups).map_err(|error| PyRuntimeError::new_err(error.to_string()))
 }

@@ -1,0 +1,1570 @@
+{
+  "metadata": {
+    "row_type": "metadata",
+    "captured_at_utc": "2026-11-25T14:20:28.444170+00:00",
+    "commit": "eae49d66a2c483722e2bc45ed1639382f1d7525c",
+    "platform": "Linux-7.3.5-arch1-1-x86_64-with-glibc2.44",
+    "machine": "x86_64",
+    "processor": "",
+    "python": "3.14.10 (main, Nov  4 2026, 18:21:50) [GCC 16.2.1 20260810]",
+    "node": "v22.23.1",
+    "dart": "Dart SDK version: 3.15.0-122.0.dev (dev) (Wed Nov 4 20:02:59 2026 -0800) on \"linux_x64\"",
+    "flutter_rust_bridge_codegen": "flutter_rust_bridge_codegen 2.13.0",
+    "cpu_model": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "meminfo": {
+      "MemTotal": "15688960 kB",
+      "MemAvailable": "6683936 kB",
+      "SwapTotal": "9227464 kB",
+      "SwapFree": "12 kB"
+    },
+    "disk_free_bytes": 48349995008,
+    "loadavg": "0.82 1.05 1.32 1/1557 2165376",
+    "protocol": {
+      "warmups": 5,
+      "batches": 30,
+      "process_ops_per_batch": 50,
+      "sequential_ops_per_batch": 20,
+      "concurrent_queries_per_batch": [
+        8,
+        32
+      ],
+      "providers_per_query": 2
+    },
+    "local_only": true,
+    "paid_ci_used": false
+  },
+  "bootstrap": {
+    "replicates": 10000,
+    "seed": 20261125,
+    "unit": "within-process batch"
+  },
+  "workers": {
+    "b-python": {
+      "architecture": "b",
+      "language": "python",
+      "initialization": {
+        "import_ns": 114956645,
+        "client_init_ns": 51961,
+        "total_init_ns": 115008606,
+        "idle_rss_bytes": 40964096
+      },
+      "process_latency": {
+        "samples": 1500,
+        "median_ns": 22279.0,
+        "p95_ns": 24587.499999999996,
+        "p99_ns": 33454.0,
+        "batch_bootstrap_95ci_p95_ns": [
+          23260.499999999996,
+          25296.899999999987
+        ],
+        "batch_samples_per_group": 50
+      },
+      "end_to_end_latency": {
+        "samples": 600,
+        "median_ns": 1089382.5,
+        "p95_ns": 1202926.4,
+        "p99_ns": 1286284.96,
+        "batch_bootstrap_95ci_p95_ns": [
+          1188906.0,
+          1227357.4000000001
+        ],
+        "batch_samples_per_group": 20
+      },
+      "concurrent_throughput": {
+        "8": {
+          "batches": 30,
+          "operations_per_batch": 8,
+          "throughput_median_ops_s": 1141.4868261454144,
+          "throughput_p95_ops_s": 1198.1933974970884,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1127.8653337823744,
+            1179.0176774779118
+          ]
+        },
+        "32": {
+          "batches": 30,
+          "operations_per_batch": 32,
+          "throughput_median_ops_s": 1253.4010955213444,
+          "throughput_p95_ops_s": 1279.8905647218735,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1240.5581774757973,
+            1259.8250123524545
+          ]
+        }
+      },
+      "cpu": {
+        "total_worker_process_ns": {
+          "processing_ns": 36592159,
+          "end_to_end_ns": 552884993,
+          "c8_ns": 188029894,
+          "c32_ns": 698030300
+        },
+        "per_operation_ns": {
+          "processing_ns_per_op": 24394.772666666668,
+          "end_to_end_ns_per_op": 921474.9883333333,
+          "c8_ns_per_op": 783457.8916666667,
+          "c32_ns_per_op": 727114.8958333334
+        }
+      },
+      "rss": {
+        "idle_bytes": 40964096,
+        "peak_bytes": 43417600,
+        "after_bytes": 43286528
+      }
+    },
+    "a-python": {
+      "architecture": "a",
+      "language": "python",
+      "initialization": {
+        "import_ns": 29254502,
+        "client_init_ns": 13141660,
+        "total_init_ns": 42396162,
+        "idle_rss_bytes": 25542656
+      },
+      "process_latency": {
+        "samples": 1500,
+        "median_ns": 19067.0,
+        "p95_ns": 20394.0,
+        "p99_ns": 30031.01,
+        "batch_bootstrap_95ci_p95_ns": [
+          19974.0,
+          21022.0
+        ],
+        "batch_samples_per_group": 50
+      },
+      "end_to_end_latency": {
+        "samples": 600,
+        "median_ns": 827408.0,
+        "p95_ns": 1066795.4499999997,
+        "p99_ns": 1396251.7899999998,
+        "batch_bootstrap_95ci_p95_ns": [
+          1000666.0999999995,
+          1100767.0
+        ],
+        "batch_samples_per_group": 20
+      },
+      "concurrent_throughput": {
+        "8": {
+          "batches": 30,
+          "operations_per_batch": 8,
+          "throughput_median_ops_s": 1456.6591361139103,
+          "throughput_p95_ops_s": 1533.9544460415946,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1429.133409712299,
+            1478.8966442041465
+          ]
+        },
+        "32": {
+          "batches": 30,
+          "operations_per_batch": 32,
+          "throughput_median_ops_s": 1518.3782307340628,
+          "throughput_p95_ops_s": 1574.9107732418856,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1501.1011735688571,
+            1534.2922789328163
+          ]
+        }
+      },
+      "cpu": {
+        "total_worker_process_ns": {
+          "processing_ns": 31793530,
+          "end_to_end_ns": 435104339,
+          "c8_ns": 172458984,
+          "c32_ns": 661061311
+        },
+        "per_operation_ns": {
+          "processing_ns_per_op": 21195.68666666667,
+          "end_to_end_ns_per_op": 725173.8983333333,
+          "c8_ns_per_op": 718579.1,
+          "c32_ns_per_op": 688605.5322916667
+        }
+      },
+      "rss": {
+        "idle_bytes": 25550848,
+        "peak_bytes": 32223232,
+        "after_bytes": 32219136
+      }
+    },
+    "a-javascript": {
+      "architecture": "a",
+      "language": "javascript",
+      "initialization": {
+        "import_ns": 9711342,
+        "client_init_ns": 3507632,
+        "total_init_ns": 13218974,
+        "idle_rss_bytes": 56393728
+      },
+      "process_latency": {
+        "samples": 1500,
+        "median_ns": 22769.0,
+        "p95_ns": 40934.0,
+        "p99_ns": 80560.36999999991,
+        "batch_bootstrap_95ci_p95_ns": [
+          33949.95,
+          52031.0
+        ],
+        "batch_samples_per_group": 50
+      },
+      "end_to_end_latency": {
+        "samples": 600,
+        "median_ns": 765459.0,
+        "p95_ns": 1241465.4,
+        "p99_ns": 1614920.1299999997,
+        "batch_bootstrap_95ci_p95_ns": [
+          1101000.6999999988,
+          1359458.0
+        ],
+        "batch_samples_per_group": 20
+      },
+      "concurrent_throughput": {
+        "8": {
+          "batches": 30,
+          "operations_per_batch": 8,
+          "throughput_median_ops_s": 1543.1778450473612,
+          "throughput_p95_ops_s": 1606.1841457555965,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1530.2866013951989,
+            1557.088440841641
+          ]
+        },
+        "32": {
+          "batches": 30,
+          "operations_per_batch": 32,
+          "throughput_median_ops_s": 1556.6308454835685,
+          "throughput_p95_ops_s": 1608.3357029189951,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1543.0167150450072,
+            1569.1654863545905
+          ]
+        }
+      },
+      "cpu": {
+        "total_worker_process_ns": {
+          "processing_ns": 58335000,
+          "end_to_end_ns": 405292000,
+          "c8_ns": 152457000,
+          "c32_ns": 576793000
+        },
+        "per_operation_ns": {
+          "processing_ns_per_op": 38890.0,
+          "end_to_end_ns_per_op": 675486.6666666666,
+          "c8_ns_per_op": 635237.5,
+          "c32_ns_per_op": 600826.0416666666
+        }
+      },
+      "rss": {
+        "idle_bytes": 57675776,
+        "peak_bytes": 73355264,
+        "after_bytes": 73482240
+      }
+    },
+    "b-javascript": {
+      "architecture": "b",
+      "language": "javascript",
+      "initialization": {
+        "import_ns": 737452,
+        "client_init_ns": 86184,
+        "total_init_ns": 823636,
+        "idle_rss_bytes": 53092352
+      },
+      "process_latency": {
+        "samples": 1500,
+        "median_ns": 18997.0,
+        "p95_ns": 36669.55,
+        "p99_ns": 162250.78,
+        "batch_bootstrap_95ci_p95_ns": [
+          29124.0,
+          44210.0
+        ],
+        "batch_samples_per_group": 50
+      },
+      "end_to_end_latency": {
+        "samples": 600,
+        "median_ns": 1393470.5,
+        "p95_ns": 2028490.45,
+        "p99_ns": 3081961.619999995,
+        "batch_bootstrap_95ci_p95_ns": [
+          1815359.449999998,
+          2191965.0
+        ],
+        "batch_samples_per_group": 20
+      },
+      "concurrent_throughput": {
+        "8": {
+          "batches": 30,
+          "operations_per_batch": 8,
+          "throughput_median_ops_s": 1054.857210097298,
+          "throughput_p95_ops_s": 1163.0874850136256,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            995.0225304895755,
+            1086.2074773297304
+          ]
+        },
+        "32": {
+          "batches": 30,
+          "operations_per_batch": 32,
+          "throughput_median_ops_s": 1196.8398719391391,
+          "throughput_p95_ops_s": 1317.3426427544923,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1183.053991790052,
+            1240.230289356918
+          ]
+        }
+      },
+      "cpu": {
+        "total_worker_process_ns": {
+          "processing_ns": 66491000,
+          "end_to_end_ns": 997146000,
+          "c8_ns": 295224000,
+          "c32_ns": 1163738000
+        },
+        "per_operation_ns": {
+          "processing_ns_per_op": 44327.333333333336,
+          "end_to_end_ns_per_op": 1661910.0,
+          "c8_ns_per_op": 1230100.0,
+          "c32_ns_per_op": 1212227.0833333333
+        }
+      },
+      "rss": {
+        "idle_bytes": 53460992,
+        "peak_bytes": 149389312,
+        "after_bytes": 149393408
+      }
+    },
+    "b-dart": {
+      "architecture": "b",
+      "language": "dart",
+      "initialization": {
+        "import_ns": 0,
+        "client_init_ns": 6933000,
+        "total_init_ns": 6933000,
+        "idle_rss_bytes": 190619648
+      },
+      "process_latency": {
+        "samples": 1500,
+        "median_ns": 33500.0,
+        "p95_ns": 215099.9999999999,
+        "p99_ns": 381499.9999999996,
+        "batch_bootstrap_95ci_p95_ns": [
+          106099.99999999991,
+          286000.0
+        ],
+        "batch_samples_per_group": 50
+      },
+      "end_to_end_latency": {
+        "samples": 600,
+        "median_ns": 986500.0,
+        "p95_ns": 1438199.9999999998,
+        "p99_ns": 1867189.9999999935,
+        "batch_bootstrap_95ci_p95_ns": [
+          1228100.0,
+          1653000.0
+        ],
+        "batch_samples_per_group": 20
+      },
+      "concurrent_throughput": {
+        "8": {
+          "batches": 30,
+          "operations_per_batch": 8,
+          "throughput_median_ops_s": 1222.6817127428576,
+          "throughput_p95_ops_s": 1469.959732123452,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1151.195918637779,
+            1354.898815711273
+          ]
+        },
+        "32": {
+          "batches": 30,
+          "operations_per_batch": 32,
+          "throughput_median_ops_s": 1502.1729347547246,
+          "throughput_p95_ops_s": 1545.4410363545774,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1484.5401394493556,
+            1512.2516422322633
+          ]
+        }
+      },
+      "cpu": {
+        "total_worker_process_ns": {
+          "processing_ns": 290000000,
+          "end_to_end_ns": 840000000,
+          "c8_ns": 250000000,
+          "c32_ns": 780000000
+        },
+        "per_operation_ns": {
+          "processing_ns_per_op": 193333.33333333334,
+          "end_to_end_ns_per_op": 1400000.0,
+          "c8_ns_per_op": 1041666.6666666666,
+          "c32_ns_per_op": 812500.0
+        }
+      },
+      "rss": {
+        "idle_bytes": 208236544,
+        "peak_bytes": 282345472,
+        "after_bytes": 230428672
+      }
+    },
+    "a-dart": {
+      "architecture": "a",
+      "language": "dart",
+      "initialization": {
+        "import_ns": 0,
+        "client_init_ns": 30679000,
+        "total_init_ns": 30679000,
+        "idle_rss_bytes": 336715776
+      },
+      "process_latency": {
+        "samples": 1500,
+        "median_ns": 40000.0,
+        "p95_ns": 133000.0,
+        "p99_ns": 398109.9999999999,
+        "batch_bootstrap_95ci_p95_ns": [
+          89049.99999999996,
+          267000.0
+        ],
+        "batch_samples_per_group": 50
+      },
+      "end_to_end_latency": {
+        "samples": 600,
+        "median_ns": 828000.0,
+        "p95_ns": 940049.9999999999,
+        "p99_ns": 1010109.9999999999,
+        "batch_bootstrap_95ci_p95_ns": [
+          913149.9999999999,
+          959899.9999999992
+        ],
+        "batch_samples_per_group": 20
+      },
+      "concurrent_throughput": {
+        "8": {
+          "batches": 30,
+          "operations_per_batch": 8,
+          "throughput_median_ops_s": 1557.940520955893,
+          "throughput_p95_ops_s": 1599.8629936119653,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1539.2066814748368,
+            1574.8036988201875
+          ]
+        },
+        "32": {
+          "batches": 30,
+          "operations_per_batch": 32,
+          "throughput_median_ops_s": 1609.4154079609643,
+          "throughput_p95_ops_s": 1649.4516373014083,
+          "throughput_median_batch_bootstrap_95ci_ops_s": [
+            1596.533141048672,
+            1615.7135577379488
+          ]
+        }
+      },
+      "cpu": {
+        "total_worker_process_ns": {
+          "processing_ns": 190000000,
+          "end_to_end_ns": 470000000,
+          "c8_ns": 170000000,
+          "c32_ns": 630000000
+        },
+        "per_operation_ns": {
+          "processing_ns_per_op": 126666.66666666667,
+          "end_to_end_ns_per_op": 783333.3333333334,
+          "c8_ns_per_op": 708333.3333333334,
+          "c32_ns_per_op": 656250.0
+        }
+      },
+      "rss": {
+        "idle_bytes": 345772032,
+        "peak_bytes": 346071040,
+        "after_bytes": 280027136
+      }
+    }
+  },
+  "a_minus_b_comparisons": {
+    "python": {
+      "end_to_end_p95_a_minus_b_ns_bootstrap_95ci": [
+        -213226.0,
+        -99661.73000000004
+      ],
+      "process_p95_a_minus_b_ns_bootstrap_95ci": [
+        -5307.050000000003,
+        -2724.0
+      ],
+      "end_to_end_p95_relative_change_a_vs_b_percent": -11.316648300344912,
+      "idle_rss_relative_change_a_vs_b_percent": -37.626237376262374,
+      "peak_rss_relative_change_a_vs_b_percent": -25.783018867924522,
+      "cpu_c32_relative_change_a_vs_b_percent": -5.296186856072005,
+      "concurrent_throughput": {
+        "8": {
+          "a_minus_b_ops_s_bootstrap_95ci": [
+            266.4839395212723,
+            343.76494586777653
+          ],
+          "relative_change_a_vs_b_percent": 27.61068308013448
+        },
+        "32": {
+          "a_minus_b_ops_s_bootstrap_95ci": [
+            245.12154336552976,
+            287.0569667427953
+          ],
+          "relative_change_a_vs_b_percent": 21.140649721747916
+        }
+      }
+    },
+    "javascript": {
+      "end_to_end_p95_a_minus_b_ns_bootstrap_95ci": [
+        -990620.5,
+        -552580.3087500001
+      ],
+      "process_p95_a_minus_b_ns_bootstrap_95ci": [
+        -6418.087500000007,
+        19398.563750000012
+      ],
+      "end_to_end_p95_relative_change_a_vs_b_percent": -38.79855830723778,
+      "idle_rss_relative_change_a_vs_b_percent": 7.883849218510575,
+      "peak_rss_relative_change_a_vs_b_percent": -50.89657819697302,
+      "cpu_c32_relative_change_a_vs_b_percent": -50.43618065234614,
+      "concurrent_throughput": {
+        "8": {
+          "a_minus_b_ops_s_bootstrap_95ci": [
+            453.3018381857796,
+            552.2532316131235
+          ],
+          "relative_change_a_vs_b_percent": 46.2925816191768
+        },
+        "32": {
+          "a_minus_b_ops_s_bootstrap_95ci": [
+            307.35489732930523,
+            380.2322799518735
+          ],
+          "relative_change_a_vs_b_percent": 30.06174693708108
+        }
+      }
+    },
+    "dart": {
+      "end_to_end_p95_a_minus_b_ns_bootstrap_95ci": [
+        -708851.2500000001,
+        -288998.75
+      ],
+      "process_p95_a_minus_b_ns_bootstrap_95ci": [
+        -180000.0,
+        111000.0
+      ],
+      "end_to_end_p95_relative_change_a_vs_b_percent": -34.63704630788486,
+      "idle_rss_relative_change_a_vs_b_percent": 66.04771927063868,
+      "peak_rss_relative_change_a_vs_b_percent": 22.570069053560026,
+      "cpu_c32_relative_change_a_vs_b_percent": -19.23076923076923,
+      "concurrent_throughput": {
+        "8": {
+          "a_minus_b_ops_s_bootstrap_95ci": [
+            200.31113763242843,
+            412.59419547816265
+          ],
+          "relative_change_a_vs_b_percent": 27.41995768145946
+        },
+        "32": {
+          "a_minus_b_ops_s_bootstrap_95ci": [
+            91.14641026397021,
+            126.34967139566652
+          ],
+          "relative_change_a_vs_b_percent": 7.139156266568625
+        }
+      }
+    }
+  },
+  "build_measurements": [
+    {
+      "label": "node_a_clean_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "--manifest-path",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-a/javascript/native/Cargo.toml",
+        "--target-dir",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/cargo-node"
+      ],
+      "duration_ns": 70695180995
+    },
+    {
+      "label": "python_benchmark_tools_install",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "maturin==1.10.2",
+        "aiohttp==3.14.3",
+        "setuptools==80.9.0"
+      ],
+      "duration_ns": 3392984808
+    },
+    {
+      "label": "python_a_clean_wheel_build",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-venv/bin/maturin",
+        "build",
+        "--release",
+        "--locked",
+        "--manifest-path",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-a/python/native/Cargo.toml",
+        "--interpreter",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-venv/bin/python",
+        "--out",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-wheels"
+      ],
+      "duration_ns": 70362117045
+    },
+    {
+      "label": "python_b_wheel_build",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-venv/bin/python",
+        "-m",
+        "pip",
+        "wheel",
+        "--no-deps",
+        "--no-build-isolation",
+        "--wheel-dir",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-wheels",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-b/python"
+      ],
+      "duration_ns": 878011215
+    },
+    {
+      "label": "python_runtime_dependencies_install",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "aiohttp==3.14.3"
+      ],
+      "duration_ns": 364180272
+    },
+    {
+      "label": "python_a_wheel_install_for_benchmark",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--no-index",
+        "--no-deps",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/python-wheels/openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl"
+      ],
+      "duration_ns": 366206650
+    },
+    {
+      "label": "dart_a_template_create",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "create",
+        "openfood_architecture_comparison_a",
+        "--platforms",
+        "linux",
+        "--skip-fvm-install"
+      ],
+      "duration_ns": 16515594817
+    },
+    {
+      "label": "dart_a_codegen",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "generate"
+      ],
+      "duration_ns": 38489627544
+    },
+    {
+      "label": "dart_a_pub_get",
+      "command": [
+        "dart",
+        "pub",
+        "get",
+        "--offline"
+      ],
+      "duration_ns": 678786427
+    },
+    {
+      "label": "dart_a_clean_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--manifest-path",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-59xth2ux/dart-projects/openfood_architecture_comparison_a/rust/Cargo.toml"
+      ],
+      "duration_ns": 72390706312
+    },
+    {
+      "label": "dart_a_template_create",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "create",
+        "openfood_architecture_comparison_a",
+        "--platforms",
+        "linux",
+        "--skip-fvm-install"
+      ],
+      "duration_ns": 14225644472
+    },
+    {
+      "label": "dart_a_codegen",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "generate"
+      ],
+      "duration_ns": 36653803899
+    },
+    {
+      "label": "dart_a_pub_get",
+      "command": [
+        "dart",
+        "pub",
+        "get",
+        "--offline"
+      ],
+      "duration_ns": 673489605
+    },
+    {
+      "label": "dart_a_clean_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--manifest-path",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-dart-bench-i0slidok/dart-projects/openfood_architecture_comparison_a/rust/Cargo.toml"
+      ],
+      "duration_ns": 71348366010
+    },
+    {
+      "label": "delivery_node_a_clean_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "--manifest-path",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-a/javascript/native/Cargo.toml",
+        "--target-dir",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/cargo-node"
+      ],
+      "duration_ns": 75461048475
+    },
+    {
+      "label": "delivery_node_a_pack",
+      "command": [
+        "npm",
+        "pack",
+        "--json",
+        "--ignore-scripts",
+        "--pack-destination",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/node-tarballs"
+      ],
+      "duration_ns": 1194005128
+    },
+    {
+      "label": "delivery_node_a_install_1",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/npm-a-0",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/node-tarballs/openfood-architecture-comparison-a-0.1.0.tgz"
+      ],
+      "duration_ns": 416836052
+    },
+    {
+      "label": "delivery_node_a_install_2",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/npm-a-1",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/node-tarballs/openfood-architecture-comparison-a-0.1.0.tgz"
+      ],
+      "duration_ns": 413709330
+    },
+    {
+      "label": "delivery_node_a_install_3",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/npm-a-2",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/node-tarballs/openfood-architecture-comparison-a-0.1.0.tgz"
+      ],
+      "duration_ns": 379973357
+    },
+    {
+      "label": "delivery_node_b_pack",
+      "command": [
+        "npm",
+        "pack",
+        "--json",
+        "--ignore-scripts",
+        "--pack-destination",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/node-tarballs"
+      ],
+      "duration_ns": 247938076
+    },
+    {
+      "label": "delivery_node_b_install_1",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/npm-b-0",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/node-tarballs/openfood-architecture-comparison-b-0.1.0.tgz"
+      ],
+      "duration_ns": 256926084
+    },
+    {
+      "label": "delivery_node_b_install_2",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/npm-b-1",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/node-tarballs/openfood-architecture-comparison-b-0.1.0.tgz"
+      ],
+      "duration_ns": 248819542
+    },
+    {
+      "label": "delivery_node_b_install_3",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/npm-b-2",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/node-tarballs/openfood-architecture-comparison-b-0.1.0.tgz"
+      ],
+      "duration_ns": 249842576
+    },
+    {
+      "label": "delivery_python_build_tools_install",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-build-venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "maturin==1.10.2",
+        "setuptools==80.9.0"
+      ],
+      "duration_ns": 1486482563
+    },
+    {
+      "label": "delivery_python_a_clean_wheel_build",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-build-venv/bin/maturin",
+        "build",
+        "--release",
+        "--locked",
+        "--manifest-path",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-a/python/native/Cargo.toml",
+        "--interpreter",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-build-venv/bin/python",
+        "--out",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheels"
+      ],
+      "duration_ns": 74788265929
+    },
+    {
+      "label": "delivery_python_b_wheel_build",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-build-venv/bin/python",
+        "-m",
+        "pip",
+        "wheel",
+        "--no-deps",
+        "--no-build-isolation",
+        "--wheel-dir",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheels",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-b/python"
+      ],
+      "duration_ns": 952007627
+    },
+    {
+      "label": "delivery_python_dependency_wheelhouse",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-build-venv/bin/python",
+        "-m",
+        "pip",
+        "download",
+        "--only-binary=:all:",
+        "--dest",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheelhouse",
+        "aiohttp==3.14.3",
+        "aiohappyeyeballs==2.7.1",
+        "aiosignal==1.4.0",
+        "attrs==26.1.0",
+        "frozenlist==1.8.0",
+        "idna==3.20",
+        "multidict==6.9.1",
+        "propcache==0.5.4",
+        "yarl==1.25.1"
+      ],
+      "duration_ns": 1970396972
+    },
+    {
+      "label": "delivery_python_a_install_1",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-a-0/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheels/openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl",
+        "--no-deps"
+      ],
+      "duration_ns": 353563012
+    },
+    {
+      "label": "delivery_python_a_install_2",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-a-1/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheels/openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl",
+        "--no-deps"
+      ],
+      "duration_ns": 371376927
+    },
+    {
+      "label": "delivery_python_a_install_3",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-a-2/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheels/openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl",
+        "--no-deps"
+      ],
+      "duration_ns": 355956749
+    },
+    {
+      "label": "delivery_python_b_install_1",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-b-0/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheels/openfood_architecture_comparison_b-0.1.0-py3-none-any.whl"
+      ],
+      "duration_ns": 721843316
+    },
+    {
+      "label": "delivery_python_b_install_2",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-b-1/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheels/openfood_architecture_comparison_b-0.1.0-py3-none-any.whl"
+      ],
+      "duration_ns": 721969308
+    },
+    {
+      "label": "delivery_python_b_install_3",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-b-2/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/python-wheels/openfood_architecture_comparison_b-0.1.0-py3-none-any.whl"
+      ],
+      "duration_ns": 691800408
+    },
+    {
+      "label": "dart_a_template_create",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "create",
+        "openfood_architecture_comparison_a",
+        "--platforms",
+        "linux",
+        "--skip-fvm-install"
+      ],
+      "duration_ns": 16573255295
+    },
+    {
+      "label": "dart_a_codegen",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "generate"
+      ],
+      "duration_ns": 40000469310
+    },
+    {
+      "label": "dart_a_pub_get",
+      "command": [
+        "dart",
+        "pub",
+        "get",
+        "--offline"
+      ],
+      "duration_ns": 679995890
+    },
+    {
+      "label": "dart_a_clean_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--manifest-path",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-1w40m8u_/dart-projects/openfood_architecture_comparison_a/rust/Cargo.toml"
+      ],
+      "duration_ns": 73965303197
+    },
+    {
+      "label": "delivery_node_a_clean_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "--manifest-path",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-a/javascript/native/Cargo.toml",
+        "--target-dir",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/cargo-node"
+      ],
+      "duration_ns": 70656916618
+    },
+    {
+      "label": "delivery_node_a_pack",
+      "command": [
+        "npm",
+        "pack",
+        "--json",
+        "--ignore-scripts",
+        "--pack-destination",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/node-tarballs"
+      ],
+      "duration_ns": 745497403
+    },
+    {
+      "label": "delivery_node_a_install_1",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/npm-a-0",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/node-tarballs/openfood-architecture-comparison-a-0.1.0.tgz"
+      ],
+      "duration_ns": 374572047
+    },
+    {
+      "label": "delivery_node_a_install_2",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/npm-a-1",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/node-tarballs/openfood-architecture-comparison-a-0.1.0.tgz"
+      ],
+      "duration_ns": 367174324
+    },
+    {
+      "label": "delivery_node_a_install_3",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/npm-a-2",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/node-tarballs/openfood-architecture-comparison-a-0.1.0.tgz"
+      ],
+      "duration_ns": 366217639
+    },
+    {
+      "label": "delivery_node_b_pack",
+      "command": [
+        "npm",
+        "pack",
+        "--json",
+        "--ignore-scripts",
+        "--pack-destination",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/node-tarballs"
+      ],
+      "duration_ns": 238480620
+    },
+    {
+      "label": "delivery_node_b_install_1",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/npm-b-0",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/node-tarballs/openfood-architecture-comparison-b-0.1.0.tgz"
+      ],
+      "duration_ns": 256050578
+    },
+    {
+      "label": "delivery_node_b_install_2",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/npm-b-1",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/node-tarballs/openfood-architecture-comparison-b-0.1.0.tgz"
+      ],
+      "duration_ns": 249157178
+    },
+    {
+      "label": "delivery_node_b_install_3",
+      "command": [
+        "npm",
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/npm-b-2",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/node-tarballs/openfood-architecture-comparison-b-0.1.0.tgz"
+      ],
+      "duration_ns": 248503465
+    },
+    {
+      "label": "delivery_python_build_tools_install",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-build-venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "maturin==1.10.2",
+        "setuptools==80.9.0"
+      ],
+      "duration_ns": 1142897961
+    },
+    {
+      "label": "delivery_python_a_clean_wheel_build",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-build-venv/bin/maturin",
+        "build",
+        "--release",
+        "--locked",
+        "--manifest-path",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-a/python/native/Cargo.toml",
+        "--interpreter",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-build-venv/bin/python",
+        "--out",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheels"
+      ],
+      "duration_ns": 70837931692
+    },
+    {
+      "label": "delivery_python_b_wheel_build",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-build-venv/bin/python",
+        "-m",
+        "pip",
+        "wheel",
+        "--no-deps",
+        "--no-build-isolation",
+        "--wheel-dir",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheels",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-b/python"
+      ],
+      "duration_ns": 691979940
+    },
+    {
+      "label": "delivery_python_dependency_wheelhouse",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-build-venv/bin/python",
+        "-m",
+        "pip",
+        "download",
+        "--only-binary=:all:",
+        "--dest",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheelhouse",
+        "aiohttp==3.14.3",
+        "aiohappyeyeballs==2.7.1",
+        "aiosignal==1.4.0",
+        "attrs==26.1.0",
+        "frozenlist==1.8.0",
+        "idna==3.20",
+        "multidict==6.9.1",
+        "propcache==0.5.4",
+        "yarl==1.25.1"
+      ],
+      "duration_ns": 1265838673
+    },
+    {
+      "label": "delivery_python_a_install_1",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-a-0/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheels/openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl",
+        "--no-deps"
+      ],
+      "duration_ns": 347708308
+    },
+    {
+      "label": "delivery_python_a_install_2",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-a-1/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheels/openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl",
+        "--no-deps"
+      ],
+      "duration_ns": 340706586
+    },
+    {
+      "label": "delivery_python_a_install_3",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-a-2/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheels/openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl",
+        "--no-deps"
+      ],
+      "duration_ns": 337693635
+    },
+    {
+      "label": "delivery_python_b_install_1",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-b-0/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheels/openfood_architecture_comparison_b-0.1.0-py3-none-any.whl"
+      ],
+      "duration_ns": 669384136
+    },
+    {
+      "label": "delivery_python_b_install_2",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-b-1/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheels/openfood_architecture_comparison_b-0.1.0-py3-none-any.whl"
+      ],
+      "duration_ns": 664938602
+    },
+    {
+      "label": "delivery_python_b_install_3",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-b-2/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-index",
+        "--find-links",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheelhouse",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/python-wheels/openfood_architecture_comparison_b-0.1.0-py3-none-any.whl"
+      ],
+      "duration_ns": 668945741
+    },
+    {
+      "label": "dart_a_template_create",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "create",
+        "openfood_architecture_comparison_a",
+        "--platforms",
+        "linux",
+        "--skip-fvm-install"
+      ],
+      "duration_ns": 15184746610
+    },
+    {
+      "label": "dart_a_codegen",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "generate"
+      ],
+      "duration_ns": 37942908639
+    },
+    {
+      "label": "dart_a_pub_get",
+      "command": [
+        "dart",
+        "pub",
+        "get",
+        "--offline"
+      ],
+      "duration_ns": 689307452
+    },
+    {
+      "label": "dart_a_clean_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--manifest-path",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-projects/openfood_architecture_comparison_a/rust/Cargo.toml"
+      ],
+      "duration_ns": 72386507606
+    },
+    {
+      "label": "delivery_dart_a_consumer_cold_build",
+      "command": [
+        "dart",
+        "compile",
+        "exe",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-projects/openfood_architecture_comparison_a/lib/consumer.dart",
+        "-o",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-consumer-a"
+      ],
+      "duration_ns": 1623126706
+    },
+    {
+      "label": "delivery_dart_a_consumer_repeat_build",
+      "command": [
+        "dart",
+        "compile",
+        "exe",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-projects/openfood_architecture_comparison_a/lib/consumer.dart",
+        "-o",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-consumer-a"
+      ],
+      "duration_ns": 1554793593
+    },
+    {
+      "label": "delivery_dart_b_consumer_cold_build",
+      "command": [
+        "dart",
+        "compile",
+        "exe",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-b-package/consumer.dart",
+        "-o",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-consumer-b"
+      ],
+      "duration_ns": 1376142751
+    },
+    {
+      "label": "delivery_dart_b_consumer_repeat_build",
+      "command": [
+        "dart",
+        "compile",
+        "exe",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-b-package/consumer.dart",
+        "-o",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-delivery-measure-uc1v4659/dart-consumer-b"
+      ],
+      "duration_ns": 1387304476
+    },
+    {
+      "label": "node_a_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "--manifest-path",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-a/javascript/native/Cargo.toml",
+        "--target-dir",
+        "<HOME>/.cache/openfood-architecture-comparison-targets/cargo-node"
+      ],
+      "duration_ns": 74329072727
+    },
+    {
+      "label": "python_benchmark_tools_install",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "maturin==1.10.2",
+        "aiohttp==3.14.3",
+        "setuptools==80.9.0"
+      ],
+      "duration_ns": 3721326463
+    },
+    {
+      "label": "python_a_clean_wheel_build",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-venv/bin/maturin",
+        "build",
+        "--release",
+        "--locked",
+        "--manifest-path",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-a/python/native/Cargo.toml",
+        "--interpreter",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-venv/bin/python",
+        "--out",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-wheels"
+      ],
+      "duration_ns": 75691908939
+    },
+    {
+      "label": "python_b_wheel_build",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-venv/bin/python",
+        "-m",
+        "pip",
+        "wheel",
+        "--no-deps",
+        "--no-build-isolation",
+        "--wheel-dir",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-wheels",
+        "<REPO_ROOT>/experiments/architecture-comparison/architecture-b/python"
+      ],
+      "duration_ns": 1039476088
+    },
+    {
+      "label": "python_runtime_dependencies_install",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "aiohttp==3.14.3"
+      ],
+      "duration_ns": 382806464
+    },
+    {
+      "label": "python_a_wheel_install_for_benchmark",
+      "command": [
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--no-index",
+        "--no-deps",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/python-wheels/openfood_architecture_comparison_a-0.1.0-cp314-cp314-manylinux_2_38_x86_64.whl"
+      ],
+      "duration_ns": 397742690
+    },
+    {
+      "label": "dart_a_template_create",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "create",
+        "openfood_architecture_comparison_a",
+        "--platforms",
+        "linux",
+        "--skip-fvm-install"
+      ],
+      "duration_ns": 17312850059
+    },
+    {
+      "label": "dart_a_codegen",
+      "command": [
+        "flutter_rust_bridge_codegen",
+        "generate"
+      ],
+      "duration_ns": 40462066639
+    },
+    {
+      "label": "dart_a_pub_get",
+      "command": [
+        "dart",
+        "pub",
+        "get",
+        "--offline"
+      ],
+      "duration_ns": 680418181
+    },
+    {
+      "label": "dart_a_release_build",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--manifest-path",
+        "<HOME>/.cache/openfood-architecture-comparison-tmp/openfood-architecture-bench-vsr_hc1d/dart-projects/openfood_architecture_comparison_a/rust/Cargo.toml"
+      ],
+      "duration_ns": 73986700749
+    }
+  ]
+}

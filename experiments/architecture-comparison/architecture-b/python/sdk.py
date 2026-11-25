@@ -155,6 +155,10 @@ def aggregate(foods):
     return [groups[key] for key in sorted(groups)]
 
 
+def process_documents(off_json, usda_json):
+    return aggregate(parse_off(json.loads(off_json)) + parse_usda(json.loads(usda_json)))
+
+
 class Client:
     def __init__(self, base_url, timeout_ms=1000, cache_ttl_ms=1000, cache_capacity=128):
         self.base_url = base_url.rstrip("/")

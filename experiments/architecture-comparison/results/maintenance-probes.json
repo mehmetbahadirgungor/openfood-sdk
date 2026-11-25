@@ -1,0 +1,176 @@
+{
+  "scope": "Disposable source copies; representative Dart, Python, JavaScript/TypeScript prototypes plus Architecture A Rust core.",
+  "changes": [
+    {
+      "case": "normalization",
+      "implementation_files_changed": [
+        "architecture-a/rust-core/src/lib.rs",
+        "architecture-b/python/sdk.py",
+        "architecture-b/javascript/sdk.mjs",
+        "architecture-b/dart/sdk.dart"
+      ],
+      "checks": [
+        {
+          "label": "normalization-architecture-a-rust",
+          "command": [
+            "cargo",
+            "test",
+            "--offline",
+            "--locked",
+            "--release",
+            "--manifest-path",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/normalization/architecture-a/rust-core/Cargo.toml",
+            "--target-dir",
+            "<HOME>/.cache/openfood-architecture-comparison-targets/cargo-node"
+          ],
+          "duration_ns": 2579995214,
+          "stdout": "\nrunning 3 tests\ntest maintenance_probe_normalization::accepts_spaced_and_hyphenated_gtin ... ok\ntest tests::validates_gtin_check_digits ... ok\ntest tests::parses_and_normalizes_off_and_usda_records ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+        },
+        {
+          "label": "normalization-architecture-b-python",
+          "command": [
+            "python3",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/normalization/checkers/normalization.py"
+          ],
+          "duration_ns": 194654912,
+          "stdout": ""
+        },
+        {
+          "label": "normalization-architecture-b-javascript",
+          "command": [
+            "node",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/normalization/checkers/normalization.mjs"
+          ],
+          "duration_ns": 26008996,
+          "stdout": ""
+        },
+        {
+          "label": "normalization-architecture-b-dart",
+          "command": [
+            "dart",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/normalization/checkers/normalization.dart"
+          ],
+          "duration_ns": 234369192,
+          "stdout": ""
+        }
+      ],
+      "check_count": 4,
+      "wall_time_ns": 3035028314
+    },
+    {
+      "case": "model",
+      "implementation_files_changed": [
+        "architecture-a/rust-core/src/lib.rs",
+        "architecture-a/javascript/index.d.ts",
+        "architecture-b/python/sdk.py",
+        "architecture-b/javascript/sdk.mjs",
+        "architecture-b/javascript/sdk.d.mts",
+        "architecture-b/dart/sdk.dart"
+      ],
+      "checks": [
+        {
+          "label": "model-architecture-a-rust",
+          "command": [
+            "cargo",
+            "test",
+            "--offline",
+            "--locked",
+            "--release",
+            "--manifest-path",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/model/architecture-a/rust-core/Cargo.toml",
+            "--target-dir",
+            "<HOME>/.cache/openfood-architecture-comparison-targets/cargo-node"
+          ],
+          "duration_ns": 2563391802,
+          "stdout": "\nrunning 3 tests\ntest maintenance_probe_model::serializes_new_common_model_field ... ok\ntest tests::validates_gtin_check_digits ... ok\ntest tests::parses_and_normalizes_off_and_usda_records ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+        },
+        {
+          "label": "model-architecture-b-python",
+          "command": [
+            "python3",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/model/checkers/model.py"
+          ],
+          "duration_ns": 157413081,
+          "stdout": ""
+        },
+        {
+          "label": "model-architecture-b-javascript",
+          "command": [
+            "node",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/model/checkers/model.mjs"
+          ],
+          "duration_ns": 32432149,
+          "stdout": ""
+        },
+        {
+          "label": "model-architecture-b-dart",
+          "command": [
+            "dart",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/model/checkers/model.dart"
+          ],
+          "duration_ns": 231365880,
+          "stdout": ""
+        }
+      ],
+      "check_count": 4,
+      "wall_time_ns": 2984602912
+    },
+    {
+      "case": "brand_bugfix",
+      "implementation_files_changed": [
+        "architecture-a/rust-core/src/lib.rs",
+        "architecture-b/python/sdk.py",
+        "architecture-b/javascript/sdk.mjs",
+        "architecture-b/dart/sdk.dart"
+      ],
+      "checks": [
+        {
+          "label": "brand_bugfix-architecture-a-rust",
+          "command": [
+            "cargo",
+            "test",
+            "--offline",
+            "--locked",
+            "--release",
+            "--manifest-path",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/brand_bugfix/architecture-a/rust-core/Cargo.toml",
+            "--target-dir",
+            "<HOME>/.cache/openfood-architecture-comparison-targets/cargo-node"
+          ],
+          "duration_ns": 2625047109,
+          "stdout": "\nrunning 3 tests\ntest maintenance_probe_brand_bugfix::removes_duplicate_brands_preserving_first_seen_order ... ok\ntest tests::parses_and_normalizes_off_and_usda_records ... ok\ntest tests::validates_gtin_check_digits ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+        },
+        {
+          "label": "brand_bugfix-architecture-b-python",
+          "command": [
+            "python3",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/brand_bugfix/checkers/brand_bugfix.py"
+          ],
+          "duration_ns": 185319661,
+          "stdout": ""
+        },
+        {
+          "label": "brand_bugfix-architecture-b-javascript",
+          "command": [
+            "node",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/brand_bugfix/checkers/brand_bugfix.mjs"
+          ],
+          "duration_ns": 36143091,
+          "stdout": ""
+        },
+        {
+          "label": "brand_bugfix-architecture-b-dart",
+          "command": [
+            "dart",
+            "/tmp/openfood-maintenance-probes-fllwkpuq/brand_bugfix/checkers/brand_bugfix.dart"
+          ],
+          "duration_ns": 263163592,
+          "stdout": ""
+        }
+      ],
+      "check_count": 4,
+      "wall_time_ns": 3109673453
+    }
+  ],
+  "human_effort": "Not measured; script/test elapsed times are machine execution time only."
+}

@@ -54,6 +54,20 @@ Future<void> main() async {
   );
   final baseUrl = Platform.environment['BASE_URL']!;
   final expected = readFixture('expected-apple.json');
+  final fixtureDirectory = Platform.environment['FIXTURES_DIR']!;
+  final processed = jsonDecode(
+    processDocuments(
+      offJson: File('$fixtureDirectory/off-apple.json').readAsStringSync(),
+      usdaJson: File('$fixtureDirectory/usda-apple.json').readAsStringSync(),
+    ),
+  );
+  final expectedOffUsda = (expected['groups'] as List)
+      .where((group) => (group as Map)['gtin'] != null)
+      .toList();
+  check(
+    deepEquals(processed, expectedOffUsda),
+    'processing-only result differs from golden fixture',
+  );
   final orchardFoods = jsonDecode(
     File('${Platform.environment['FIXTURES_DIR']}/custom-apple.json')
         .readAsStringSync(),

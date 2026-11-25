@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Client, normalizeGtin } from './index.mjs';
+import { Client, normalizeGtin, processDocuments } from './index.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = async (name) => JSON.parse(await readFile(resolve(here, '../../fixtures', name), 'utf8'));
@@ -14,6 +14,14 @@ const [expected, orchardFoods] = await Promise.all([
 ]);
 assert.equal(normalizeGtin('036000291452'), '00036000291452');
 assert.equal(normalizeGtin('036000291453'), null);
+const [offJson, usdaJson] = await Promise.all([
+  readFile(resolve(here, '../../fixtures/off-apple.json'), 'utf8'),
+  readFile(resolve(here, '../../fixtures/usda-apple.json'), 'utf8'),
+]);
+assert.deepEqual(
+  processDocuments(offJson, usdaJson),
+  (await fixture('expected-apple.json')).groups.filter((group) => group.gtin !== null),
+);
 
 const client = new Client({ baseUrl, timeoutMs: 3000, cacheTtlMs: 30000 });
 assert.equal(client.register('orchard', async () => orchardFoods), true);
