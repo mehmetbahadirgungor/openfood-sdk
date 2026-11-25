@@ -32,12 +32,18 @@ public sealed partial class Client : SafeHandle
         return true;
     }
 
-    public unsafe bool Register(uint id, Func<int, int> provider)
+    public bool Register(uint id, Func<int, int> provider) => RegisterProvider(id, provider, true);
+
+    public bool RegisterAsync(uint id, Func<int, CancellationToken, Task<int>> provider) =>
+        RegisterProvider(id, provider, false);
+
+    private unsafe bool RegisterProvider(uint id, Delegate provider, bool synchronous)
     {
         var root = GCHandle.Alloc(provider);
         try
         {
-            if (poc_register(this, id, (nuint)GCHandle.ToIntPtr(root), &Dispatch, &Release) == 1)
+            delegate* unmanaged[Cdecl]<nuint, int, int*, int> callback = synchronous ? &Dispatch : null;
+            if (poc_register(this, id, (nuint)GCHandle.ToIntPtr(root), callback, &Release) == 1)
                 return true;
         }
         catch

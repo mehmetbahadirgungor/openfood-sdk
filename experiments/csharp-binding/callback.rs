@@ -8,7 +8,7 @@ type Release = extern "C" fn(usize);
 
 struct Provider {
     context: usize,
-    callback: Callback,
+    callback: Option<Callback>,
     release: Release,
 }
 
@@ -37,7 +37,7 @@ pub extern "C" fn poc_register(
     client: &Client,
     id: u32,
     context: usize,
-    callback: Callback,
+    callback: Option<Callback>,
     release: Release,
 ) -> i32 {
     if let Entry::Vacant(entry) = client.0.lock().unwrap().entry(id) {
@@ -60,17 +60,19 @@ pub extern "C" fn poc_remove(client: &Client, id: u32) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn poc_search(client: &Client, id: u32, query: i32, output: &mut i32) -> i32 {
     let provider = client.0.lock().unwrap().get(&id).cloned();
-    match provider {
-        Some(provider) => (provider.callback)(provider.context, query, output),
-        None => 2,
-    }
+    let Some(provider) = provider else { return 2 };
+    let Some(callback) = provider.callback else {
+        return 2;
+    };
+    callback(provider.context, query, output)
 }
 
-type StartAsync = extern "C" fn(usize, i32);
+type StartAsync = extern "C" fn(usize, usize, i32);
 type FinishAsync = extern "C" fn(usize, i32, i32);
 type CancelAsync = extern "C" fn(usize);
 
 pub struct Operation {
+    provider: Arc<Provider>,
     context: usize,
     start: StartAsync,
     finish: FinishAsync,
@@ -80,12 +82,19 @@ pub struct Operation {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn poc_async_create(
+    client: &Client,
+    id: u32,
     context: usize,
     start: StartAsync,
     finish: FinishAsync,
     cancel: CancelAsync,
 ) -> *mut Operation {
+    let provider = client.0.lock().unwrap().get(&id).cloned();
+    let Some(provider) = provider.filter(|provider| provider.callback.is_none()) else {
+        return std::ptr::null_mut();
+    };
     Box::into_raw(Box::new(Operation {
+        provider,
         context,
         start,
         finish,
@@ -101,7 +110,7 @@ pub unsafe extern "C" fn poc_async_destroy(op: *mut Operation) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn poc_async_begin(op: &Operation, query: i32) {
-    (op.start)(op.context, query);
+    (op.start)(op.context, op.provider.context, query);
 }
 
 #[unsafe(no_mangle)]

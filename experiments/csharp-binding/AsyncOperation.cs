@@ -3,15 +3,15 @@ using System.Runtime.InteropServices;
 
 public sealed partial class Client
 {
-    public static async Task<int> SearchAsync(
-        Func<int, CancellationToken, Task<int>> provider,
+    public async Task<int> SearchAsync(
+        uint id,
         int query,
         TimeSpan timeout,
         CancellationToken cancellation = default)
     {
         using var deadline = new CancellationTokenSource(timeout);
         using var combined = CancellationTokenSource.CreateLinkedTokenSource(cancellation, deadline.Token);
-        using var operation = new AsyncOperation(provider);
+        using var operation = new AsyncOperation(this, id);
         using var registration = combined.Token.Register(operation.Cancel);
         operation.Begin(query);
         try
@@ -26,14 +26,13 @@ public sealed partial class Client
 
     private sealed partial class AsyncOperation : SafeHandle
     {
-        private readonly Func<int, CancellationToken, Task<int>> provider;
         private readonly TaskCompletionSource<int> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly CancellationTokenSource cancellation = new();
         private readonly GCHandle root;
 
         [LibraryImport(Library)]
-        private static unsafe partial nint poc_async_create(nuint context,
-            delegate* unmanaged[Cdecl]<nuint, int, void> start,
+        private static unsafe partial nint poc_async_create(Client client, uint id, nuint context,
+            delegate* unmanaged[Cdecl]<nuint, nuint, int, void> start,
             delegate* unmanaged[Cdecl]<nuint, int, int, void> finish,
             delegate* unmanaged[Cdecl]<nuint, void> cancel);
 
@@ -49,14 +48,15 @@ public sealed partial class Client
         [LibraryImport(Library)]
         private static partial void poc_async_complete(AsyncOperation op, int status, int result);
 
-        public unsafe AsyncOperation(Func<int, CancellationToken, Task<int>> provider)
+        public unsafe AsyncOperation(Client client, uint id)
             : base(nint.Zero, true)
         {
-            this.provider = provider;
             root = GCHandle.Alloc(this);
             try
             {
-                SetHandle(poc_async_create((nuint)GCHandle.ToIntPtr(root), &Start, &Finish, &RequestCancellation));
+                SetHandle(poc_async_create(client, id, (nuint)GCHandle.ToIntPtr(root), &Start, &Finish, &RequestCancellation));
+                if (IsInvalid)
+                    throw new KeyNotFoundException("No asynchronous provider is registered for that ID.");
             }
             catch
             {
@@ -84,15 +84,17 @@ public sealed partial class Client
             (AsyncOperation)GCHandle.FromIntPtr((nint)context).Target!;
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static void Start(nuint context, int query) => _ = FromContext(context).Invoke(query);
+        private static void Start(nuint context, nuint provider, int query) =>
+            _ = FromContext(context).Invoke(provider, query);
 
-        private async Task Invoke(int query)
+        private async Task Invoke(nuint context, int query)
         {
             int status;
             int result = 0;
             try
             {
                 cancellation.Token.ThrowIfCancellationRequested();
+                var provider = (Func<int, CancellationToken, Task<int>>)GCHandle.FromIntPtr((nint)context).Target!;
                 result = await provider(query, cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 status = 0;

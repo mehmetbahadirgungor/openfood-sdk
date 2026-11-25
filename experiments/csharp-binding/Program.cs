@@ -49,14 +49,19 @@ internal static class Program
         await Expect<ProviderException>(first.Search(2, 0));
         var asyncEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var asyncRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var asyncPending = Client.SearchAsync(async (query, token) =>
+        Check(first.RegisterAsync(3, async (query, token) =>
         {
             asyncEntered.SetResult();
             await asyncRelease.Task.WaitAsync(token);
             return query + 1;
-        }, 40, TimeSpan.FromSeconds(5));
+        }));
+        var asyncPending = first.SearchAsync(3, 40, TimeSpan.FromSeconds(5));
         await asyncEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Check(!asyncPending.IsCompleted);
+        Check(first.Remove(3));
+        await Expect<KeyNotFoundException>(first.SearchAsync(3, 40, TimeSpan.FromSeconds(5)));
+        Check(first.RegisterAsync(3, (query, _) => Task.FromResult(query + 2)));
+        Check(await first.SearchAsync(3, 40, TimeSpan.FromSeconds(5)) == 42);
         asyncRelease.SetResult();
         Check(await asyncPending == 41);
 
@@ -67,15 +72,23 @@ internal static class Program
         }
 
         using var cancel = new CancellationTokenSource();
-        var cancelled = Client.SearchAsync(WaitForCancellation, 0, TimeSpan.FromSeconds(5), cancel.Token);
+        Check(first.RegisterAsync(4, WaitForCancellation));
+        var cancelled = first.SearchAsync(4, 0, TimeSpan.FromSeconds(5), cancel.Token);
         cancel.Cancel();
         await Expect<OperationCanceledException>(cancelled.WaitAsync(TimeSpan.FromSeconds(5)));
-        await Expect<TimeoutException>(Client.SearchAsync(
-            WaitForCancellation, 0, TimeSpan.FromMilliseconds(50)).WaitAsync(TimeSpan.FromSeconds(5)));
-        await Expect<ProviderException>(Client.SearchAsync(
-            (_, _) => Task.FromException<int>(new InvalidOperationException("async provider failure")),
-            0, TimeSpan.FromSeconds(5)));
-        Console.WriteLine("PASS C# asynchronous P/Invoke completion, cancellation, and timeout");
+        await Expect<TimeoutException>(first.SearchAsync(
+            4, 0, TimeSpan.FromMilliseconds(50)).WaitAsync(TimeSpan.FromSeconds(5)));
+        Check(first.RegisterAsync(5,
+            (_, _) => Task.FromException<int>(new InvalidOperationException("async provider failure"))));
+        await Expect<ProviderException>(first.SearchAsync(5, 0, TimeSpan.FromSeconds(5)));
+        using var disposingClient = new Client();
+        var finishAfterDisposal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Check(disposingClient.RegisterAsync(1, (_, token) => finishAfterDisposal.Task.WaitAsync(token)));
+        var detached = disposingClient.SearchAsync(1, 0, TimeSpan.FromSeconds(5));
+        disposingClient.Dispose();
+        finishAfterDisposal.SetResult(42);
+        Check(await detached == 42);
+        Console.WriteLine("PASS C# asynchronous P/Invoke registry, replacement, cancellation, and timeout");
         Console.WriteLine("PASS C# LibraryImport: SafeHandle, callback lifetime, isolation, replacement and typed errors");
     }
 }
