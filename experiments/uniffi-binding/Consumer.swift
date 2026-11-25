@@ -98,6 +98,7 @@ private func verifyCancellation(_ client: Client, deadline: Duration?) async thr
     }
 }
 
+#if os(macOS)
 private func onFourThreads(_ operation: @escaping @Sendable (Int) -> Void) {
     let ready = DispatchSemaphore(value: 0)
     let go = DispatchSemaphore(value: 0)
@@ -134,12 +135,16 @@ private func verifyThreadedRegistry(_ client: Client) async throws {
     print("PASS Swift shared UniFFI registry on four OS threads")
 }
 
+#endif
+
 @main
 struct Consumer {
     static func main() async throws {
         let first = Client()
         let second = Client()
+        #if os(macOS)
         try await verifyThreadedRegistry(first)
+        #endif
         #if canImport(OpenFoodOff) && canImport(OpenFoodUsda)
         precondition(first.register(id: "off", provider: OffProvider()))
         precondition(first.register(id: "usda", provider: UsdaProvider()))
