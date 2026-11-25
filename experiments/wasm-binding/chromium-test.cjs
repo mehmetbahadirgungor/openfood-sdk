@@ -3,10 +3,12 @@ const { createHash } = require('node:crypto');
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { resolve, sep } = require('node:path');
-const { chromium } = require('playwright-core');
+const { chromium, firefox } = require('playwright-core');
 
 const root = resolve(process.argv[2]);
 const direct = process.argv[3] === 'direct';
+const browserName = process.env.POC_BROWSER || 'chromium';
+assert(['chromium', 'firefox'].includes(browserName));
 const resultPattern = direct ? /^(PASS|FAIL) direct browser wasm-bindgen TypeScript runtime/
   : /^(PASS|FAIL).*browser Flutter\/WASM runtime/;
 const wasmPattern = direct ? /openfood_poc_browser_bg\.wasm$/ : /rust_lib_.*\.wasm$/;
@@ -44,7 +46,7 @@ const server = createServer(async (request, response) => {
     }
     if (!direct) {
       headers['Content-Security-Policy'] =
-        "default-src 'self'; script-src 'self' 'unsafe-eval'; worker-src 'self' blob:; " +
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob: data:; " +
         "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:";
     }
     response.writeHead(200, headers);
@@ -61,17 +63,35 @@ async function main() {
     await listen(fixtures);
     fixtureOrigin = 'http://127.0.0.1:' + fixtures.address().port;
   }
-  const args = ['--disable-dev-shm-usage'];
-  if (direct) args.push('--js-flags=--expose-gc');
-  const browser = await chromium.launch({
+  const args = ['--disable-dev-shm-usage', '--js-flags=--expose-gc'];
+  const browser = browserName === 'firefox' ? await firefox.launch() : await chromium.launch({
     executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
     args,
   });
   try {
     const page = await browser.newPage();
     const errors = [];
+    const markers = new Set();
     const externalRequests = [];
     if (!direct) {
+      await page.addInitScript(() => {
+        let reference;
+        globalThis.openfoodLifetimeEnabled = typeof globalThis.gc === 'function';
+        globalThis.openfoodLifetimeToken = () => {
+          const token = { prefix: 'tracked' };
+          reference = new WeakRef(token);
+          return token;
+        };
+        globalThis.openfoodLifetimeRead = token => token.prefix;
+        globalThis.openfoodLifetimeReleased = async () => {
+          for (let attempt = 0; attempt < 50; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 0));
+            globalThis.gc();
+            if (reference.deref() === undefined) return true;
+          }
+          return false;
+        };
+      });
       page.on('request', request => {
         if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== appOrigin) {
           externalRequests.push(request.url());
@@ -82,7 +102,10 @@ async function main() {
     const result = new Promise(resolve => page.on('console', message => {
       const value = message.text();
       if (resultPattern.test(value)) resolve(value);
-      if (value.startsWith("PASS FRB")) console.log(value);
+      if (value.startsWith('PASS FRB') || value.startsWith('PASS WASM callback')) {
+        markers.add(value);
+        console.log(value);
+      }
       if (message.type() === 'error') console.error(value);
     }));
     const wasm = page.waitForResponse(response =>
@@ -99,7 +122,11 @@ async function main() {
     assert.match(status, /^PASS/);
     assert.deepEqual(errors, []);
     assert.deepEqual(externalRequests, []);
-    console.log(status, '| Rust WASM bytes:', bytes.length);
+    if (browserName === 'chromium') {
+      assert(markers.has(direct ? 'PASS WASM callback state became collectible'
+        : 'PASS FRB browser removed callback state became collectible'));
+    }
+    console.log(status, '|', browserName, browser.version(), '| Rust WASM bytes:', bytes.length);
   } finally {
     await browser.close();
   }

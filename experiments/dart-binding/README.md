@@ -1,6 +1,6 @@
 # Dart / Rust binding and provider-package experiments
 
-Status on Linux x64, 2026-11-24: POC-001–006 PASS; POC-007 runtime check PARTIAL; POC-008 BLOCKED. All code generated or written here is disposable experimental code, not the production SDK.
+The Linux x64 runtime checks and hosted prebuilt package probe passed. Flutter Web passed in Chromium and Firefox. These fixtures are disposable experiments.
 
 ## Prerequisites
 
@@ -50,7 +50,7 @@ The headless runner needs the Flutter/Dart SDK, but removes Cargo and Rust from 
 
 On 2026-11-24 the Linux release build and headless runtime all passed. Directly throwing an exception from a Dart callback initially caused the FRB Rust worker to panic. Keep foreign callback errors inside an explicit result/error envelope; do not let exceptions unwind across the binding.
 
-POC-007 remains partial because Cargokit compiled the core from source during the Flutter build (`Precompiled binaries are disabled`). A consumer installing a release package with prebuilt core binaries was not tested. POC-008 was not built: the Rust WebAssembly target, `wasm-pack` and matching Flutter Web SDK were unavailable, and network DNS prevented installation. See [the main POC report](../../docs/binding-packaging-poc.md#unresolved-blockers-and-reproducible-validation-procedures).
+Cargokit compiled the original Flutter Linux producer from source. A separate consumer installed prebuilt archives without Rust on PATH. The Web fixture installs the generated bindings and WebAssembly from hosted Pub before running a CDN-free release build. See the [main PoC report](../../docs/binding-packaging-poc.md) for the evidence and remaining platform gaps.
 
 The full test matrix, platform limits and architectural findings are in [docs/binding-packaging-poc.md](../../docs/binding-packaging-poc.md).
 
@@ -78,7 +78,7 @@ from execution on an ARM64 device.
 
 ## Prebuilt Linux package archives
 
-`bash experiments/dart-binding/prebuilt/run-linux.sh "$APP"` archives the
+`bash experiments/dart-binding/prebuilt/run.sh "$APP"` archives the
 prebuilt Linux core and the separate providers, then installs the extracted
 packages into a clean Dart consumer with Dart Pub offline. Set
 `POC_HOSTED=1` to download the same archives through a disposable loopback Pub

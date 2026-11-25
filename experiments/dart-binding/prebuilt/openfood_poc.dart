@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
@@ -14,8 +15,14 @@ final class OpenFoodClient {
   final PocRegistry _registry;
 
   static Future<void> initialize() async {
+    final name = switch (Platform.operatingSystem) {
+      'linux' => 'libopenfood_poc.so',
+      'macos' => 'libopenfood_poc.dylib',
+      'windows' => 'openfood_poc.dll',
+      _ => throw UnsupportedError(Platform.operatingSystem),
+    };
     final library = await Isolate.resolvePackageUri(
-      Uri.parse('package:openfood_poc/native/libopenfood_poc.so'),
+      Uri.parse('package:openfood_poc/native/$name'),
     );
     if (library == null) throw StateError('Prebuilt core library is missing');
     await RustLib.init(externalLibrary: ExternalLibrary.open(library.toFilePath()));

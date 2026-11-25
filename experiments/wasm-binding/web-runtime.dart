@@ -1,12 +1,32 @@
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:flutter/widgets.dart';
 import 'package:poc_off/poc_off.dart' as off;
 import 'package:poc_usda/poc_usda.dart' as usda;
 
-import 'src/rust/api/poc_registry.dart';
-import 'src/rust/api/simple.dart';
-import 'src/rust/frb_generated.dart';
+import 'package:openfood_poc_web/openfood_poc_web.dart';
+
+@JS('openfoodLifetimeEnabled')
+external JSBoolean? get lifetimeEnabled;
+
+@JS('openfoodLifetimeToken')
+external JSObject lifetimeToken();
+
+@JS('openfoodLifetimeRead')
+external JSString readLifetimeToken(JSObject token);
+
+@JS('openfoodLifetimeReleased')
+external JSPromise<JSBoolean> lifetimeReleased();
+
+Future<void> registerTracked(PocRegistry registry) async {
+  final token = lifetimeToken();
+  check(await pocPackageRegister(
+    registry: registry,
+    id: 'tracked',
+    callback: (query) async => '${readLifetimeToken(token).toDart}:$query',
+  ), 'Tracked registration failed');
+}
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -27,7 +47,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   String result;
   try {
-    await RustLib.init();
+    await initializeOpenFood();
     check(await pocEcho(query: 'apple') == 'rust:apple', 'POC-001 failed');
 
     var callbackCount = 0;
@@ -106,6 +126,17 @@ Future<void> main() async {
     check(await pocRegistryReleased(registry: registry) == releasedBefore + 1,
         'Rust retained the removed callback after its final search completed');
     print('PASS FRB released the removed callback after its in-flight search');
+
+    if (lifetimeEnabled?.toDart ?? false) {
+      await registerTracked(registry);
+      check((await pocPackageSearch(registry: registry, query: 'apple')).single ==
+          'tracked:apple', 'Tracked callback failed');
+      check(await pocPackageRemove(registry: registry, id: 'tracked'),
+          'Tracked removal failed');
+      check((await lifetimeReleased().toDart).toDart,
+          'Dart/JS callback state remained reachable after removal');
+      print('PASS FRB browser removed callback state became collectible');
+    }
 
     for (final reason in [PocErrorCode.cancelled, PocErrorCode.timedOut]) {
       final entered = Completer<void>();

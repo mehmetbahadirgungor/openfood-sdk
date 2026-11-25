@@ -1,6 +1,6 @@
 # Browser WebAssembly experiments
 
-✅ Chromium executed a prebuilt Flutter/FRB release Web bundle and a separate direct wasm-bindgen TypeScript consumer. The [acceptance matrix](../../docs/binding-packaging-poc.md) records POC-008 gaps and tested versions.
+✅ Chromium and Firefox executed a prebuilt Flutter/FRB release Web bundle and a separate direct wasm-bindgen TypeScript consumer. The [acceptance matrix](../../docs/binding-packaging-poc.md) records POC-008 gaps and tested versions.
 
 Install Chromium and Playwright Core 1.56.1. Put Playwright Core on `NODE_PATH`, put `wasm-pack` 0.13.1 on PATH, and set `CHROMIUM` if the executable is outside `/usr/bin/chromium`.
 
@@ -19,3 +19,12 @@ Prepare the disposable Flutter project using the [Dart experiment instructions](
 The direct browser harness installs the core, OFF, and USDA npm tarballs
 offline. Chromium executes the installed packages under a restrictive CSP
 and checks both an allowed and a denied cross-origin request.
+
+The Flutter release fixture downloads the core and separate provider archives
+from a local hosted Pub registry and stages the core's prebuilt WebAssembly
+and static bootstrap. The fixture serves from the origin root. Its test
+headers use COOP/COEP, allow WebAssembly evaluation, and permit blob and data
+workers. JavaScript evaluation remains disabled.
+
+Set `POC_BROWSER=firefox` to run the same fixtures with the Playwright Firefox
+installation. The explicit garbage-collection checks run in Chromium.

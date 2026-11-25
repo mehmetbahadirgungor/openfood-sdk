@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
-[[ $# == 1 ]] || { echo 'Usage: run-linux.sh FLUTTER_POC_APP' >&2; exit 2; }
+[[ $# -ge 1 && $# -le 2 ]] || { echo 'Usage: run.sh POC_APP [PREBUILT_LIBRARY]' >&2; exit 2; }
 app="$(cd "$1" && pwd)"
 work="$(mktemp -d)"
 registry_pid=
@@ -16,8 +16,14 @@ trap cleanup EXIT
 mkdir -p "$work/source/openfood_poc/lib/"{native,src} "$work/installed" "$work/consumer"
 cp "$root/openfood_poc.dart" "$work/source/openfood_poc/lib/"
 cp -r "$app/lib/src/rust" "$work/source/openfood_poc/lib/src/"
-cp "$app/build/linux/x64/release/plugins/rust_lib_openfood_binding_poc/librust_lib_openfood_binding_poc.so" \
-  "$work/source/openfood_poc/lib/native/libopenfood_poc.so"
+library="${2:-$app/build/linux/x64/release/plugins/rust_lib_openfood_binding_poc/librust_lib_openfood_binding_poc.so}"
+case "$library" in
+  *.so) packaged=libopenfood_poc.so ;;
+  *.dylib) packaged=libopenfood_poc.dylib ;;
+  *.dll) packaged=openfood_poc.dll ;;
+  *) echo "Unrecognized native library: $library" >&2; exit 2 ;;
+esac
+cp "$library" "$work/source/openfood_poc/lib/native/$packaged"
 cat > "$work/source/openfood_poc/pubspec.yaml" <<'YAML'
 name: openfood_poc
 version: 0.1.0
@@ -57,7 +63,7 @@ if PATH="$runtime" command -v cargo >/dev/null || PATH="$runtime" command -v rus
   exit 1
 fi
 if [[ "${POC_HOSTED:-0}" == 1 ]]; then
-  python3 "$root/pub-server.py" "$work" "$work/port" >"$work/registry.log" 2>&1 &
+  "${PYTHON:-python3}" "$root/pub-server.py" "$work" "$work/port" >"$work/registry.log" 2>&1 &
   registry_pid=$!
   for i in {1..50}; do
     [[ -s "$work/port" ]] && break

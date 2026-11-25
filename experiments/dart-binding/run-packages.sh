@@ -31,7 +31,11 @@ Future<String> search(String query) async {
 }
 DART
   if ! grep -qE "^  $package:" pubspec.yaml; then
-    flutter pub add --offline "$package" --path="poc_packages/$package"
+    if [[ "${POC_NATIVE_ONLY:-0}" == 1 ]]; then
+      dart pub add --offline "$package" --path="poc_packages/$package"
+    else
+      flutter pub add --offline "$package" --path="poc_packages/$package"
+    fi
   fi
 done
 
@@ -179,6 +183,7 @@ if ! grep -q '^stop_on_error:' flutter_rust_bridge.yaml; then
   printf '\nstop_on_error: true\n' >> flutter_rust_bridge.yaml
 fi
 
+if [[ "${POC_NATIVE_ONLY:-0}" != 1 ]]; then
 cat > lib/poc_packages.dart <<'DART'
 import 'package:flutter/material.dart';
 import 'package:poc_off/poc_off.dart' as off;
@@ -226,6 +231,9 @@ Future<void> main() async {
   runApp(MaterialApp(home: Scaffold(body: Center(child: Text(result)))));
 }
 DART
+fi
 
 flutter_rust_bridge_codegen generate
-flutter build linux --release --no-pub -t lib/poc_packages.dart
+if [[ "${POC_NATIVE_ONLY:-0}" != 1 ]]; then
+  flutter build linux --release --no-pub -t lib/poc_packages.dart
+fi

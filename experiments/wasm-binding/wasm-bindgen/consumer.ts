@@ -108,14 +108,17 @@ async function main() {
       check(error instanceof DOMException && error.name === 'TimeoutError');
     }
 
-    const removed = registerTracked(first, 'removed');
-    check(first.remove('removed'));
-    await checkReleased(removed);
+    if ('gc' in globalThis) {
+      const removed = registerTracked(first, 'removed');
+      check(first.remove('removed'));
+      await checkReleased(removed);
 
-    const disposable = new Client();
-    const disposed = registerTracked(disposable, 'disposed');
-    disposable.free();
-    await checkReleased(disposed);
+      const disposable = new Client();
+      const disposed = registerTracked(disposable, 'disposed');
+      disposable.free();
+      await checkReleased(disposed);
+      console.log('PASS WASM callback state became collectible');
+    }
   } finally {
     first.free();
     second.free();

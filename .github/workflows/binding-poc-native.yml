@@ -6,13 +6,17 @@ on:
         description: Run only the Windows Maven consumer
         type: boolean
         default: false
+      dart_only:
+        description: Run only the portable Dart consumer matrix
+        type: boolean
+        default: false
   push:
     branches: [binding-poc-validation]
 permissions:
   contents: read
 jobs:
   swift:
-    if: ${{ !inputs.windows_jvm_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -40,7 +44,7 @@ jobs:
           RUN_IOS_SIM: '1'
         run: bash experiments/uniffi-binding/run-spm-macos.sh
   csharp:
-    if: ${{ !inputs.windows_jvm_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +73,7 @@ jobs:
           RUSTUP_TOOLCHAIN: 1.96.0
         run: bash experiments/native-binding/run.sh
   node:
-    if: ${{ !inputs.windows_jvm_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -96,7 +100,7 @@ jobs:
           tsc --version
           bash experiments/node-binding/napi-rs/run.sh
   python:
-    if: ${{ !inputs.windows_jvm_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -119,6 +123,7 @@ jobs:
           python -c 'import platform; print(platform.platform(), platform.machine(), platform.python_version())'
           bash experiments/python-binding/pyo3/run.sh
   jvm:
+    if: ${{ !inputs.dart_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -159,3 +164,31 @@ jobs:
           kotlinc -version
           mvn --version
           bash experiments/uniffi-binding/run-maven.sh
+  dart:
+    if: ${{ !inputs.windows_jvm_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: '3.14.1'
+      - name: Install pinned FRB generator
+        shell: bash
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          cargo +1.96.0 install --locked --jobs 2 cargo-expand --version 1.0.127
+          cargo +1.96.0 install --locked --jobs 2 flutter_rust_bridge_codegen --version 2.13.0
+      - name: Verify portable hosted Pub package and isolated Dart workers
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: 1.96.0
+        run: |
+          uname -sm
+          dart --version
+          if [[ "$RUNNER_OS" == Windows ]]; then export PYTHON=python; fi
+          bash experiments/dart-binding/prebuilt/build-and-run.sh
