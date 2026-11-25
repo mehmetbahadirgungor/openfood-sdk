@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import OpenFoodPocBinding
 #if canImport(OpenFoodOff) && canImport(OpenFoodUsda)
@@ -97,11 +98,48 @@ private func verifyCancellation(_ client: Client, deadline: Duration?) async thr
     }
 }
 
+private func onFourThreads(_ operation: @escaping @Sendable (Int) -> Void) {
+    let ready = DispatchSemaphore(value: 0)
+    let go = DispatchSemaphore(value: 0)
+    let group = DispatchGroup()
+    for index in 0..<4 {
+        group.enter()
+        Thread.detachNewThread {
+            ready.signal()
+            precondition(go.wait(timeout: .now() + 5) == .success)
+            operation(index)
+            group.leave()
+        }
+    }
+    for _ in 0..<4 { precondition(ready.wait(timeout: .now() + 5) == .success) }
+    for _ in 0..<4 { go.signal() }
+    precondition(group.wait(timeout: .now() + 5) == .success)
+}
+
+private func verifyThreadedRegistry(_ client: Client) async throws {
+    onFourThreads { index in
+        precondition(client.register(id: "thread-\(index)", provider: SwiftProvider()))
+    }
+    try await withThrowingTaskGroup(of: String.self) { group in
+        for index in 0..<4 {
+            group.addTask { try await client.search(id: "thread-\(index)", query: "\(index)") }
+        }
+        var results = Set<String>()
+        for try await result in group { results.insert(result) }
+        precondition(results == Set((0..<4).map { "swift:\($0)" }))
+    }
+    onFourThreads { index in
+        precondition(client.remove(id: "thread-\(index)"))
+    }
+    print("PASS Swift shared UniFFI registry on four OS threads")
+}
+
 @main
 struct Consumer {
     static func main() async throws {
         let first = Client()
         let second = Client()
+        try await verifyThreadedRegistry(first)
         #if canImport(OpenFoodOff) && canImport(OpenFoodUsda)
         precondition(first.register(id: "off", provider: OffProvider()))
         precondition(first.register(id: "usda", provider: UsdaProvider()))

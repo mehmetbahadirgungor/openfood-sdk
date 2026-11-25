@@ -18,6 +18,10 @@ on:
         description: Run the native Windows ARM64 packages only
         type: boolean
         default: false
+      swift_only:
+        description: Run only the SwiftPM and Swift simulator fixtures
+        type: boolean
+        default: false
   push:
     branches: [binding-poc-validation]
 permissions:
@@ -52,7 +56,7 @@ jobs:
           RUN_IOS_SIM: '1'
         run: bash experiments/uniffi-binding/run-spm-macos.sh
   csharp:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only && !inputs.swift_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -93,7 +97,7 @@ jobs:
         shell: bash
         run: bash experiments/native-binding/run.sh
   node:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only && !inputs.swift_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -120,7 +124,7 @@ jobs:
           tsc --version
           bash experiments/node-binding/napi-rs/run.sh
   python:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only && !inputs.swift_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -147,7 +151,7 @@ jobs:
           fi
           bash experiments/python-binding/pyo3/run.sh
   jvm:
-    if: ${{ !inputs.dart_only && !inputs.flutter_ios_only }}
+    if: ${{ !inputs.dart_only && !inputs.flutter_ios_only && !inputs.swift_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -191,7 +195,7 @@ jobs:
           mvn --version
           bash experiments/uniffi-binding/run-maven.sh
   dart:
-    if: ${{ !inputs.windows_jvm_only && !inputs.flutter_ios_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.flutter_ios_only && !inputs.swift_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -220,7 +224,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then export PYTHON=python; fi
           bash experiments/dart-binding/prebuilt/build-and-run.sh
   flutter-ios:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.windows_arm_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.windows_arm_only && !inputs.swift_only }}
     runs-on: macos-15
     timeout-minutes: 25
     steps:
