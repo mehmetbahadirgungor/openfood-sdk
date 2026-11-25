@@ -155,7 +155,9 @@ pub async fn poc_abort(cancellation: &PocCancellation, reason: PocErrorCode) -> 
 RUST
 
 if ! grep -q '^anyhow =' rust/Cargo.toml; then
-  sed -i '/^flutter_rust_bridge =/a anyhow = "1"' rust/Cargo.toml
+  awk '{print} /^flutter_rust_bridge =/ {print "anyhow = \"=1.0.105\""}' \
+    rust/Cargo.toml > rust/Cargo.toml.next
+  mv rust/Cargo.toml.next rust/Cargo.toml
 fi
 if ! grep -q 'pub async fn poc_provider_call' rust/src/api/simple.rs; then
   cat >> rust/src/api/simple.rs <<'RUST'

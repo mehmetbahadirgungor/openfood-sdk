@@ -70,7 +70,8 @@ if [[ "${POC_HOSTED:-0}" == 1 ]]; then
     sleep 0.1
   done
   registry="http://127.0.0.1:$(cat "$work/port")"
-  sed -i '/^dependencies:/,$d' pubspec.yaml
+  sed '/^dependencies:/,$d' pubspec.yaml > "$work/hosted-manifest.yaml"
+  mv "$work/hosted-manifest.yaml" pubspec.yaml
   cat >> pubspec.yaml <<YAML
 dependencies:
   openfood_poc: {hosted: '$registry', version: 0.1.0}
