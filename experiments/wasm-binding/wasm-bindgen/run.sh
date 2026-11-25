@@ -5,7 +5,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$root"
 CARGO_TARGET_DIR="$work/target" wasm-pack build --target web --dev --out-dir "$work/pkg" -- --locked
-cp index.html consumer.ts "$work"
+cp index.html consumer.ts fixture.txt "$work"
 cd "$work"
 "${TSC:-tsc}" --strict --target es2022 --lib es2022,esnext.disposable,dom \
   --module es2022 --moduleResolution bundler consumer.ts

@@ -32,14 +32,19 @@ impl Client {
         self.providers.borrow_mut().remove(id).is_some()
     }
 
-    pub async fn search(&self, id: String, query: String) -> Result<String, JsValue> {
+    pub async fn search(
+        &self,
+        id: String,
+        query: String,
+        signal: JsValue,
+    ) -> Result<String, JsValue> {
         let callback = self
             .providers
             .borrow()
             .get(&id)
             .cloned()
             .ok_or_else(|| js_sys::RangeError::new("unknown provider"))?;
-        let result = callback.call1(&JsValue::UNDEFINED, &JsValue::from_str(&query))?;
+        let result = callback.call2(&JsValue::UNDEFINED, &JsValue::from_str(&query), &signal)?;
         let promise = result
             .dyn_into::<Promise>()
             .map_err(|_| js_sys::TypeError::new("provider must return a Promise"))?;

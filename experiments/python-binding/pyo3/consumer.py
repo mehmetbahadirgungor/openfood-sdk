@@ -90,6 +90,18 @@ async def main():
     stopped.clear()
     await expect(SearchTimeout, first.search("slow", "", 100), "provider timed out")
     await asyncio.wait_for(stopped.wait(), 5)
+    def cyclic_client():
+        client = Client()
+
+        async def callback(query):
+            return await client.search("other", query, 5000)
+
+        assert client.register("cycle", callback)
+        return weakref.ref(client)
+
+    cycle = cyclic_client()
+    gc.collect()
+    assert cycle() is None
     print("PASS PyO3 wheel: asyncio callbacks, registry lifecycle, typed errors, cancellation and timeout")
 
 

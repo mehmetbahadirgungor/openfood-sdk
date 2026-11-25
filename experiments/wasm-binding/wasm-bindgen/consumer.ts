@@ -18,11 +18,11 @@ async function main() {
       return 'old:' + query;
     }));
     check(second.register('custom', async (query: string) => 'isolated:' + query));
-    const pending = first.search('custom', 'süt');
+    const pending = first.search('custom', 'süt', undefined);
     await entered;
     check(first.remove('custom'));
     try {
-      await first.search('custom', '');
+      await first.search('custom', '', undefined);
       throw new Error('Expected RangeError');
     } catch (error) {
       check(error instanceof RangeError);
@@ -30,15 +30,44 @@ async function main() {
     check(first.register('custom', async (query: string) => 'new:' + query));
     release();
     check(await pending === 'old:süt');
-    const results = await Promise.all([first.search('custom', 'a'), second.search('custom', 'b')]);
+    const results = await Promise.all([first.search('custom', 'a', undefined), second.search('custom', 'b', undefined)]);
     check(results.join(',') === 'new:a,isolated:b');
     check(first.register('error', async () => { throw new TypeError('foreign provider'); }));
     try {
-      await first.search('error', '');
+      await first.search('error', '', undefined);
       throw new Error('Expected TypeError');
     } catch (error) {
       check(error instanceof TypeError && error.message === 'foreign provider');
     }
+    check(first.register('fetch', async (_: string, signal: AbortSignal) => {
+      const response = await fetch('./fixture.txt', { signal });
+      check(response.ok);
+      return response.text();
+    }));
+    check(await first.search('fetch', '', new AbortController().signal) === 'apple fixture\n');
+
+    check(first.register('slow', async (_: string, signal: AbortSignal) => {
+      signal.throwIfAborted();
+      return new Promise<string>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    }));
+    const controller = new AbortController();
+    const pendingAbort = first.search('slow', '', controller.signal);
+    controller.abort();
+    try {
+      await pendingAbort;
+      throw new Error('Expected AbortError');
+    } catch (error) {
+      check(error instanceof DOMException && error.name === 'AbortError');
+    }
+    try {
+      await first.search('slow', '', AbortSignal.timeout(50));
+      throw new Error('Expected TimeoutError');
+    } catch (error) {
+      check(error instanceof DOMException && error.name === 'TimeoutError');
+    }
+
   } finally {
     first.free();
     second.free();

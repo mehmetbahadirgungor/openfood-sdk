@@ -9,9 +9,10 @@ class Client {
   #next = 0;
 
   register(id, provider) {
+    const active = this.#active;
     return this.#native.register(id, async (error, query, operation) => {
       if (error) throw error;
-      const signal = this.#active.get(operation)?.signal;
+      const signal = active.get(operation)?.signal;
       if (!signal) throw new DOMException('Search ended', 'AbortError');
       signal.throwIfAborted();
       let abort;

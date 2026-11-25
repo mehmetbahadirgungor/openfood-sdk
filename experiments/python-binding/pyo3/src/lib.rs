@@ -1,12 +1,12 @@
 use std::{collections::HashMap, sync::Mutex, time::Duration};
 
-use pyo3::{create_exception, exceptions::PyException, prelude::*};
+use pyo3::{PyTraverseError, PyVisit, create_exception, exceptions::PyException, prelude::*};
 use pyo3_async_runtimes::tokio::{future_into_py, into_future};
 
 create_exception!(openfood_poc_python, ProviderError, PyException);
 create_exception!(openfood_poc_python, SearchTimeout, PyException);
 
-#[pyclass]
+#[pyclass(weakref)]
 #[derive(Default)]
 struct Client {
     providers: Mutex<HashMap<String, Py<PyAny>>>,
@@ -17,6 +17,18 @@ impl Client {
     #[new]
     fn new() -> Self {
         Self::default()
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        for provider in self.providers.lock().unwrap().values() {
+            visit.call(provider)?;
+        }
+        Ok(())
+    }
+
+    fn __clear__(&self) {
+        let providers = std::mem::take(&mut *self.providers.lock().unwrap());
+        drop(providers);
     }
 
     fn register(&self, id: String, provider: Py<PyAny>) -> bool {

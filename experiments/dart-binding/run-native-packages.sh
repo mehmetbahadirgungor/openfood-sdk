@@ -29,40 +29,10 @@ dependencies:
   ffi: ^2.1.0
 YAML
 
-  cat > "$root/native/lib.rs" <<RUST
-#[unsafe(no_mangle)]
-pub extern "C" fn poc_abi_version() -> u32 { 1 }
-
-// Caller owns both buffers, which must be valid and non-overlapping.
-// Only a C-compatible byte-buffer contract crosses the ABI.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn poc_search(
-    query: *const u8,
-    query_len: usize,
-    output: *mut u8,
-    output_capacity: usize,
-) -> isize {
-    let prefix = b"$provider:";
-    if query.is_null() || output.is_null() || query_len > 4096 {
-        return -1;
-    }
-    let Some(total) = prefix.len().checked_add(query_len) else {
-        return -1;
-    };
-    if total > output_capacity {
-        return -2;
-    }
-    unsafe {
-        std::ptr::copy_nonoverlapping(prefix.as_ptr(), output, prefix.len());
-        std::ptr::copy_nonoverlapping(query, output.add(prefix.len()), query_len);
-    }
-    total as isize
-}
-RUST
-
-  # Two independently compiled native libraries; no dependency on the Rust core.
-  rustc --edition 2024 --crate-type cdylib --crate-name "$package" \
-    "$root/native/lib.rs" -o "$root/native/lib$package.so"
+  # Compile the same fixture used by the direct Rust loader.
+  cp "$script_dir/../native-binding/provider.rs" "$root/native/lib.rs"
+  POC_PROVIDER_PREFIX="$provider:" rustc --edition 2024 --crate-type cdylib \
+    --crate-name "$package" "$root/native/lib.rs" -o "$root/native/lib$package.so"
 
   cat > "$root/lib/$package.dart" <<DART
 import 'dart:convert';

@@ -27,6 +27,11 @@ jobs:
           xcodebuild -version
           rustc --version
           bash experiments/uniffi-binding/run-swift-macos.sh
+      - name: Install prebuilt XCFramework into a SwiftPM consumer
+        env:
+          RUSTUP_TOOLCHAIN: 1.96.0
+          BUILD_IOS_SLICES: ${{ matrix.os == 'macos-15' && '1' || '0' }}
+        run: bash experiments/uniffi-binding/run-spm-macos.sh
   csharp:
     strategy:
       fail-fast: false
@@ -50,3 +55,8 @@ jobs:
           dotnet --version
           rustc --version
           bash experiments/csharp-binding/run.sh
+      - name: Run direct native provider loading
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: 1.96.0
+        run: bash experiments/native-binding/run.sh
