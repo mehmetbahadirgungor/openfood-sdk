@@ -75,3 +75,10 @@ For the ARM64 build, use `--target-platform android-arm64` and set
 `ANDROID_ABI=arm64-v8a` when running the APK check. A translated ARM64 run on
 an x64 emulator must report `primaryCpuAbi=arm64-v8a`; record it separately
 from execution on an ARM64 device.
+
+## Prebuilt Linux package archives
+
+`bash experiments/dart-binding/prebuilt/run-linux.sh "$APP"` archives the
+prebuilt Linux core and the separate providers, then installs the extracted
+packages into a clean Dart consumer with Dart Pub offline. Hosted Pub registry
+resolution is outside this local archive test.

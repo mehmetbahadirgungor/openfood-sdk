@@ -19,11 +19,22 @@ jar --update --file "$work/core.jar" -C "$work" linux-x86-64
 maven=(mvn -B -ntp "-Dmaven.repo.local=$work/repository")
 "${maven[@]}" org.apache.maven.plugins:maven-install-plugin:3.1.4:install-file \
   "-Dfile=$work/core.jar" "-DpomFile=$root/maven-core.xml"
+kotlin_stdlib="$(dirname "$(command -v kotlinc)")/../lib/kotlin-stdlib.jar"
+for entry in "off OffProvider" "usda UsdaProvider"; do
+  read -r provider class <<<"$entry"
+  mkdir "$work/$provider"
+  javac -cp "$work/core.jar:$kotlin_stdlib" -d "$work/$provider" \
+    "maven-providers/$class.java"
+  jar --create --file "$work/$provider.jar" -C "$work/$provider" .
+  "${maven[@]}" org.apache.maven.plugins:maven-install-plugin:3.1.4:install-file \
+    "-Dfile=$work/$provider.jar" "-DpomFile=$root/maven-providers/$provider.xml"
+done
 "${maven[@]}" -f "$root/maven-consumer.xml" \
   org.apache.maven.plugins:maven-dependency-plugin:3.9.0:copy-dependencies \
   "-DoutputDirectory=$work/consumer-deps"
 classpath="$(IFS=:; jars=("$work"/consumer-deps/*.jar); printf '%s' "${jars[*]}")"
 kotlinc -cp "$classpath" Consumer.kt -d "$work/consumer.jar"
-javac -cp "$work/consumer.jar:$classpath" -d "$work" JavaConsumer.java
+javac -cp "$work/consumer.jar:$classpath" -d "$work" JavaConsumer.java MavenProvidersConsumer.java
 PATH="$work" "$java" -cp "$work/consumer.jar:$classpath" poc.ConsumerKt
 PATH="$work" "$java" -cp "$work:$work/consumer.jar:$classpath" poc.JavaConsumer
+PATH="$work" "$java" -cp "$work:$work/consumer.jar:$classpath" poc.MavenProvidersConsumer

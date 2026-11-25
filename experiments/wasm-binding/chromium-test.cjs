@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { resolve, sep } = require('node:path');
@@ -12,17 +13,36 @@ const wasmPattern = direct ? /openfood_poc_browser_bg\.wasm$/ : /rust_lib_.*\.wa
 const mime = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm',
   json: 'application/json', css: 'text/css' };
 
+let appOrigin;
+let fixtureOrigin;
+const fixtures = createServer((request, response) => {
+  const headers = { 'Content-Type': 'text/plain' };
+  if (request.url === '/allowed') headers['Access-Control-Allow-Origin'] = appOrigin;
+  response.writeHead(200, headers).end('cross-origin apple');
+});
+
+function listen(server) {
+  return new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).on('error', reject));
+}
+
 const server = createServer(async (request, response) => {
   const relative = new URL(request.url, 'http://localhost').pathname.slice(1);
   const path = resolve(root, relative || 'index.html');
   try {
     if (!path.startsWith(root + sep)) throw new Error('Outside bundle');
     const data = await readFile(path);
-    response.writeHead(200, {
+    const headers = {
       'Content-Type': mime[path.split('.').pop()] || 'application/octet-stream',
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'require-corp',
-    });
+    };
+    if (direct && path.endsWith('/index.html')) {
+      const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(data.toString())[1];
+      const hash = createHash('sha256').update(map).digest('base64');
+      headers['Content-Security-Policy'] =
+        `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-${hash}'; connect-src 'self' ${fixtureOrigin}`;
+    }
+    response.writeHead(200, headers);
     response.end(data);
   } catch {
     response.writeHead(404).end();
@@ -30,7 +50,12 @@ const server = createServer(async (request, response) => {
 });
 
 async function main() {
-  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).on('error', reject));
+  await listen(server);
+  appOrigin = 'http://127.0.0.1:' + server.address().port;
+  if (direct) {
+    await listen(fixtures);
+    fixtureOrigin = 'http://127.0.0.1:' + fixtures.address().port;
+  }
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
     args: ['--disable-dev-shm-usage'] });
   try {
@@ -44,7 +69,9 @@ async function main() {
     }));
     const wasm = page.waitForResponse(response =>
       response.ok() && wasmPattern.test(new URL(response.url()).pathname));
-    await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'domcontentloaded' });
+    const url = new URL(appOrigin);
+    if (direct) url.searchParams.set('fixtureOrigin', fixtureOrigin);
+    await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
     assert(await page.evaluate(() => crossOriginIsolated));
     const response = await wasm;
     assert.equal(response.headers()['content-type'], 'application/wasm');
@@ -69,4 +96,5 @@ main().catch(error => {
 }).finally(() => {
   clearTimeout(timeout);
   server.close();
+  fixtures.close();
 });

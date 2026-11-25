@@ -55,6 +55,20 @@ async function main() {
     }));
     check(await first.search('fetch', '', new AbortController().signal) === 'apple fixture\n');
 
+    const fixtureOrigin = new URL(location.href).searchParams.get('fixtureOrigin');
+    check(fixtureOrigin !== null);
+    check(first.register('cors', async (path: string, signal: AbortSignal) => {
+      const response = await fetch(new URL(path, fixtureOrigin), { signal });
+      return response.text();
+    }));
+    check(await first.search('cors', '/allowed', undefined) === 'cross-origin apple');
+    try {
+      await first.search('cors', '/blocked', undefined);
+      throw new Error('Expected browser CORS rejection');
+    } catch (error) {
+      check(error instanceof TypeError);
+    }
+
     check(first.register('slow', async (_: string, signal: AbortSignal) => {
       signal.throwIfAborted();
       return new Promise<string>((_, reject) => {

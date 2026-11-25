@@ -15,3 +15,7 @@ TSC=/absolute/path/to/tsc bash experiments/wasm-binding/wasm-bindgen/run.sh
 ```
 
 Prepare the disposable Flutter project using the [Dart experiment instructions](../dart-binding/README.md). The FRB CLI uses a nightly Rust toolchain with the WASM target. The browser runner serves the bundle with cross-origin isolation headers and verifies the Rust WASM response and runtime result. The direct TypeScript harness exercises cooperative abort and timeout, typed JS rejection, and same-origin Fetch through a registered provider.
+
+The direct browser harness installs the core, OFF, and USDA npm tarballs
+offline. Chromium executes the installed packages under a restrictive CSP
+and checks both an allowed and a denied cross-origin request.

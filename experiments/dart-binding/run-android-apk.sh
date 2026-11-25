@@ -7,7 +7,9 @@ if [[ $# -ne 2 || ! -f "$2" ]]; then
 fi
 
 adb=(adb -s "$1")
-package=com.example.openfood_binding_poc
+package="${ANDROID_PACKAGE:-com.example.openfood_binding_poc}"
+tag="${ANDROID_LOG_TAG:-flutter}"
+pass="${ANDROID_PASS_MARKER:-PASS POC-004A: separate Dart packages and retained callbacks}"
 for i in {1..60}; do
   if [[ "$("${adb[@]}" shell getprop sys.boot_completed 2>/dev/null || true)" == 1 ]]; then
     break
@@ -31,11 +33,11 @@ fi
 for i in {1..20}; do
   pid="$("${adb[@]}" shell pidof -s "$package" || true)"
   if [[ -n "$pid" ]]; then
-    logs="$("${adb[@]}" logcat -d --pid="$pid" -s flutter:I AndroidRuntime:E)"
-    if grep -F 'PASS POC-004A: separate Dart packages and retained callbacks' <<<"$logs"; then
+    logs="$("${adb[@]}" logcat -d --pid="$pid" -s "$tag:I" AndroidRuntime:E)"
+    if grep -F "$pass" <<<"$logs"; then
       exit 0
     fi
-    if grep -E 'FAIL POC-004A|FATAL EXCEPTION' <<<"$logs"; then
+    if grep -E 'FAIL POC-004A|FAIL UniFFI Android|FATAL EXCEPTION' <<<"$logs"; then
       exit 1
     fi
   fi

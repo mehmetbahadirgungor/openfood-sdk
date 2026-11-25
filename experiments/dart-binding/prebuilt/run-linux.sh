@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")" && pwd)"
+[[ $# == 1 ]] || { echo 'Usage: run-linux.sh FLUTTER_POC_APP' >&2; exit 2; }
+app="$(cd "$1" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/source/openfood_poc/lib/"{native,src} "$work/installed" "$work/consumer"
+cp "$root/openfood_poc.dart" "$work/source/openfood_poc/lib/"
+cp -r "$app/lib/src/rust" "$work/source/openfood_poc/lib/src/"
+cp "$app/build/linux/x64/release/plugins/rust_lib_openfood_binding_poc/librust_lib_openfood_binding_poc.so" \
+  "$work/source/openfood_poc/lib/native/libopenfood_poc.so"
+cat > "$work/source/openfood_poc/pubspec.yaml" <<'YAML'
+name: openfood_poc
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  flutter_rust_bridge: 2.13.0
+YAML
+for provider in poc_off poc_usda; do
+  mkdir -p "$work/source/$provider"
+  cp -r "$app/poc_packages/$provider/"{pubspec.yaml,lib} "$work/source/$provider/"
+done
+for package in openfood_poc poc_off poc_usda; do
+  tar -czf "$work/$package.tar.gz" -C "$work/source" "$package"
+  tar -xzf "$work/$package.tar.gz" -C "$work/installed"
+done
+cp "$root/consumer.dart" "$work/consumer/"
+cd "$work/consumer"
+cat > pubspec.yaml <<'YAML'
+name: openfood_poc_consumer
+publish_to: none
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  openfood_poc: {path: ../installed/openfood_poc}
+  poc_off: {path: ../installed/poc_off}
+  poc_usda: {path: ../installed/poc_usda}
+YAML
+dart_path="$(command -v dart)"
+vm="$(dirname "$dart_path")/cache/dart-sdk/bin/dart"
+[[ -x "$vm" ]] || vm="$dart_path"
+runtime="$(dirname "$vm")"
+if PATH="$runtime" command -v cargo >/dev/null || PATH="$runtime" command -v rustc >/dev/null; then
+  echo 'Consumer PATH must exclude Rust tooling' >&2
+  exit 1
+fi
+PATH="$runtime" "$vm" pub get --offline
+PATH="$runtime" "$vm" consumer.dart
