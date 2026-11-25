@@ -2,11 +2,14 @@ package poc;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import kotlin.coroutines.Continuation;
 import kotlin.coroutines.intrinsics.IntrinsicsKt;
 import uniffi.openfood_poc_uniffi.Client;
 import uniffi.openfood_poc_uniffi.Provider;
+import uniffi.openfood_poc_uniffi.SearchException;
 
 public class JavaConsumer {
     private static void check(boolean condition) {
@@ -42,7 +45,45 @@ public class JavaConsumer {
                 release.complete("java:");
             }
             check(pending.get(5, TimeUnit.SECONDS).equals("java:süt"));
+
+            CompletableFuture<String> broken = new CompletableFuture<>();
+            broken.completeExceptionally(new IllegalArgumentException("Java provider failure"));
+            check(JavaFacade.registerFuture(client, "broken", query -> broken));
+            try {
+                JavaFacade.searchAsync(client, "broken", "", 5000).get(5, TimeUnit.SECONDS);
+                throw new AssertionError("Expected typed Java provider failure");
+            } catch (ExecutionException error) {
+                check(error.getCause() instanceof SearchException.ProviderFailed);
+                check(error.getCause().getMessage().contains("Java provider failure"));
+            }
+
+            for (boolean timeout : new boolean[] {false, true}) {
+                CountDownLatch started = new CountDownLatch(1);
+                CountDownLatch stopped = new CountDownLatch(1);
+                CompletableFuture<String> providerFuture = new CompletableFuture<>();
+                providerFuture.whenComplete((value, error) -> stopped.countDown());
+                check(JavaFacade.registerFuture(client, "slow", query -> {
+                    started.countDown();
+                    return providerFuture;
+                }));
+                CompletableFuture<String> search =
+                        JavaFacade.searchAsync(client, "slow", "", timeout ? 200 : 5000);
+                check(started.await(5, TimeUnit.SECONDS));
+                if (timeout) {
+                    try {
+                        search.get(5, TimeUnit.SECONDS);
+                        throw new AssertionError("Expected Java provider timeout");
+                    } catch (ExecutionException error) {
+                        check(error.getCause() instanceof TimeoutException);
+                    }
+                } else {
+                    check(search.cancel(true));
+                }
+                check(stopped.await(5, TimeUnit.SECONDS));
+                check(providerFuture.isCancelled());
+                check(client.remove("slow"));
+            }
         }
-        System.out.println("PASS Java caller and provider through UniFFI with isolation and in-flight replacement");
+        System.out.println("PASS Java caller and provider through UniFFI with isolation, replacement, typed errors and cancellation");
     }
 }

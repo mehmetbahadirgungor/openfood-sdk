@@ -1,12 +1,43 @@
 package poc
 
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeoutException
+import java.util.function.Function
 import kotlinx.coroutines.*
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.future.future
 import uniffi.openfood_poc_uniffi.*
 
 object JavaFacade {
     @JvmStatic
     fun search(client: Client, id: String, query: String): String =
         runBlocking { client.search(id, query) }
+
+    @JvmStatic
+    fun registerFuture(
+        client: Client,
+        id: String,
+        callback: Function<String, CompletableFuture<String>>
+    ): Boolean = client.register(id, object : Provider {
+        override suspend fun search(query: String): String = try {
+            callback.apply(query).await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw SearchException.ProviderFailed(error.message ?: "Java provider failed")
+        }
+    })
+
+    @JvmStatic
+    fun searchAsync(client: Client, id: String, query: String, timeoutMillis: Long):
+        CompletableFuture<String> = CoroutineScope(Dispatchers.Default).future {
+        try {
+            withTimeout(timeoutMillis) { client.search(id, query) }
+        } catch (_: TimeoutCancellationException) {
+            throw TimeoutException("Java provider exceeded its deadline")
+        }
+    }
+
 }
 
 fun main() = runBlocking {
