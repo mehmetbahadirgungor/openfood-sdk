@@ -21,3 +21,11 @@ Recorded runtime: Node.js 22.23.1 and npm 10.9.8 on Linux x64.
 In a network-enabled disposable crate, pin a current NAPI-RS release and generate an addon for the provider registry. Build with NAPI-RS tooling; run `tsc --noEmit` against package declarations. Verify an async Rust operation maps to a JavaScript Promise; Rust invokes async JS providers through the supported thread-safe function/event-loop mechanism; callback errors reject predictably; independent npm provider packages register to separate SDK instances; removal, in-flight requests, cancellation, worker threads and process shutdown release callbacks safely. Pack and install each npm tarball offline for Linux, macOS and Windows, with platform-specific native assets. Test browser packages separately with POC-008; Node addons do not run in a browser.
 
 The Rust NAPI-RS crate was not cached and crates.io DNS was unavailable, so NAPI-RS and TypeScript execution remain unverified. See the [binding POC report](../../docs/binding-packaging-poc.md#javascript--typescript--napi-rs).
+
+## NAPI-RS follow-up
+
+The [acceptance report](../../docs/binding-packaging-poc.md) records runtime evidence and prerequisites.
+
+```bash
+TSC=/absolute/path/to/tsc bash experiments/node-binding/napi-rs/run-linux.sh
+```

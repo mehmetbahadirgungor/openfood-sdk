@@ -83,6 +83,20 @@ Future<void> main() async {
     check((await inFlight).join() == 'slow:completed',
         'In-flight callback was not retained');
 
+    final typed = await pocTypedCall(
+      query: 'error',
+      callback: (_) async {
+        try {
+          throw StateError('foreign provider failed');
+        } on StateError {
+          return const PocOutcome(error: PocErrorCode.providerFailed);
+        }
+      },
+    ).timeout(const Duration(seconds: 10));
+    check(typed.error == PocErrorCode.providerFailed && typed.value == null,
+        'Typed provider failure was not retained');
+    print('PASS FRB typed provider error');
+
     final success = await pocProviderCall(
       query: 'soup',
       callback: (query) => safeProviderCall(off.search, query),

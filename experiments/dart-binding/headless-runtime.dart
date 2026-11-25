@@ -123,6 +123,20 @@ Future<void> main() async {
         'Removal invalidated a callback already in flight');
     print('PASS POC-005: removal excludes new calls and retains in-flight callback');
 
+    final typed = await pocTypedCall(
+      query: 'error',
+      callback: (_) async {
+        try {
+          throw StateError('foreign provider failed');
+        } on StateError {
+          return const PocOutcome(error: PocErrorCode.providerFailed);
+        }
+      },
+    ).timeout(const Duration(seconds: 10));
+    check(typed.error == PocErrorCode.providerFailed && typed.value == null,
+        'Typed provider failure was not retained');
+    print('PASS FRB typed provider error');
+
     final providerValue = await pocProviderCall(
       query: 'soup',
       callback: (query) => safeProviderCall(off.search, query),

@@ -26,3 +26,11 @@ In a network-enabled disposable checkout, pin PyO3 and its async integration, th
 6. Build a wheel, install it in a clean virtual environment with Rust removed from `PATH`, and import/run the tests on each supported Python ABI and OS.
 
 Do not treat the ctypes baseline as evidence that PyO3 or wheel packaging passed. See the [binding POC report](../../docs/binding-packaging-poc.md#python--pyo3).
+
+## PyO3 follow-up
+
+The [acceptance report](../../docs/binding-packaging-poc.md) records runtime evidence and prerequisites.
+
+```bash
+TOKIO_WORKER_THREADS=2 bash experiments/python-binding/pyo3/run-linux.sh
+```

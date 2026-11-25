@@ -19,3 +19,11 @@ The harness prints the generated JAR path. It runs the Java consumer with Cargo 
 On a JDK/Kotlin/Gradle host with Android NDK, generate UniFFI Kotlin bindings in a disposable Rust library. Build the JVM library and Android `arm64-v8a` and `x86_64` artifacts; run Gradle JVM and emulator tests; package an AAR and Maven artifacts. Test async Rust-to-Kotlin provider callbacks, Java facade calls, independent providers, per-instance registry isolation, callback removal while a request is in flight, callback lifetime, typed errors, cancellation and install/run with Rust removed from `PATH`. Verify Java consumption of the generated Kotlin API or add a thin Java facade if required.
 
 This machine had no `kotlinc`, Gradle or configured Android SDK, so no Kotlin/UniFFI or Android test was run. See the [binding POC report](../../docs/binding-packaging-poc.md#kotlin--java--uniffi).
+
+## UniFFI follow-up
+
+The [acceptance report](../../docs/binding-packaging-poc.md) records runtime evidence and prerequisites.
+
+```bash
+bash experiments/uniffi-binding/run-jvm-linux.sh
+```

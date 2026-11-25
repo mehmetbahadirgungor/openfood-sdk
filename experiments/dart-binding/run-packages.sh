@@ -87,6 +87,23 @@ pub async fn poc_package_remove(registry: &PocRegistry, id: String) -> bool {
     let removed = registry.providers.lock().expect("registry lock").remove(&id);
     removed.is_some()
 }
+
+pub enum PocErrorCode {
+    ProviderFailed,
+}
+
+pub struct PocOutcome {
+    pub value: Option<String>,
+    pub error: Option<PocErrorCode>,
+}
+
+pub async fn poc_typed_call(
+    query: String,
+    callback: impl Fn(String) -> DartFnFuture<PocOutcome>,
+) -> PocOutcome {
+    callback(query).await
+}
+
 RUST
 
 if ! grep -q '^anyhow =' rust/Cargo.toml; then
