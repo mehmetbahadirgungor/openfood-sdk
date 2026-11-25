@@ -10,13 +10,19 @@ cd "$root"
 cargo build --locked --target-dir "$work/target"
 separator=:
 prefix=lib
-case "$(uname -s):$(uname -m)" in
+machine="$(uname -m)"
+if [[ "${RUNNER_OS:-}" == Windows && "${RUNNER_ARCH:-}" == ARM64 ]]; then
+  machine=aarch64
+fi
+case "$(uname -s):$machine" in
   Linux:x86_64) platform=linux-x86-64; extension=so ;;
   Linux:aarch64|Linux:arm64) platform=linux-aarch64; extension=so ;;
   Darwin:x86_64) platform=darwin-x86-64; extension=dylib ;;
   Darwin:arm64) platform=darwin-aarch64; extension=dylib ;;
   MINGW*:x86_64|MSYS*:x86_64|CYGWIN*:x86_64)
     platform=win32-x86-64; extension=dll; prefix=; separator=';' ;;
+  MINGW*:aarch64|MSYS*:aarch64|CYGWIN*:aarch64)
+    platform=win32-aarch64; extension=dll; prefix=; separator=';' ;;
   *) echo "Unsupported Maven fixture host: $(uname -sm)" >&2; exit 2 ;;
 esac
 native_path() {

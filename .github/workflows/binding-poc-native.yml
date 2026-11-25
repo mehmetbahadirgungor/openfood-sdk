@@ -14,13 +14,19 @@ on:
         description: Run only the Flutter iOS simulator
         type: boolean
         default: false
+      windows_arm_only:
+        description: Run the native Windows ARM64 packages only
+        type: boolean
+        default: false
   push:
     branches: [binding-poc-validation]
 permissions:
   contents: read
+env:
+  RUSTUP_TOOLCHAIN: ${{ inputs.windows_arm_only && '1.96.0-aarch64-pc-windows-msvc' || '1.96.0' }}
 jobs:
   swift:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only && !inputs.windows_arm_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,10 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Install pinned Rust
-        run: rustup toolchain install 1.96.0 --profile minimal
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - name: Record runner and execute Swift consumer
-        env:
-          RUSTUP_TOOLCHAIN: 1.96.0
         run: |
           uname -sm
           sw_vers
@@ -43,7 +47,6 @@ jobs:
           bash experiments/uniffi-binding/run-swift-macos.sh
       - name: Install prebuilt XCFramework into a SwiftPM consumer
         env:
-          RUSTUP_TOOLCHAIN: 1.96.0
           BUILD_IOS_SLICES: ${{ matrix.os == 'macos-15' && '1' || '0' }}
           RUN_IOS_SIM: '1'
         run: bash experiments/uniffi-binding/run-spm-macos.sh
@@ -52,36 +55,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
+        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        if: ${{ matrix.os != 'windows-11-arm' }}
         with:
           dotnet-version: 8.0.419
+      - name: Install the pinned native Windows ARM64 .NET SDK
+        if: ${{ matrix.os == 'windows-11-arm' }}
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'dotnet-win-arm64.zip'
+          $destination = Join-Path $env:RUNNER_TEMP 'dotnet-arm64'
+          Invoke-WebRequest 'https://builds.dotnet.microsoft.com/dotnet/Sdk/8.0.419/dotnet-sdk-8.0.419-win-arm64.zip' -OutFile $zip
+          $expected = 'c9309a96fcdc81450c37911ce7f0d7c9d0c6fa5d7f0800f9d33d859fb65907bd56d67300f2d2ebe29a9006383ddbb035026bdf4e8772ebb1a452281f9ab29ac3'
+          if ((Get-FileHash $zip -Algorithm SHA512).Hash -ne $expected) { throw 'Unexpected SDK archive checksum' }
+          Expand-Archive $zip -DestinationPath $destination
+          $destination >> $env:GITHUB_PATH
       - name: Install pinned Rust
-        run: rustup toolchain install 1.96.0 --profile minimal
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - name: Install and run the prebuilt NuGet package
         shell: bash
-        env:
-          RUSTUP_TOOLCHAIN: 1.96.0
         run: |
           uname -sm
           dotnet --version
+          if [[ "$RUNNER_OS" == Windows && "$RUNNER_ARCH" == ARM64 ]]; then
+            dotnet --info | grep -E 'Architecture:[[:space:]]+arm64'
+          fi
           rustc --version
           bash experiments/csharp-binding/run.sh
       - name: Run direct native provider loading
         shell: bash
-        env:
-          RUSTUP_TOOLCHAIN: 1.96.0
         run: bash experiments/native-binding/run.sh
   node:
     if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
+        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -89,17 +103,17 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.23.1'
+          architecture: ${{ matrix.os == 'windows-11-arm' && 'arm64' || runner.arch == 'ARM64' && 'arm64' || 'x64' }}
       - name: Install Rust and TypeScript
         shell: bash
         run: |
-          rustup toolchain install 1.96.0 --profile minimal
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           npm install --global typescript@5.9.3
       - name: Test prebuilt npm packages and worker teardown
         shell: bash
-        env:
-          RUSTUP_TOOLCHAIN: 1.96.0
         run: |
           node -p 'process.platform + " " + process.arch + " " + process.version'
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then node -e 'if (process.arch !== "arm64") process.exit(1)'; fi
           npm --version
           tsc --version
           bash experiments/node-binding/napi-rs/run.sh
@@ -108,7 +122,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
+        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -116,22 +130,26 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.14.10'
-      - run: rustup toolchain install 1.96.0 --profile minimal
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - shell: bash
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - name: Test wheels and shared client across OS threads
         shell: bash
         env:
           PYTHON: python
-          RUSTUP_TOOLCHAIN: 1.96.0
           TOKIO_WORKER_THREADS: '2'
         run: |
           python -c 'import platform; print(platform.platform(), platform.machine(), platform.python_version())'
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            python -c 'import platform; assert platform.machine().lower() in ("aarch64", "arm64")'
+          fi
           bash experiments/python-binding/pyo3/run.sh
   jvm:
     if: ${{ !inputs.dart_only && !inputs.flutter_ios_only }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows_jvm_only && '["windows-2025"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
+        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || inputs.windows_jvm_only && '["windows-2025"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -139,11 +157,12 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: ${{ matrix.os == 'windows-11-arm' && '21.0.12.1+1' || '17' }}
+          architecture: ${{ runner.arch == 'ARM64' && 'aarch64' || 'x64' }}
       - name: Install fixture toolchains
         shell: bash
         run: |
-          rustup toolchain install 1.96.0 --profile minimal
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           tools="$RUNNER_TEMP/openfood-jvm"
           if [[ "$RUNNER_OS" == Windows ]]; then tools="$(cygpath -u "$tools")"; fi
           mkdir -p "$tools"
@@ -160,11 +179,12 @@ jobs:
           echo "COROUTINES_JAR=$tools/coroutines.jar" >> "$GITHUB_ENV"
       - name: Resolve and execute separate prebuilt Maven packages
         shell: bash
-        env:
-          RUSTUP_TOOLCHAIN: 1.96.0
         run: |
           uname -sm
           java -version
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            java -XshowSettings:properties -version 2>&1 | grep -E 'os.arch = (aarch64|arm64)'
+          fi
           kotlinc -version
           mvn --version
           bash experiments/uniffi-binding/run-maven.sh
@@ -173,7 +193,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
+        os: ${{ fromJSON(inputs.windows_arm_only && '["windows-11-arm"]' || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -181,23 +201,23 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: '3.14.1'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
       - name: Install pinned FRB generator
         shell: bash
         run: |
-          rustup toolchain install 1.96.0 --profile minimal
-          cargo +1.96.0 install --locked --jobs 2 cargo-expand --version 1.0.127
-          cargo +1.96.0 install --locked --jobs 2 flutter_rust_bridge_codegen --version 2.13.0
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo install --locked --jobs 2 cargo-expand --version 1.0.127
+          cargo install --locked --jobs 2 flutter_rust_bridge_codegen --version 2.13.0
       - name: Verify portable hosted Pub package and isolated Dart workers
         shell: bash
-        env:
-          RUSTUP_TOOLCHAIN: 1.96.0
         run: |
           uname -sm
           dart --version
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then dart --version 2>&1 | grep -Ei 'arm64|aarch64'; fi
           if [[ "$RUNNER_OS" == Windows ]]; then export PYTHON=python; fi
           bash experiments/dart-binding/prebuilt/build-and-run.sh
   flutter-ios:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.windows_arm_only }}
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -207,13 +227,11 @@ jobs:
         run: |
           git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
           echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
-          rustup toolchain install 1.96.0 --profile minimal
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustup target add --toolchain 1.96.0 aarch64-apple-ios-sim
-          cargo +1.96.0 install --locked --jobs 2 cargo-expand --version 1.0.127
-          cargo +1.96.0 install --locked --jobs 2 flutter_rust_bridge_codegen --version 2.13.0
+          cargo install --locked --jobs 2 cargo-expand --version 1.0.127
+          cargo install --locked --jobs 2 flutter_rust_bridge_codegen --version 2.13.0
       - name: Build and execute the Flutter iOS app
-        env:
-          RUSTUP_TOOLCHAIN: 1.96.0
         run: |
           uname -sm
           flutter --version

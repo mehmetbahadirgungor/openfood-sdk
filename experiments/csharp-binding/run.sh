@@ -10,10 +10,10 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) os=win; library=poc_callback.dll ;;
   *) echo "Unsupported platform" >&2; exit 2 ;;
 esac
-case "$(uname -m)" in
+case "$(rustc -vV | sed -n 's/^host: \([^-]*\)-.*/\1/p')" in
   x86_64) arch=x64 ;;
   aarch64|arm64) arch=arm64 ;;
-  *) echo "Unsupported architecture" >&2; exit 2 ;;
+  *) echo "Unsupported Rust host architecture" >&2; exit 2 ;;
 esac
 
 rid="$os-$arch"
