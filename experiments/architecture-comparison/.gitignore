@@ -1,0 +1,7 @@
+**/target/
+**/__pycache__/
+**/.dart_tool/
+**/build/
+**/.pytest_cache/
+*.pyc
+*.node

@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin==1.10.2"]
+build-backend = "maturin"
+
+[project]
+name = "openfood-architecture-comparison-a"
+version = "0.1.0"
+requires-python = ">=3.13"
+
+[tool.maturin]
+manifest-path = "native/Cargo.toml"
+python-source = "."
+module-name = "openfood_architecture_comparison_a._native"
+bindings = "pyo3"

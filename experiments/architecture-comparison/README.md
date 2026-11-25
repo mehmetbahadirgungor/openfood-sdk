@@ -47,6 +47,6 @@ The workload uses sequential requests and concurrency levels 8 and 32, plus cach
 
 ## 📦 Evidence and limits
 
-`fixtures/` contains the deterministic provider bodies and expected normalized response. `tests/` validates fixture shape and the shared correctness contract. Later implementation phases add the two SDK variants, runner scripts, raw results, and `docs/architecture-comparison.md`.
+`fixtures/` contains the deterministic provider bodies and expected normalized response. `tests/` validates fixture shape, and both Architecture A and B have runnable contract prototypes for Dart/Flutter, Python, and JavaScript/TypeScript. See `architecture-a/README.md` and `architecture-b/README.md` for runners and harness limits. The benchmark runner, raw results, and `docs/architecture-comparison.md` are the remaining work.
 
 Comparisons are within each language/ecosystem first. Cross-language rankings are descriptive because Dart VM, CPython, and Node.js have different runtime and package semantics. Current hosted CI pricing, when used in a cost scenario, must be sourced and clearly separated from measured local time.
