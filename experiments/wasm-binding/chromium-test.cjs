@@ -56,8 +56,12 @@ async function main() {
     await listen(fixtures);
     fixtureOrigin = 'http://127.0.0.1:' + fixtures.address().port;
   }
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
-    args: ['--disable-dev-shm-usage'] });
+  const args = ['--disable-dev-shm-usage'];
+  if (direct) args.push('--js-flags=--expose-gc');
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
+    args,
+  });
   try {
     const page = await browser.newPage();
     const errors = [];

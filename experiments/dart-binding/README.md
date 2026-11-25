@@ -80,5 +80,6 @@ from execution on an ARM64 device.
 
 `bash experiments/dart-binding/prebuilt/run-linux.sh "$APP"` archives the
 prebuilt Linux core and the separate providers, then installs the extracted
-packages into a clean Dart consumer with Dart Pub offline. Hosted Pub registry
-resolution is outside this local archive test.
+packages into a clean Dart consumer with Dart Pub offline. Set
+`POC_HOSTED=1` to download the same archives through a disposable loopback Pub
+registry. Both consumer paths exclude Rust tools. Neither path publishes packages.

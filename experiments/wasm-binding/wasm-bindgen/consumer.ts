@@ -6,6 +6,23 @@ function check(condition: boolean): asserts condition {
   if (!condition) throw new Error('Browser binding assertion failed');
 }
 
+function registerTracked(client: Client, id: string): WeakRef<Function> {
+  const callback = async (query: string) => id + query;
+  check(client.register(id, callback));
+  return new WeakRef(callback);
+}
+
+async function checkReleased(reference: WeakRef<Function>) {
+  const forceGc = (globalThis as typeof globalThis & { gc?: () => void }).gc;
+  check(typeof forceGc === 'function');
+  for (let i = 0; i < 50; i++) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    forceGc();
+    if (reference.deref() === undefined) return;
+  }
+  throw new Error('Removed provider callback is still retained');
+}
+
 async function main() {
   await initialize();
   const first = new Client();
@@ -91,6 +108,14 @@ async function main() {
       check(error instanceof DOMException && error.name === 'TimeoutError');
     }
 
+    const removed = registerTracked(first, 'removed');
+    check(first.remove('removed'));
+    await checkReleased(removed);
+
+    const disposable = new Client();
+    const disposed = registerTracked(disposable, 'disposed');
+    disposable.free();
+    await checkReleased(disposed);
   } finally {
     first.free();
     second.free();

@@ -1,5 +1,6 @@
 package poc;
 
+import java.lang.ref.WeakReference;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -16,6 +17,17 @@ public class JavaConsumer {
         if (!condition) {
             throw new AssertionError("Java UniFFI acceptance assertion failed");
         }
+    }
+
+    private static WeakReference<Provider> registerTracked(Client client) {
+        Provider provider = new Provider() {
+            @Override
+            public Object search(String query, Continuation<? super String> continuation) {
+                return query;
+            }
+        };
+        check(client.register("tracked", provider));
+        return new WeakReference<>(provider);
     }
 
     public static void main(String[] args) throws Exception {
@@ -83,7 +95,15 @@ public class JavaConsumer {
                 check(providerFuture.isCancelled());
                 check(client.remove("slow"));
             }
+            WeakReference<Provider> tracked = registerTracked(client);
+            check(tracked.get() != null);
+            check(client.remove("tracked"));
+            for (int attempts = 0; tracked.get() != null && attempts < 50; attempts++) {
+                System.gc();
+                Thread.sleep(20);
+            }
+            check(tracked.get() == null);
         }
-        System.out.println("PASS Java caller and provider through UniFFI with isolation, replacement, typed errors and cancellation");
+        System.out.println("PASS Java caller and provider through UniFFI with isolation, replacement, typed errors, cancellation and callback release");
     }
 }

@@ -4,7 +4,15 @@ root="$(cd "$(dirname "$0")" && pwd)"
 [[ $# == 1 ]] || { echo 'Usage: run-linux.sh FLUTTER_POC_APP' >&2; exit 2; }
 app="$(cd "$1" && pwd)"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+registry_pid=
+cleanup() {
+  if [[ -n "$registry_pid" ]]; then
+    kill "$registry_pid" 2>/dev/null || true
+    wait "$registry_pid" 2>/dev/null || true
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
 mkdir -p "$work/source/openfood_poc/lib/"{native,src} "$work/installed" "$work/consumer"
 cp "$root/openfood_poc.dart" "$work/source/openfood_poc/lib/"
 cp -r "$app/lib/src/rust" "$work/source/openfood_poc/lib/src/"
@@ -24,8 +32,9 @@ for provider in poc_off poc_usda; do
   cp -r "$app/poc_packages/$provider/"{pubspec.yaml,lib} "$work/source/$provider/"
 done
 for package in openfood_poc poc_off poc_usda; do
-  tar -czf "$work/$package.tar.gz" -C "$work/source" "$package"
-  tar -xzf "$work/$package.tar.gz" -C "$work/installed"
+  tar -czf "$work/$package.tar.gz" -C "$work/source/$package" .
+  mkdir "$work/installed/$package"
+  tar -xzf "$work/$package.tar.gz" -C "$work/installed/$package"
 done
 cp "$root/consumer.dart" "$work/consumer/"
 cd "$work/consumer"
@@ -47,5 +56,28 @@ if PATH="$runtime" command -v cargo >/dev/null || PATH="$runtime" command -v rus
   echo 'Consumer PATH must exclude Rust tooling' >&2
   exit 1
 fi
-PATH="$runtime" "$vm" pub get --offline
+if [[ "${POC_HOSTED:-0}" == 1 ]]; then
+  python3 "$root/pub-server.py" "$work" "$work/port" >"$work/registry.log" 2>&1 &
+  registry_pid=$!
+  for i in {1..50}; do
+    [[ -s "$work/port" ]] && break
+    sleep 0.1
+  done
+  registry="http://127.0.0.1:$(cat "$work/port")"
+  sed -i '/^dependencies:/,$d' pubspec.yaml
+  cat >> pubspec.yaml <<YAML
+dependencies:
+  openfood_poc: {hosted: '$registry', version: 0.1.0}
+  poc_off: {hosted: '$registry', version: 0.0.1}
+  poc_usda: {hosted: '$registry', version: 0.0.1}
+YAML
+  PATH="$runtime" "$vm" pub get
+  for package in openfood_poc poc_off poc_usda; do
+    grep -A7 "^  $package:" pubspec.lock | grep -F "$registry" >/dev/null
+    grep -F "GET /archive/$package" "$work/registry.log" >/dev/null
+  done
+  echo 'PASS Dart Pub downloaded all three packages from a clean hosted registry'
+else
+  PATH="$runtime" "$vm" pub get --offline
+fi
 PATH="$runtime" "$vm" consumer.dart
