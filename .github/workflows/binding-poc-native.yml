@@ -136,6 +136,7 @@ jobs:
         run: |
           rustup toolchain install 1.96.0 --profile minimal
           tools="$RUNNER_TEMP/openfood-jvm"
+          if [[ "$RUNNER_OS" == Windows ]]; then tools="$(cygpath -u "$tools")"; fi
           mkdir -p "$tools"
           curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$tools/kotlin.zip"
           unzip -q "$tools/kotlin.zip" -d "$tools"
@@ -143,6 +144,7 @@ jobs:
           tar -xzf "$tools/maven.tar.gz" -C "$tools"
           curl -fsSL https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar -o "$tools/jna.jar"
           curl -fsSL https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar -o "$tools/coroutines.jar"
+          if [[ "$RUNNER_OS" == Windows ]]; then tools="$(cygpath -m "$tools")"; fi
           echo "$tools/kotlinc/bin" >> "$GITHUB_PATH"
           echo "$tools/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
           echo "JNA_JAR=$tools/jna.jar" >> "$GITHUB_ENV"
