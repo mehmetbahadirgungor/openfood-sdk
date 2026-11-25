@@ -37,7 +37,8 @@ for i in {1..20}; do
     if grep -F "$pass" <<<"$logs"; then
       exit 0
     fi
-    if grep -E 'FAIL POC-004A|FAIL UniFFI Android|FATAL EXCEPTION' <<<"$logs"; then
+    if grep -Eq 'FAIL POC-004A|FAIL UniFFI Android|FATAL EXCEPTION' <<<"$logs"; then
+      printf '%s\n' "$logs" >&2
       exit 1
     fi
   fi
