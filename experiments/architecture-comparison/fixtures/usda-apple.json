@@ -1,0 +1,16 @@
+{
+  "foods": [
+    {
+      "fdcId": 1102654,
+      "description": "Honeycrisp apples, raw with skin",
+      "gtinUpc": "036000291452",
+      "foodNutrients": [
+        {"nutrientId": 1008, "nutrientName": "Energy", "unitName": "kcal", "value": 52},
+        {"nutrientId": 1003, "nutrientName": "Protein", "unitName": "g", "value": 0.26},
+        {"nutrientId": 1005, "nutrientName": "Carbohydrate, by difference", "unitName": "g", "value": 13.81},
+        {"nutrientId": 2000, "nutrientName": "Sugars, total including NLEA", "unitName": "g", "value": 10.39},
+        {"nutrientId": 1004, "nutrientName": "Total lipid (fat)", "unitName": "g", "value": 0.17}
+      ]
+    }
+  ]
+}

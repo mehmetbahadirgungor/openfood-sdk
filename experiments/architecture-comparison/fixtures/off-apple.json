@@ -1,0 +1,16 @@
+{
+  "count": 1,
+  "products": [
+    {
+      "code": "036000291452",
+      "product_name": "Honeycrisp apple",
+      "brands": "Orchard Co",
+      "nutriments": {
+        "energy-kcal_100g": 52,
+        "proteins_100g": 0.26,
+        "carbohydrates_100g": 13.8,
+        "sugars_100g": 10.4
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+[
+  {
+    "providerId": "orchard",
+    "externalId": "local-apple-1",
+    "gtin": null,
+    "name": "Local orchard apple",
+    "brands": ["Community Orchard"],
+    "nutrients": {
+      "energy": {"value": 49, "unit": "kcal", "basis": "per_100g"},
+      "protein": {"value": 0.3, "unit": "g", "basis": "per_100g"}
+    }
+  }
+]

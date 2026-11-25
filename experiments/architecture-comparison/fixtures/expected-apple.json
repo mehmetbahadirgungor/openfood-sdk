@@ -1,0 +1,62 @@
+{
+  "groups": [
+    {
+      "key": "gtin:00036000291452",
+      "gtin": "00036000291452",
+      "foods": [
+        {
+          "providerId": "off",
+          "externalId": "036000291452",
+          "gtin": "00036000291452",
+          "name": "Honeycrisp apple",
+          "brands": ["Orchard Co"],
+          "retrievedAt": "2026-01-01T00:00:00Z",
+          "nutrients": {
+            "energy": {"value": 52, "unit": "kcal", "basis": "per_100g"},
+            "protein": {"value": 0.26, "unit": "g", "basis": "per_100g"},
+            "carbohydrate": {"value": 13.8, "unit": "g", "basis": "per_100g"},
+            "sugars": {"value": 10.4, "unit": "g", "basis": "per_100g"}
+          }
+        },
+        {
+          "providerId": "usda",
+          "externalId": "1102654",
+          "gtin": "00036000291452",
+          "name": "Honeycrisp apples, raw with skin",
+          "brands": [],
+          "retrievedAt": "2026-01-01T00:00:00Z",
+          "nutrients": {
+            "energy": {"value": 52, "unit": "kcal", "basis": "per_100g"},
+            "protein": {"value": 0.26, "unit": "g", "basis": "per_100g"},
+            "carbohydrate": {"value": 13.81, "unit": "g", "basis": "per_100g"},
+            "sugars": {"value": 10.39, "unit": "g", "basis": "per_100g"},
+            "fat": {"value": 0.17, "unit": "g", "basis": "per_100g"}
+          }
+        }
+      ]
+    },
+    {
+      "key": "source:orchard:local-apple-1",
+      "gtin": null,
+      "foods": [
+        {
+          "providerId": "orchard",
+          "externalId": "local-apple-1",
+          "gtin": null,
+          "name": "Local orchard apple",
+          "brands": ["Community Orchard"],
+          "retrievedAt": "2026-01-01T00:00:00Z",
+          "nutrients": {
+            "energy": {"value": 49, "unit": "kcal", "basis": "per_100g"},
+            "protein": {"value": 0.3, "unit": "g", "basis": "per_100g"}
+          }
+        }
+      ]
+    }
+  ],
+  "providers": [
+    {"providerId": "off", "status": "success", "error": null},
+    {"providerId": "orchard", "status": "success", "error": null},
+    {"providerId": "usda", "status": "success", "error": null}
+  ]
+}
