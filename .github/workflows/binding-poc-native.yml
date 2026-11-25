@@ -10,13 +10,17 @@ on:
         description: Run only the portable Dart consumer matrix
         type: boolean
         default: false
+      flutter_ios_only:
+        description: Run only the Flutter iOS simulator
+        type: boolean
+        default: false
   push:
     branches: [binding-poc-validation]
 permissions:
   contents: read
 jobs:
   swift:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +48,7 @@ jobs:
           RUN_IOS_SIM: '1'
         run: bash experiments/uniffi-binding/run-spm-macos.sh
   csharp:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -73,7 +77,7 @@ jobs:
           RUSTUP_TOOLCHAIN: 1.96.0
         run: bash experiments/native-binding/run.sh
   node:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +104,7 @@ jobs:
           tsc --version
           bash experiments/node-binding/napi-rs/run.sh
   python:
-    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only && !inputs.flutter_ios_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -123,7 +127,7 @@ jobs:
           python -c 'import platform; print(platform.platform(), platform.machine(), platform.python_version())'
           bash experiments/python-binding/pyo3/run.sh
   jvm:
-    if: ${{ !inputs.dart_only }}
+    if: ${{ !inputs.dart_only && !inputs.flutter_ios_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -165,7 +169,7 @@ jobs:
           mvn --version
           bash experiments/uniffi-binding/run-maven.sh
   dart:
-    if: ${{ !inputs.windows_jvm_only }}
+    if: ${{ !inputs.windows_jvm_only && !inputs.flutter_ios_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -192,3 +196,26 @@ jobs:
           dart --version
           if [[ "$RUNNER_OS" == Windows ]]; then export PYTHON=python; fi
           bash experiments/dart-binding/prebuilt/build-and-run.sh
+  flutter-ios:
+    if: ${{ !inputs.windows_jvm_only && !inputs.dart_only }}
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Prepare Flutter, Rust and FRB
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
+          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup target add --toolchain 1.96.0 aarch64-apple-ios-sim
+          cargo +1.96.0 install --locked --jobs 2 cargo-expand --version 1.0.127
+          cargo +1.96.0 install --locked --jobs 2 flutter_rust_bridge_codegen --version 2.13.0
+      - name: Build and execute the Flutter iOS app
+        env:
+          RUSTUP_TOOLCHAIN: 1.96.0
+        run: |
+          uname -sm
+          flutter --version
+          xcodebuild -version
+          bash experiments/dart-binding/run-ios-simulator.sh

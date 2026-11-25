@@ -81,4 +81,6 @@ DART
 printf '\nstop_on_error: true\n' >> flutter_rust_bridge.yaml
 flutter_rust_bridge_codegen generate
 grep -q 'pocRoundtrip' lib/src/rust/api/simple.dart
-flutter run -d linux
+if [[ "${POC_BOOTSTRAP_ONLY:-0}" != 1 ]]; then
+  flutter run -d linux
+fi

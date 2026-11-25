@@ -234,6 +234,6 @@ DART
 fi
 
 flutter_rust_bridge_codegen generate
-if [[ "${POC_NATIVE_ONLY:-0}" != 1 ]]; then
+if [[ "${POC_NATIVE_ONLY:-0}" != 1 && "${POC_SKIP_LINUX_BUILD:-0}" != 1 ]]; then
   flutter build linux --release --no-pub -t lib/poc_packages.dart
 fi
