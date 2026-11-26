@@ -1,0 +1,36 @@
+workflows:
+  poc007-remaining-gates:
+    name: POC-007 remaining acceptance gates
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+      cocoapods: default
+      vars:
+        FLUTTER_TAG: 3.47.9
+        RUSTUP_TOOLCHAIN: 1.96.0
+        ANDROID_API: 36
+        ANDROID_NDK_VERSION: 28.2.13676358
+    scripts:
+      - name: Run the five open POC-007 gates
+        script: |
+          set -euo pipefail
+          uname -sm
+          sw_vers
+          xcodebuild -version
+
+          flutter_sdk="$CM_BUILD_DIR/.poc-flutter-sdk"
+          git clone --depth 1 --branch "$FLUTTER_TAG" https://github.com/flutter/flutter.git "$flutter_sdk"
+          export PATH="$flutter_sdk/bin:$PATH"
+          flutter --version
+
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustup default "$RUSTUP_TOOLCHAIN"
+          rustup target add aarch64-apple-ios-sim x86_64-apple-darwin aarch64-linux-android
+          rustup component add rustfmt
+          cargo install --locked --jobs 2 cargo-expand --version 1.0.127
+          cargo install --locked --jobs 2 flutter_rust_bridge_codegen --version 2.13.0
+          rustc --version
+          flutter_rust_bridge_codegen --version
+
+          bash experiments/run-poc007-codemagic.sh

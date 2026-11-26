@@ -8,6 +8,7 @@ from pathlib import Path
 root, port_file = map(Path, sys.argv[1:])
 versions = {
     "openfood_poc": "0.1.0",
+    "openfood_poc_ios": "0.1.0",
     "openfood_poc_web": "0.1.0",
     "openfood_poc_android": "0.1.0",
     "poc_off": "0.0.1",
@@ -28,7 +29,12 @@ class Handler(BaseHTTPRequestHandler):
             }
             if package == "openfood_poc_web":
                 pubspec["environment"]["sdk"] = "^3.3.0"
-            if package in ("openfood_poc", "openfood_poc_web", "openfood_poc_android"):
+            if package == "openfood_poc_ios":
+                pubspec["dependencies"] = {
+                    "flutter": {"sdk": "flutter"},
+                    "flutter_rust_bridge": "2.13.0",
+                }
+            elif package in ("openfood_poc", "openfood_poc_web", "openfood_poc_android"):
                 pubspec["dependencies"] = {"flutter_rust_bridge": "2.13.0"}
             version = {
                 "version": versions[package],

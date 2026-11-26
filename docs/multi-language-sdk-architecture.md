@@ -2,6 +2,14 @@
 
 Status: Approved architectural direction, 2026-11-24. Individual binding technologies, supported platforms and release packaging remain subject to technical validation.
 
+## 6.0 Approved decision record — 2026-11-26
+
+**Decision:** Architecture A — Shared Rust Core across all seven language ecosystems.
+
+The seven ecosystems are Rust, Dart/Flutter, Python, Swift, Kotlin/Java, JavaScript/TypeScript, and C#. Shared SDK behavior is implemented once in Rust. Each ecosystem provides an idiomatic host API and uses its native package format to distribute the Rust-backed SDK.
+
+This decision is final for the current PoC. The open POC-007 gates validate platform execution and package consumption; they do not reopen the architecture choice. Physical-device checks remain part of pre-release validation. The mobile throughput discrepancy remains part of production performance optimization.
+
 ## 6.1 Shared Rust Core
 Implement shared business logic once in Rust, including the common data model, normalization, provider orchestration, aggregation, ranking, caching and resilience. Language-specific SDKs use this core through bindings rather than reimplementing business logic independently.
 
