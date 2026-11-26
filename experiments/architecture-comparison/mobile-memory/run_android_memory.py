@@ -131,6 +131,7 @@ class AndroidMemoryRun:
         self.adb = adb_path()
         self.serial = args.device
         self.started = time.monotonic()
+        self.elapsed_offset_s = 0.0
         self.server = None
         self.server_port = None
         self.forward_created = False
@@ -200,6 +201,18 @@ class AndroidMemoryRun:
         state = run([self.adb, "devices"], check=True).stdout
         if not any(line.startswith(self.serial + "\tdevice") for line in state.splitlines()):
             raise RuntimeError(f"Android device {self.serial} is not connected")
+        guest_meminfo = self.device("shell", "cat", "/proc/meminfo").stdout
+        mem_total = next(
+            (
+                int(line.split()[1])
+                for line in guest_meminfo.splitlines()
+                if line.startswith("MemTotal:")
+            ),
+            None,
+        )
+        cpu_online = self.device(
+            "shell", "cat", "/sys/devices/system/cpu/online"
+        ).stdout.strip()
         self.device_metadata = {
             "serial": self.serial,
             "model": self.property("ro.product.model"),
@@ -210,6 +223,8 @@ class AndroidMemoryRun:
             "fingerprint": self.property("ro.build.fingerprint"),
             "is_emulator": self.property("ro.boot.qemu") == "1",
             "emulator_ram_property": self.property("qemu.hw.ramSize"),
+            "guest_mem_total_kb": mem_total,
+            "online_cpus": cpu_online,
         }
         if not self.device_metadata["is_emulator"]:
             raise RuntimeError(
@@ -331,7 +346,9 @@ class AndroidMemoryRun:
         row = {
             "row_type": "sample",
             "timestamp_utc": timestamp,
-            "elapsed_since_start_s": round(time.monotonic() - self.started, 3),
+            "elapsed_since_start_s": round(
+                self.elapsed_offset_s + time.monotonic() - self.started, 3
+            ),
             "run_id": run_id,
             "round": round_index,
             "order_index": order_index,
@@ -560,6 +577,7 @@ class AndroidMemoryRun:
             },
             "sampling": "adb dumpsys meminfo process TOTAL/Native Heap rows; app /proc/self/status thread count",
             "memory_units": "KiB for dumpsys values; threads are counts",
+            "elapsed_clock": "active runner time; resume downtime is excluded; UTC timestamps are authoritative",
         }
 
     def summarize(self):
@@ -585,6 +603,30 @@ class AndroidMemoryRun:
                         "peak": max((value for value in values if value is not None), default=None),
                     }
                 phases[phase] = memory
+            init_row = next(
+                (
+                    row
+                    for row in by_phase.get("immediately_after_initialization", [])
+                    if "initialization_wall_ms" in row
+                ),
+                None,
+            )
+            workloads = {}
+            for phase in (
+                "realistic_sequential_search",
+                "peak_concurrent_search",
+                "prolonged_repeated_usage",
+            ):
+                phase_rows = by_phase.get(phase, [])
+                if phase_rows:
+                    workloads[phase] = {
+                        "completed_operations": phase_rows[-1]["status"].get(
+                            "completedOperations", 0
+                        ),
+                        "errors": max(
+                            row["status"].get("errors", 0) for row in phase_rows
+                        ),
+                    }
             sustained = by_phase.get("prolonged_repeated_usage", [])
             if sustained:
                 ordered = sorted(sustained, key=lambda row: row["elapsed_since_start_s"])
@@ -616,6 +658,10 @@ class AndroidMemoryRun:
                 "variant": variant,
                 "round": round_index,
                 "sample_count": len(rows),
+                "initialization_wall_ms": (
+                    init_row.get("initialization_wall_ms") if init_row else None
+                ),
+                "workloads": workloads,
                 "phases": phases,
             }
 
@@ -680,7 +726,46 @@ class AndroidMemoryRun:
                                 ),
                             }
                 phases[phase] = fields
-            aggregate[variant] = {"run_count": len(variant_runs), "phases": phases}
+            init_times = [
+                item["initialization_wall_ms"]
+                for item in variant_runs
+                if item.get("initialization_wall_ms") is not None
+            ]
+            workload_phases = sorted(
+                {
+                    phase
+                    for item in variant_runs
+                    for phase in item.get("workloads", {})
+                }
+            )
+            workloads = {}
+            for phase in workload_phases:
+                counts = [
+                    item["workloads"][phase]["completed_operations"]
+                    for item in variant_runs
+                    if phase in item.get("workloads", {})
+                ]
+                error_counts = [
+                    item["workloads"][phase]["errors"]
+                    for item in variant_runs
+                    if phase in item.get("workloads", {})
+                ]
+                workloads[phase] = {
+                    "median_completed_operations": median(counts),
+                    "run_min_completed_operations": min(counts),
+                    "run_max_completed_operations": max(counts),
+                    "max_errors": max(error_counts),
+                }
+            aggregate[variant] = {
+                "run_count": len(variant_runs),
+                "initialization_wall_ms": {
+                    "median": median(init_times),
+                    "run_min": min(init_times) if init_times else None,
+                    "run_max": max(init_times) if init_times else None,
+                },
+                "workloads": workloads,
+                "phases": phases,
+            }
 
         deltas = {}
         phases_to_compare = (
@@ -694,6 +779,7 @@ class AndroidMemoryRun:
             "after_prolonged_usage",
             "immediately_after_disposal",
             "idle_after_disposal",
+            "prolonged_growth",
         )
         for variant in ("a", "b"):
             variant_deltas = {}
@@ -701,25 +787,71 @@ class AndroidMemoryRun:
                 phase_metrics = {}
                 for field in MEMORY_FIELDS:
                     differences = []
+                    peak_differences = []
                     for round_index in range(1, self.args.repeats + 1):
                         variant_run = run_summary.get(f"r{round_index}_{variant}")
                         baseline_run = run_summary.get(f"r{round_index}_baseline")
                         if not variant_run or not baseline_run:
                             continue
-                        variant_value = (
-                            variant_run["phases"].get(phase, {}).get(field, {}).get("median")
-                        )
-                        baseline_value = (
-                            baseline_run["phases"].get(phase, {}).get(field, {}).get("median")
-                        )
+                        if phase == "prolonged_growth":
+                            variant_value = (
+                                variant_run["phases"]
+                                .get(phase, {})
+                                .get(field, {})
+                                .get("change")
+                            )
+                            baseline_value = (
+                                baseline_run["phases"]
+                                .get(phase, {})
+                                .get(field, {})
+                                .get("change")
+                            )
+                        else:
+                            variant_value = (
+                                variant_run["phases"]
+                                .get(phase, {})
+                                .get(field, {})
+                                .get("median")
+                            )
+                            baseline_value = (
+                                baseline_run["phases"]
+                                .get(phase, {})
+                                .get(field, {})
+                                .get("median")
+                            )
                         if variant_value is not None and baseline_value is not None:
                             differences.append(variant_value - baseline_value)
+                        if phase != "prolonged_growth":
+                            variant_peak = (
+                                variant_run["phases"]
+                                .get(phase, {})
+                                .get(field, {})
+                                .get("peak")
+                            )
+                            baseline_peak = (
+                                baseline_run["phases"]
+                                .get(phase, {})
+                                .get(field, {})
+                                .get("peak")
+                            )
+                            if variant_peak is not None and baseline_peak is not None:
+                                peak_differences.append(variant_peak - baseline_peak)
                     if differences:
                         phase_metrics[field] = {
                             "median_delta_vs_baseline": median(differences),
                             "round_delta_min": min(differences),
                             "round_delta_max": max(differences),
                         }
+                        if peak_differences:
+                            phase_metrics[field].update(
+                                {
+                                    "median_peak_delta_vs_baseline": median(
+                                        peak_differences
+                                    ),
+                                    "round_peak_delta_min": min(peak_differences),
+                                    "round_peak_delta_max": max(peak_differences),
+                                }
+                            )
                 if phase_metrics:
                     variant_deltas[phase] = phase_metrics
             deltas[variant] = variant_deltas
@@ -737,20 +869,131 @@ class AndroidMemoryRun:
             "runs": run_summary,
         }
 
+    def load_for_resume(self, output_path):
+        lines = output_path.read_text().splitlines()
+        records = []
+        for index, line in enumerate(lines):
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError:
+                if index != len(lines) - 1:
+                    raise RuntimeError(
+                        f"Malformed JSONL record at line {index + 1}; refusing resume"
+                    )
+                print("RESUME: discarding an incomplete final JSONL line", flush=True)
+
+        if not records or records[0].get("row_type") != "metadata":
+            raise RuntimeError("Cannot resume: raw log has no metadata record")
+        saved_metadata = records[0]
+        if saved_metadata.get("repeats") != self.args.repeats:
+            raise RuntimeError("Cannot resume: repeat count differs from the raw log")
+        for key, value in self.device_metadata.items():
+            if saved_metadata.get("device", {}).get(key) != value:
+                raise RuntimeError(
+                    f"Cannot resume: emulator metadata changed for {key}"
+                )
+        for variant in VARIANTS:
+            apk = self.apk_path(variant)
+            digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+            expected = (
+                saved_metadata.get("release_apks", {}).get(variant, {}).get("sha256")
+            )
+            if digest != expected:
+                raise RuntimeError(
+                    f"Cannot resume: {variant} release APK differs from the raw log"
+                )
+
+        samples = [record for record in records[1:] if record.get("row_type") == "sample"]
+        by_run = {}
+        for row in samples:
+            by_run.setdefault(row["run_id"], []).append(row)
+        completed_runs = {
+            run_id
+            for run_id, run_rows in by_run.items()
+            if run_rows[-1]["phase"] == "idle_after_disposal"
+        }
+        for round_index in range(1, self.args.start_round):
+            for variant in ORDERS[round_index - 1]:
+                run_id = f"r{round_index}_{variant}"
+                if run_id not in completed_runs:
+                    raise RuntimeError(
+                        f"Cannot start at round {self.args.start_round}: {run_id} is incomplete"
+                    )
+
+        previous_round_rows = [
+            row for row in samples if row["round"] < self.args.start_round
+        ]
+        previous_elapsed = max(
+            (row["elapsed_since_start_s"] for row in previous_round_rows),
+            default=0.0,
+        )
+        resumed_round_rows = [
+            row for row in samples if row["round"] >= self.args.start_round
+        ]
+        if (
+            resumed_round_rows
+            and previous_elapsed > 0
+            and min(row["elapsed_since_start_s"] for row in resumed_round_rows)
+            < previous_elapsed * 0.5
+        ):
+            for row in resumed_round_rows:
+                row["elapsed_since_start_s"] = round(
+                    row["elapsed_since_start_s"] + previous_elapsed, 3
+                )
+            saved_metadata.setdefault("resume_events", []).append(
+                {
+                    "resumed_at_utc": datetime.now(timezone.utc).isoformat(),
+                    "start_round": self.args.start_round,
+                    "discarded_incomplete_runs": sorted(
+                        run_id
+                        for run_id in by_run
+                        if run_id not in completed_runs
+                    ),
+                    "elapsed_offset_s": previous_elapsed,
+                    "note": "Elapsed clock continued from the prior complete rounds; downtime is excluded.",
+                }
+            )
+
+        self.rows = [row for row in samples if row["run_id"] in completed_runs]
+        self.elapsed_offset_s = max(
+            (row["elapsed_since_start_s"] for row in self.rows), default=0.0
+        )
+        self.started = time.monotonic()
+        incomplete_ids = [run_id for run_id in by_run if run_id not in completed_runs]
+        kept_records = [records[0], *self.rows]
+        output_path.write_text("\n".join(serialize_json(row) for row in kept_records) + "\n")
+        print(
+            f"RESUME: keeping {len(completed_runs)} complete runs; "
+            f"discarding partial runs {incomplete_ids or 'none'}",
+            flush=True,
+        )
+        return completed_runs
+
     def execute(self):
         self.inspect_device()
-        self.start_fixture_server()
-        self.configure_adb_forwarding()
         output_path = Path(self.args.output).expanduser().resolve()
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        with output_path.open("w") as output:
+        if self.args.resume:
+            completed_runs = self.load_for_resume(output_path)
+        else:
+            completed_runs = set()
+        self.start_fixture_server()
+        self.configure_adb_forwarding()
+        with output_path.open("a" if self.args.resume else "w") as output:
             self.output = output
-            output.write(serialize_json(self.metadata()) + "\n")
-            output.flush()
-            for round_index, order in enumerate(ORDERS[: self.args.repeats], 1):
+            if not self.args.resume:
+                output.write(serialize_json(self.metadata()) + "\n")
+                output.flush()
+            for round_index in range(self.args.start_round, self.args.repeats + 1):
+                order = ORDERS[round_index - 1]
                 print(f"ROUND {round_index}: {' → '.join(order)}", flush=True)
                 for order_index, variant in enumerate(order, 1):
+                    run_id = f"r{round_index}_{variant}"
+                    if run_id in completed_runs:
+                        print(f"SKIP completed {run_id}", flush=True)
+                        continue
                     self.run_app(variant, round_index, order_index)
+                    completed_runs.add(run_id)
             summary = self.summarize()
         summary_path = output_path.with_name(
             output_path.stem.replace("raw", "summary") + ".json"
@@ -795,6 +1038,7 @@ def parse_args():
         default=str(MOBILE / "results" / "memory-raw.jsonl"),
     )
     parser.add_argument("--repeats", type=int, choices=(1, 2, 3), default=3)
+    parser.add_argument("--start-round", type=int, choices=(1, 2, 3), default=1)
     parser.add_argument("--sample-interval", type=float, default=1.0)
     parser.add_argument("--before-seconds", type=float, default=15)
     parser.add_argument("--idle-seconds", type=float, default=20)
@@ -806,9 +1050,14 @@ def parse_args():
     parser.add_argument("--after-dispose-seconds", type=float, default=20)
     parser.add_argument("--skip-prepare", action="store_true")
     parser.add_argument("--skip-build", action="store_true")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error("--repeats must be at least one")
+    if args.start_round > args.repeats:
+        parser.error("--start-round cannot be greater than --repeats")
+    if args.resume and not args.skip_build:
+        parser.error("--resume requires --skip-build to preserve the recorded APKs")
     return args
 
 

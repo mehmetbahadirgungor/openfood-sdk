@@ -1,13 +1,15 @@
 # OpenFood SDK — Comparative Architecture Evaluation
 
-**Evaluation date:** 2026-11-25
-**Status:** Evidence review complete for the Linux x64 prototypes in Dart, Python, and JavaScript/TypeScript. The independent-implementation architecture has not been prototyped in four approved ecosystems.
+**Evaluation date:** 2026-11-26
+**Status:** Evidence review complete for the Linux x64 prototypes in Dart, Python, and JavaScript/TypeScript, with a focused Android 16 emulator memory follow-up. Physical-device memory remains unmeasured. The independent-implementation architecture has not been prototyped in four approved ecosystems.
 
 ## 🧭 Recommendation
 
 **Retain Architecture A, the shared Rust core with language bindings, as the working default for the approved seven-ecosystem SDK. Do not treat this report as an automatic production architecture change.** The prototypes are experiments, not production SDKs.
 
 The available evidence does not establish a substantial, sustainable overall advantage for seven independent implementations. In the three measured ecosystems, Architecture A has materially faster loopback p95 latency and higher throughput in five of six concurrency comparisons. It also uses less CPU per operation in JavaScript and Dart, and has lower peak RSS in Python and JavaScript. Architecture B has the simplest and smallest package artifacts, the quickest JavaScript and Dart initialization, and lower Dart memory use. Those are meaningful advantages for consumer ergonomics and constrained Dart deployments.
+
+**Android Flutter follow-up:** the earlier standalone Linux Dart RSS gap does not carry over in the same direction to release Flutter apps. In the emulator comparison, B was about 1.9 MiB lower at idle after initialization, while A was about 13.5 MiB lower in PSS after a three-minute search workload and disposal. This supports A for memory-sensitive repeated searches in the measured emulator scenario; it is not physical-device evidence and does not change production architecture.
 
 The cost model favors A after approximately 1.3 years in the base scenario because the assumed recurring work is lower when common behavior changes once. The first-year midpoint is nearly tied and slightly favors B. This is an assumption-based seven-ecosystem estimate, not observed engineering effort. It is not strong enough on its own to settle the choice.
 
@@ -260,6 +262,96 @@ These are formula endpoints formed by combining the low or high setup and per-ch
 - The cost model must not be mistaken for an observed savings result. Setup ranges overlap; the midpoint advantage for A appears only when recurring common change work is frequent enough.
 
 Reopen the recommendation if (1) a B pilot implements the remaining four ecosystems and passes equivalent contracts and approved-platform requirements, (2) repeated changes show materially lower total engineering effort for B including parity/review/release work, or (3) production evidence shows the native boundary creates unacceptable startup, memory, binary-size, reliability, or platform limits. Include a second-host, counterbalanced runtime run before drawing a performance-based reversal.
+
+## 📱 Focused Android Flutter memory follow-up
+
+This follow-up measures the three release Flutter applications requested for the mobile memory question. It reuses the existing [Architecture A Rust core](../experiments/architecture-comparison/architecture-a/rust-core/src/lib.rs) and [Architecture B Dart SDK](../experiments/architecture-comparison/architecture-b/dart/sdk.dart); it does not change production architecture.
+
+### 🧪 Test setup
+
+- Three apps used the same Flutter screen, control socket, package ID, fixture responses, and search schedule. Baseline had no SDK implementation; A used the shared Rust core through Flutter Rust Bridge; B used the pure Dart SDK.
+- Builds were **release mode** and targeted `android-x64`. The runner verified the installed builds were not debuggable, uninstalled each app between runs, and sampled fresh application processes.
+- Device: `Pixel_9_Pro` AVD, Android 16 / API 36, x86_64, four online CPUs. The guest reported `MemTotal: 4,008,616 kB` (about 3.82 GiB); the emulator raised its effective RAM to 4 GiB at startup. This is an **emulator-only** result. No physical Android device was measured.
+- The emulator order was counterbalanced: round 1 baseline → A → B; round 2 A → B → baseline; round 3 B → baseline → A. The AVD was restarted after the measurement process stopped during a partial round-three B run. The saved device fingerprint matched; the partial B run was discarded and B, baseline, and A were rerun in fresh processes. The raw metadata records this recovery.
+- Each run sampled once per second: 15 seconds before initialization; 20 seconds idle after initialization; 20 seconds sequential search; 30 seconds at eight concurrent searches; 20 seconds after searches; 180 seconds of sustained four-way searches; 15 seconds after sustained use; and 20 seconds idle after SDK disposal. The baseline waited through the same windows without making SDK calls.
+- The sequential phase reused 12 query strings with cache enabled; the concurrent phase used one repeated query with cache disabled; sustained use used unique queries with cache enabled. Both SDKs used a 128-entry, ten-minute cache and the same OFF/USDA fixtures served locally through `adb reverse`.
+- Android `dumpsys meminfo` supplied total PSS, RSS, Private Dirty/Clean, SwapPss, and Heap Alloc fields. The runner also recorded the `Native Heap` row and read thread counts from the app's `/proc/self/status`. Private memory below is Private Dirty + Private Clean. Values are MiB (1 MiB = 1,024 KiB), rounded to two decimals.
+- All nine completed app runs recorded zero search errors. No paid CI was used.
+
+### 📊 Android process PSS
+
+The table shows PSS medians across three fresh processes. Deltas are paired by round against that round's baseline; ranges are the minimum and maximum paired deltas. For the concurrent row, the absolute value and delta use each process's peak sample in that phase.
+
+| Phase | Baseline PSS | A PSS | A Δ vs baseline | B PSS | B Δ vs baseline |
+|---|---:|---:|---:|---:|---:|
+| Before SDK initialization | 58.64 | 58.63 | −0.69 [−0.75, +0.15] | 59.71 | +0.54 [−0.42, +1.18] |
+| Immediately after initialization | 58.76 | 61.63 | +2.25 [+2.14, +3.11] | 59.83 | +0.54 [−0.42, +1.20] |
+| Idle after initialization | 59.11 | 62.05 | +2.25 [+2.22, +3.12] | 60.17 | +0.55 [−0.47, +1.19] |
+| Sequential searches | 59.76 | 63.96 | +3.56 [+3.47, +4.34] | 62.81 | +2.41 [+1.44, +3.17] |
+| Eight-way concurrent peak | 60.97 | 70.70 | +9.86 [+8.95, +11.03] | 69.51 | +7.88 [+7.02, +8.67] |
+| Idle after searches | 61.36 | 70.59 | +9.41 [+8.57, +10.71] | 69.50 | +7.53 [+6.63, +8.31] |
+| During 180-second repeated use | 64.55 | 73.00 | +7.85 [+7.79, +8.74] | 83.17 | +17.95 [+17.75, +19.52] |
+| After repeated use | 67.09 | 73.07 | +5.97 [+5.96, +5.98] | 86.48 | +19.88 [+18.16, +19.99] |
+| Immediately after disposal | 67.09 | 73.00 | +5.91 [+5.71, +6.04] | 86.47 | +19.63 [+18.17, +19.99] |
+| 20 seconds idle after disposal | 67.09 | 73.00 | +5.91 [+5.40, +6.04] | 86.49 | +19.33 [+18.18, +20.01] |
+
+The Android result does not reproduce the standalone Linux Dart RSS gap above. That earlier run showed idle RSS of 329.8 MiB for A and 198.6 MiB for B. In these release Flutter apps, the post-disposal RSS medians were 198.4 MiB for A and 212.3 MiB for B, with PSS of 73.0 and 86.5 MiB respectively. A's idle-after-initialization PSS was only 1.88 MiB above B's; after sustained use, A was 10.16 MiB below B, and after disposal it was 13.50 MiB below B.
+
+### 🧮 RSS, private memory, swap, and native heap
+
+These are paired deltas relative to the same-round baseline. RSS and private memory are process-wide; native heap allocation is from the Android `Native Heap` row.
+
+| Phase | RSS Δ A / B | Private Δ A / B | Native Heap Alloc Δ A / B | SwapPss Δ A / B |
+|---|---:|---:|---:|---:|
+| After initialization | +2.19 / +0.46 | +2.26 / +0.50 | −0.91 / +0.03 | 0.00 / 0.00 |
+| Eight-way concurrent peak | +9.84 / +7.86 | +9.87 / +7.90 | −0.15 / −0.04 | 0.00 / 0.00 |
+| During sustained use | +7.78 / +17.94 | +7.85 / +17.98 | −0.23 / +0.03 | 0.00 / 0.00 |
+| 20 seconds after disposal | +5.69 / +19.23 | +5.81 / +19.35 | −0.94 / +0.18 | 0.00 / 0.00 |
+
+SwapPss stayed near 0.05 MiB in the absolute samples (at most 54 KiB); the paired deltas round to 0.00 MiB. A did not show additional Android native-heap allocation over baseline after disposal. Its RSS/PSS difference therefore is not evidence of a growing Rust allocator heap.
+
+### 📈 Growth during repeated use
+
+Growth is the difference between the median of the first 15 and last 15 one-second PSS samples in each 180-second sustained phase. The baseline itself rose by 4.55 MiB over that window, so the second value shows each SDK's paired growth after subtracting its round's baseline growth.
+
+| App | Raw PSS growth | Growth vs baseline |
+|---|---:|---:|
+| Baseline | +4.55 MiB [ +4.49, +5.02 ] | — |
+| Architecture A | +2.29 MiB [ +0.33, +2.46 ] | −2.57 MiB [ −4.22, −2.20 ] |
+| Architecture B | +17.29 MiB [ +15.41, +18.13 ] | +12.26 MiB [ +10.92, +13.58 ] |
+
+The no-SDK control also grew during repeated one-second control snapshots. The phase-paired deltas account for this common probe/app warm-up rather than attributing the full raw growth to an SDK.
+
+The measured number of completed searches is useful context for this time-based load. Sequential runs completed 57 searches in both SDKs. In the 30-second concurrent phase, A completed 280–336 searches (median 328) and B 1,888–2,104 (median 1,888). In sustained use, A completed 1,816–1,972 (median 1,948) and B 2,772–2,784 (median 2,784). The concurrent and sustained phases matched duration, concurrency, and query policy, not completed-operation count; the memory figures describe each SDK under the same timed, saturating load and are not a per-operation comparison.
+
+### 🔍 Causes and optimization decision
+
+- **Flutter Rust Bridge and worker threads:** the app had a median of 28 threads before initialization. A rose to 36 after initialization, and remained eight threads above baseline after disposal; B stayed near baseline. On this four-core AVD, FRB 2.13's default `SimpleAsyncRuntime` creates a Tokio multi-thread runtime, while its default `SimpleThreadPool` also creates a four-thread pool. The observed eight-thread increase matches those two default pools. `dumpsys` does not separate their individual stack pages from the Rust library/runtime mappings.
+- **Allocator and connection pools:** the Rust prototype uses the default system allocator, not a custom allocator. `CoreClient` owns a shared `reqwest::Client`; disposing the opaque Rust client drops the client/cache and its pool. The Dart prototype closes its `HttpClient` and clears the SDK reference. The measured native heap allocation after A disposal was 0.94 MiB below baseline; connection pools and Rust allocation were not the source of A's retained process PSS.
+- **Caches and serialization:** both implementations used the same 128-entry cache limit. A stores typed results in its Rust LRU, serializes each result to a string across FRB, and decodes it in Dart. B stores Dart maps and deep-copies cached results through `jsonEncode`/`jsonDecode`. The B process retained a higher PSS after the client was closed, while its Android Native Heap Alloc stayed near baseline. This is consistent with Dart-managed allocation/heap high-water after repeated map and JSON churn; these measurements do not prove that live cache entries account for the retained pages. The cache is bounded, so the run is not evidence of an unbounded cache leak.
+- **Decision:** no Rust prototype optimization was made. A's paired idle-after-initialization PSS cost was 2.25 MiB over baseline and 1.88 MiB over B. Its concurrent PSS peak was about 1.19 MiB higher than B's, but A was lower by 10.16 MiB during sustained use and 13.50 MiB after disposal. The eight persistent bridge/runtime threads are measurable, but their total PSS effect is modest compared with B's retained workload memory. There was no substantial Rust-specific memory penalty to justify changing the prototype and repeating the full run.
+
+**Mobile recommendation:** for this emulator workload, choose A when repeated-search memory and post-use footprint are the priority. B is slightly lighter at idle after initialization and has more completed operations in the timed concurrent/sustained phases, but it retained more PSS after sustained use and disposal. Treat this as emulator evidence only; no physical device or ARM64 handset was measured.
+
+### ▶️ Reproduce the mobile run
+
+From the repository root, with Flutter, Rust, `flutter_rust_bridge_codegen`, Android SDK, and the `Pixel_9_Pro` x86_64 AVD available and booted:
+
+    ANDROID_HOME=/path/to/Android/Sdk \
+    ANDROID_SDK_ROOT=/path/to/Android/Sdk \
+    ANDROID_SERIAL=emulator-5554 \
+    python3 experiments/architecture-comparison/mobile-memory/run_android_memory.py \
+      --output experiments/architecture-comparison/mobile-memory/results/memory-raw.jsonl
+
+The default command generates all three apps, builds release APKs, starts the local fixture server, alternates the three orders over three rounds, captures raw samples, and writes the summary. The saved APK SHA-256 values and device metadata are in the first JSONL record.
+
+The actual resumed final round was run with:
+
+    python3 experiments/architecture-comparison/mobile-memory/run_android_memory.py \
+      --skip-prepare --skip-build --resume --start-round 3 --repeats 3 \
+      --output experiments/architecture-comparison/mobile-memory/results/memory-raw.jsonl
+
+The runner keeps completed process runs, verifies the saved emulator fingerprint and APK hashes, discards only incomplete runs, and resumes at the requested round. The tracked [raw Android memory samples](../experiments/architecture-comparison/mobile-memory/results/memory-raw.jsonl) and [derived summary](../experiments/architecture-comparison/mobile-memory/results/memory-summary.json) retain every measured stage and range. The app templates and runners are in [mobile-memory](../experiments/architecture-comparison/mobile-memory/).
 
 ## ✅ Reproduction and artifacts
 
