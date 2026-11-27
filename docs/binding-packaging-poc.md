@@ -1,6 +1,6 @@
 # Binding & Packaging Proof of Concept
 
-🚧 **POC-007 remains open.** Architecture A — Shared Rust Core across all seven language ecosystems — is approved. POC-008 passed in Chromium and Firefox. Four of five target gates now pass; standalone Rust Android ARM64 remains pending because the available Codemagic macOS M2 runner cannot run Android emulators. The dedicated prebuilt Flutter iOS retry passed and its evidence is recorded below. The Dart macOS x64 result ran under Rosetta and is not classified as native Intel execution. Binding harnesses live under `experiments/`; the Codemagic workflows are defined at the repository root.
+🚧 **POC-007 remains open.** Architecture A — Shared Rust Core across all seven language ecosystems — is approved. POC-008 passed in Chromium and Firefox. Four of five target gates now pass; standalone Rust passed on a physical Android ARM64 device, and the emulator-specific criterion remains pending. The dedicated prebuilt Flutter iOS retry passed and its evidence is recorded below. The Dart macOS x64 result ran under Rosetta and is not classified as native Intel execution. Binding harnesses live under `experiments/`; the Codemagic workflows are defined at the repository root.
 
 ## 🔎 Scope and baseline
 
@@ -48,7 +48,7 @@ The checks apply to the specific runtime in the column heading. **BLOCKED** mean
 | POC-004B | ✅ PASS on Linux x64 | Direct Rust libloading registry loaded two versioned C ABI provider binaries, called them directly and retained the selected provider after removal. |
 | POC-005 | ✅ PASS on tested FRB targets | Linux Dart VM and Chromium excluded the removed provider from new calls while the pending callback completed. |
 | POC-006 | ✅ PASS on native Linux and Chromium | Dart caught a provider exception and returned a generated typed outcome with a stable error enum. Rust returned that outcome to Dart. The historical raw callback exception panic still makes host exception capture necessary. |
-| POC-007 | 🚧 OPEN — four PASS; standalone Rust Android ARM64 pending | Codemagic build #3 passed the source-built Flutter iOS, standalone Rust iOS simulator, and Dart macOS x64 under Rosetta gates. The dedicated `poc007-prebuilt-flutter-ios` workflow then passed the Rust-free prebuilt Flutter iOS gate. Standalone Rust Android ARM64 remains pending because the macOS M2 runner cannot run Android emulators. |
+| POC-007 | 🚧 OPEN — four PASS; Android ARM64 emulator pending | Codemagic build #3 passed the source-built Flutter iOS, standalone Rust iOS simulator, and Dart macOS x64 under Rosetta gates. The dedicated `poc007-prebuilt-flutter-ios` workflow then passed the Rust-free prebuilt Flutter iOS gate. Standalone Rust now also passes on physical Android ARM64. The Android ARM64 emulator criterion remains pending. |
 | POC-008 | ✅ PASS on Chromium and Firefox | Chromium returned `PASS POC-001/002/003/004A/005/006: browser Flutter/WASM runtime` and fetched a 3,106,087-byte Rust WASM module. Both browsers executed the hosted Pub core/provider bundle and the independently packaged wasm-bindgen TypeScript probe. |
 
 ## 🖥 Platform coverage
@@ -57,7 +57,7 @@ A platform PASS here refers to execution of the fixture named in the evidence se
 
 | Ecosystem | Linux x64 | Linux ARM64 | Windows x64 | Windows ARM64 | macOS ARM64 | macOS x64 | Android ARM64/x64 | iOS device ARM64 / simulators | Web |
 |---|---|---|---|---|---|---|---|---|---|
-| Rust | PASS | PASS | PASS | PASS | PASS | PASS | PASS x64 emulator / ARM64 emulator gate pending / DEFERRED physical ARM64 | PASS ARM64 simulator on native M2 / DEFERRED physical device | See browser WASM |
+| Rust | PASS | PASS | PASS | PASS | PASS | PASS | PASS x64 emulator and physical ARM64 / ARM64 emulator gate pending | PASS ARM64 simulator on native M2 / DEFERRED physical device | See browser WASM |
 | Dart / Flutter | PASS | PASS | PASS | PASS | PASS | PASS x64 package under Rosetta on M2; no native Intel result | PASS x64 and translated ARM64 / DEFERRED physical ARM64 | Source-built and prebuilt Rust-free Flutter simulator gates PASS / DEFERRED physical device | PASS Chromium/Firefox |
 | Python | PASS | PASS | PASS | PASS | PASS | PASS | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE |
 | Swift | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | PASS | PASS | NOT APPLICABLE | PASS ARM64/x64 simulators / DEFERRED physical device | NOT APPLICABLE |
@@ -77,7 +77,7 @@ These are the latest verified results as of this commit. A pending status means 
 | Prebuilt Flutter iOS package install and execution without Rust | ✅ PASS — dedicated Codemagic workflow build #1 on commit `10834ff`; full environment, markers, and build evidence are recorded in [the verified retry run](#verified-prebuilt-flutter-ios-retry). It ran on a native ARM64 M2 with a compatible iOS simulator and passed the hosted-package, Rust-free consumer, and simulator execution checks. | `bash experiments/dart-binding/run-ios-prebuilt-simulator.sh`; require all three hosted Pub archive downloads, `cargo`/`rustc`/`rustup` absent during consumer install/build, and the POC-004A marker from the simulator. |
 | Standalone Rust iOS simulator | ✅ PASS — Codemagic build #3, commit `84d14aa`, on native ARM64 Codemagic M2 / macOS 26.5.1 / Xcode 26.6, with a compatible iPhone simulator selected dynamically from installed runtimes. It observed `PASS independent Cargo provider archives share one Rust client`. The run log recorded the simulator UDID but not its device name/runtime. | `bash experiments/native-binding/run-ios-simulator.sh`; require `PASS independent Cargo provider archives share one Rust client`. |
 | Dart macOS x64 prebuilt package | ✅ PASS — Codemagic build #3, commit `84d14aa`, on the native ARM64 M2 host running macOS 26.5.1 / Xcode 26.6. The consumer and Rust library were x86_64 (`Mach-O ... x86_64`) and the gate explicitly reported execution under Rosetta. This is translated execution on Apple Silicon, not native Intel execution. It downloaded all three hosted packages, installed the extracted archives, and passed the main and three worker-isolate callbacks. | `bash experiments/dart-binding/prebuilt/run-macos-x64.sh`; require all three hosted package archives to be downloaded and the consumer's `PASS` markers. Do not record this as native Intel execution. |
-| Standalone Rust Android ARM64 | ⏳ PENDING — standalone Rust previously passed on an x64 emulator only; Flutter ARM64 on that emulator used translation and does not satisfy this gate. Codemagic's macOS M2 VM cannot run Android emulators; its Linux X2 runners require billing to be enabled, so this workflow does not use them. | `bash experiments/native-binding/run-android-arm64-simulator.sh`; require an ARM64 macOS host, Android guest `aarch64` / `arm64-v8a`, an ARM64 ELF executable, and `PASS independent Cargo provider archives share one Rust client`. |
+| Standalone Rust Android ARM64 | ⏳ PENDING — standalone Rust passed on a physical ARM64 phone and an x64 emulator. The ARM64 emulator run remains pending; Flutter ARM64 on that emulator used translation and does not satisfy this gate. Codemagic's macOS M2 VM cannot run Android emulators; its Linux X2 runners require billing to be enabled, so this workflow does not use them. | `bash experiments/native-binding/run-android-arm64-simulator.sh`; require an ARM64 macOS host, Android guest `aarch64` / `arm64-v8a`, an ARM64 ELF executable, and `PASS independent Cargo provider archives share one Rust client`. |
 
 ## ✅ Verified prebuilt Flutter iOS retry
 
@@ -94,11 +94,29 @@ The dedicated manual Codemagic workflow completed successfully. The log shows th
 | Rust-free environment evidence | The log listed every Rust executable found in the consumer PATH, cleared the cached Cargo command, then printed `Verified Rust-free consumer PATH; retained Flutter, Xcode and CocoaPods commands.` It also printed `PASS Flutter installed three hosted iOS packages with cargo, rustc and rustup absent from PATH.` |
 | Runtime acceptance markers | `PASS POC-004A: separate Dart packages and retained callbacks`; `PASS prebuilt Flutter iOS package installed and executed without Rust tooling.` |
 
-## 🧭 Remaining POC-007 gap and no-cost path
+## ✅ Standalone Rust on a physical Android ARM64 device
+
+The unchanged `run-crates.sh` fixture from `f63e0ac2b9c1dfb5f10daa665141c7c9d8809c49` ran directly over USB ADB on a Xiaomi Redmi Note 8 Pro. The phone reported Android 14 (API 34), kernel architecture `aarch64` and primary ABI `arm64-v8a`. The host was EndeavourOS x86_64 (Linux 7.3.5-arch1-1). The phone stayed offline.
+
+- **Toolchain:** ADB 1.0.41 (37.0.0p1-android-tools), rustc and Cargo 1.96.0, Android NDK 28.2.13676358 (r28c, Clang 19.0.1).
+- **Binary:** `aarch64-linux-android` linked with `aarch64-linux-android24-clang`. Inspection showed a 64-bit AArch64 Android API 24 PIE ELF with interpreter `/system/bin/linker64`. SHA-256: `2d92d43735c20a659a1aef09772fb57903ba5ccf0f593f1bb40c0ce249cc6993`.
+- **Execution:** Exit status `0` and `PASS independent Cargo provider archives share one Rust client`. The fixture checked both provider registrations, both results through one client, provider removal, and the resulting typed unknown-provider error. The harness verified removal of its temporary device directory.
+
+To reproduce on Linux x86_64, connect a single authorized ARM64 Android device by USB with USB debugging enabled and keep the phone offline. Install the pinned NDK with Android SDK Manager and put ADB and rustup on the host PATH. Run from the repository root:
+
+```bash
+rustup toolchain install 1.96.0 --profile minimal
+rustup target add --toolchain 1.96.0 aarch64-linux-android
+ANDROID_SDK_ROOT="$HOME/Android/Sdk" bash experiments/native-binding/run-android-arm64-device.sh
+```
+
+This result satisfies the standalone Rust runtime assertions on physical Android ARM64. The current POC-007 matrix also requires execution in an ARM64 Android emulator, so that criterion remains pending.
+
+## 🧭 Remaining POC-007 emulator criterion
 
 The only formal POC-007 gate still pending is **standalone Rust Android ARM64 emulator execution**. The existing harness requires an ARM64 macOS host, an `arm64-v8a` / `aarch64` Android guest, an ARM64 ELF executable, and `PASS independent Cargo provider archives share one Rust client`. Neither the previous x64 Android guest nor translated ARM64 Flutter execution satisfies it.
 
-The simplest no-cost route is to run the existing harness on an already available Apple Silicon Mac with Android command-line tools installed. It installs the required API 36 ARM64 image and NDK, boots the ARM64 emulator, builds the standalone Rust binary, and checks the guest ABI and PASS marker. Codemagic's free M2 VM cannot run the emulator, so use a developer-owned or borrowed Mac rather than paid hosted CI. Android's emulator supports ARM64 system images on Apple silicon with host virtualization enabled ([Android Emulator acceleration requirements](https://developer.android.com/studio/run/emulator-acceleration)). Physical-device testing remains deferred to pre-release validation.
+The simplest no-cost route is to run the existing harness on an already available Apple Silicon Mac with Android command-line tools installed. It installs the required API 36 ARM64 image and NDK, boots the ARM64 emulator, builds the standalone Rust binary, and checks the guest ABI and PASS marker. Codemagic's free M2 VM cannot run the emulator, so use a developer-owned or borrowed Mac rather than paid hosted CI. Android's emulator supports ARM64 system images on Apple silicon with host virtualization enabled ([Android Emulator acceleration requirements](https://developer.android.com/studio/run/emulator-acceleration)). Broader physical-device validation remains deferred to pre-release.
 
 The Dart macOS x64 package gate is already accepted as **translated execution under Rosetta**. Native Intel macOS execution has not been recorded; it is not counted as native evidence or as an additional POC-007 gate in the current five-gate matrix.
 
@@ -144,7 +162,7 @@ The independent SwiftPM and NuGet provider packages and the Maven fixtures on Li
 
 ## 📱 Deferred to pre-release
 
-Physical iOS device execution and physical Android ARM64 execution are **DEFERRED**. Neither has a PASS result. The simulator and translated Android results remain recorded with their actual execution environments. This changes the timing of physical-device validation while keeping all approved MVP targets in scope. See the [pre-release checklist](testing-distribution.md#94-public-release-checklist).
+Physical iOS execution and broader physical Android release validation are **DEFERRED**. The standalone Rust Android fixture has a physical ARM64 PASS recorded above. The simulator and translated Android results remain recorded with their actual execution environments. This changes the timing of physical-device validation while keeping all approved MVP targets in scope. See the [pre-release checklist](testing-distribution.md#94-public-release-checklist).
 
 ## 🛠 Codemagic manual setup
 
