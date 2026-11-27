@@ -7,22 +7,19 @@ fi
 generated="$1"
 library="$2"
 consumer="$3"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+source "$script_dir/../ios-simulator/common.sh"
 work="$(mktemp -d)"
-simulator=""
+simulator="${POC_IOS_SIMULATOR_UDID:-}"
 cleanup() {
   if [[ -n "$simulator" ]]; then
-    xcrun simctl shutdown "$simulator" || true
-    xcrun simctl delete "$simulator"
+    poc_ios_simulator_cleanup
   fi
   rm -rf "$work"
 }
 trap cleanup EXIT
-runtime="$(xcrun simctl list runtimes available -j | /usr/bin/python3 -c '
-import json, sys
-runtimes = json.load(sys.stdin)["runtimes"]
-print(next(r["identifier"] for r in runtimes if "SimRuntime.iOS" in r["identifier"]))')"
-simulator="$(xcrun simctl create OpenFoodBindingPoC com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")"
-xcrun simctl boot "$simulator"
+poc_ios_simulator_select
+simulator="$POC_IOS_SIMULATOR_UDID"
 app="$work/OpenFoodBindingPoC.app"
 mkdir "$app"
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
@@ -51,7 +48,7 @@ cat > "$app/Info.plist" <<'PLIST'
 </plist>
 PLIST
 codesign --force --sign - "$app"
-xcrun simctl bootstatus "$simulator" -b
+poc_ios_simulator_boot
 xcrun simctl install "$simulator" "$app"
 xcrun simctl launch --console "$simulator" org.openfood.bindingpoc | tee "$work/console.log"
 grep -F 'PASS Swift UniFFI async callbacks, typed errors and instance isolation' "$work/console.log"

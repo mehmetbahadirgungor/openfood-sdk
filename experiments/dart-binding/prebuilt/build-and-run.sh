@@ -44,11 +44,22 @@ pub async fn poc_roundtrip(query: String, callback: impl Fn(String) -> DartFnFut
 RUST
 dart pub get
 POC_NATIVE_ONLY=1 bash "$root/../run-packages.sh" "$work"
-cargo build --manifest-path "$work/rust/Cargo.toml"
+rust_target="${POC_RUST_TARGET:-}"
+if [[ -n "$rust_target" ]]; then
+  cargo build --manifest-path "$work/rust/Cargo.toml" --target "$rust_target"
+  library_path="$work/rust/target/$rust_target/debug"
+else
+  cargo build --manifest-path "$work/rust/Cargo.toml"
+  library_path="$work/rust/target/debug"
+fi
 case "$(uname -s)" in
   Linux) library=libopenfood_binding_poc.so ;;
   Darwin) library=libopenfood_binding_poc.dylib ;;
   MINGW*|MSYS*|CYGWIN*) library=openfood_binding_poc.dll ;;
   *) exit 2 ;;
 esac
-POC_HOSTED=1 bash "$root/run.sh" "$work" "$work/rust/target/debug/$library"
+if [[ "$rust_target" == x86_64-apple-darwin ]]; then
+  file "$library_path/$library"
+  file "$library_path/$library" | grep -Eqi 'x86_64'
+fi
+POC_HOSTED="${POC_HOSTED:-1}" bash "$root/run.sh" "$work" "$library_path/$library"

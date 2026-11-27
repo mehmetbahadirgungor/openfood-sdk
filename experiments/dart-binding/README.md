@@ -92,11 +92,34 @@ core and both provider packages, then tests its main isolate and three workers.
 The pinned toolchains and desktop runner selection are in the
 `binding-poc-native.yml` workflow.
 
-On a macOS ARM64 runner with Xcode and an iOS simulator, run
-`bash experiments/dart-binding/run-ios-simulator.sh`. The app writes the
-acceptance marker into its simulator data container and also logs it to the
-console. Physical iOS and native Android ARM64 execution are scheduled for
-pre-release testing.
+On an Apple silicon macOS runner with Xcode, run
+`bash experiments/dart-binding/run-ios-simulator.sh` for the source-built
+Flutter fixture. The shared `experiments/ios-simulator/discover.py` helper reads
+`xcrun simctl` JSON, reuses a compatible iOS simulator, or creates one from the
+installed device types and runtimes. The app writes its acceptance marker into
+the simulator data container and also logs it to the console. Set
+`POC_IOS_SIMULATOR_UDID` to reuse a selected simulator across fixtures.
+
+`bash experiments/dart-binding/run-ios-prebuilt-simulator.sh` separately builds
+the Rust static library, packages it with generated Dart bindings as a hosted
+Pub iOS plugin, and builds a clean Flutter consumer with `cargo`, `rustc`, and
+`rustup` removed from `PATH`. The consumer then installs and runs in the iOS
+simulator.
+
+Run `bash experiments/dart-binding/prebuilt/test-rust-free-path.sh` for the
+local PATH regression fixture. It covers multiple installations, executable
+and directory symlinks, stale Bash command hashes, and retained Flutter,
+Xcode, and CocoaPods commands without starting an iOS build.
+
+`bash experiments/dart-binding/prebuilt/run-macos-x64.sh` packages and runs the
+x64 macOS consumer through Rosetta on an Apple silicon Mac. This checks the
+x64 package path with translated execution; it is not a native Intel Mac run.
+The Codemagic workflow in the repository root shares the selected simulator
+across the Flutter and standalone Rust iOS fixtures. It leaves standalone
+Rust Android ARM64 pending because Android emulators cannot run on Codemagic's
+macOS M2 VM. See the
+[POC-007 matrix](../../docs/binding-packaging-poc.md#current-poc-007-target-acceptance-matrix)
+and [Codemagic manual setup](../../docs/binding-packaging-poc.md#codemagic-manual-setup).
 
 ## Android APK from prebuilt Pub packages
 
