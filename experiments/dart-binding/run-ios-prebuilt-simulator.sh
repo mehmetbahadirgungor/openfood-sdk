@@ -144,12 +144,17 @@ dependencies:
   poc_usda: {hosted: '$registry', version: 0.0.1}
 YAML
 
-python3 - "$root" "$work/consumer/lib/main.dart" <<'PYTHON'
+if [[ ! -f "$app/lib/poc_packages.dart" ]]; then
+  echo "Generated Flutter package entry point is missing: $app/lib/poc_packages.dart" >&2
+  exit 1
+fi
+
+python3 - "$app" "$work/consumer/lib/main.dart" <<'PYTHON'
 from pathlib import Path
 import sys
 
-root, output = map(Path, sys.argv[1:])
-source = (root / "lib/poc_packages.dart").read_text()
+app_dir, output = map(Path, sys.argv[1:])
+source = (app_dir / "lib/poc_packages.dart").read_text()
 source = "import 'dart:io';\n" + source.replace(
     "import 'package:flutter/material.dart';",
     "import 'package:flutter/material.dart';\n"
