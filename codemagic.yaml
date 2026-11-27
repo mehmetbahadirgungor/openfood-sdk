@@ -1,6 +1,6 @@
 workflows:
   poc007-remaining-gates:
-    name: POC-007 remaining acceptance gates
+    name: POC-007 free macOS M2 gates (4 of 5)
     instance_type: mac_mini_m2
     max_build_duration: 120
     environment:
@@ -9,28 +9,66 @@ workflows:
       vars:
         FLUTTER_TAG: 3.47.9
         RUSTUP_TOOLCHAIN: 1.96.0
-        ANDROID_API: 36
-        ANDROID_NDK_VERSION: 28.2.13676358
     scripts:
-      - name: Run the five open POC-007 gates
+      - name: Preflight and run four macOS M2-supported gates
         script: |
           set -euo pipefail
           uname -sm
           sw_vers
+          if [[ "$(uname -m)" != "arm64" ]]; then
+            echo 'This workflow requires the native Apple Silicon macOS M2 runner.' >&2
+            exit 1
+          fi
+          command -v curl
+          command -v git
+          command -v python3
+          command -v xcodebuild
+          command -v xcrun
+          command -v pod
+          command -v sudo
+          command -v softwareupdate
           xcodebuild -version
+          xcrun --find simctl
+
+          available_runtimes="$(xcrun simctl list runtimes available)"
+          if ! grep -Fq 'iOS' <<<"$available_runtimes"; then
+            echo 'No available iOS simulator runtime on this Codemagic image.' >&2
+            exit 1
+          fi
+          simulator_devices="$(xcrun simctl list devices available)"
+          if ! printf '%s\n' "$simulator_devices" | grep -Fq 'iPhone 16'; then
+            echo 'The iPhone 16 simulator device type is missing from this Codemagic image.' >&2
+            exit 1
+          fi
+
+          # The x64 Dart package gate runs through Rosetta on the M2 host.
+          if ! /usr/bin/arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+          /usr/bin/arch -x86_64 /usr/bin/true
 
           flutter_sdk="$CM_BUILD_DIR/.poc-flutter-sdk"
           git clone --depth 1 --branch "$FLUTTER_TAG" https://github.com/flutter/flutter.git "$flutter_sdk"
           export PATH="$flutter_sdk/bin:$PATH"
           flutter --version
 
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export PATH="$CARGO_HOME/bin:$PATH"
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --no-modify-path --default-toolchain none -y
+            export PATH="$CARGO_HOME/bin:$PATH"
+          fi
+          command -v rustup
+          rustup --version
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustup default "$RUSTUP_TOOLCHAIN"
-          rustup target add aarch64-apple-ios-sim x86_64-apple-darwin aarch64-linux-android
+          rustup target add aarch64-apple-ios-sim x86_64-apple-darwin
           rustup component add rustfmt
           cargo install --locked --jobs 2 cargo-expand --version 1.0.127
           cargo install --locked --jobs 2 flutter_rust_bridge_codegen --version 2.13.0
-          rustc --version
+          rustc --version | grep -F "rustc $RUSTUP_TOOLCHAIN "
+          cargo --version
           flutter_rust_bridge_codegen --version
 
-          bash experiments/run-poc007-codemagic.sh
+          POC_SKIP_ANDROID_ARM64=1 bash experiments/run-poc007-codemagic.sh

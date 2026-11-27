@@ -24,11 +24,22 @@ run_gate 'Standalone Rust iOS simulator' \
   bash "$root/experiments/native-binding/run-ios-simulator.sh"
 run_gate 'Dart macOS x64 prebuilt package under Rosetta' \
   bash "$root/experiments/dart-binding/prebuilt/run-macos-x64.sh"
-run_gate 'Standalone Rust Android ARM64 emulator' \
-  bash "$root/experiments/native-binding/run-android-arm64-simulator.sh"
+android_gate_skipped=false
+if [[ "${POC_SKIP_ANDROID_ARM64:-0}" == "1" ]]; then
+  android_gate_skipped=true
+  printf '\n=== Standalone Rust Android ARM64 emulator ===\n'
+  echo 'SKIP GATE: Codemagic macOS M2 cannot run Android emulators; acceptance remains pending.'
+else
+  run_gate 'Standalone Rust Android ARM64 emulator' \
+    bash "$root/experiments/native-binding/run-android-arm64-simulator.sh"
+fi
 
 if [[ "$failures" -ne 0 ]]; then
   printf 'POC-007 Codemagic run completed with %s failed gate(s).\n' "$failures" >&2
   exit 1
 fi
-echo 'PASS all five POC-007 Codemagic gates.'
+if [[ "$android_gate_skipped" == true ]]; then
+  echo 'INCOMPLETE: the four macOS M2 gates completed; standalone Rust Android ARM64 remains pending.'
+else
+  echo 'PASS all five POC-007 Codemagic gates.'
+fi

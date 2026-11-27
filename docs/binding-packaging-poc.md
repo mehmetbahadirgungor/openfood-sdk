@@ -1,6 +1,6 @@
 # Binding & Packaging Proof of Concept
 
-🚧 **POC-007 remains open.** Architecture A — Shared Rust Core across all seven language ecosystems — is approved. POC-008 passed in Chromium and Firefox. Five target acceptance gates remain pending a manual Codemagic run; this report does not count translated execution as native execution. Binding harnesses live under `experiments/`; the Codemagic workflow is defined at the repository root.
+🚧 **POC-007 remains open.** Architecture A — Shared Rust Core across all seven language ecosystems — is approved. POC-008 passed in Chromium and Firefox. Five target acceptance gates remain pending. The free Codemagic macOS M2 workflow can run four; the standalone Android ARM64 gate remains pending because that VM cannot run Android emulators. This report does not count translated execution as native execution. Binding harnesses live under `experiments/`; the Codemagic workflow is defined at the repository root.
 
 ## 🔎 Scope and baseline
 
@@ -48,7 +48,7 @@ The checks apply to the specific runtime in the column heading. **BLOCKED** mean
 | POC-004B | ✅ PASS on Linux x64 | Direct Rust libloading registry loaded two versioned C ABI provider binaries, called them directly and retained the selected provider after removal. |
 | POC-005 | ✅ PASS on tested FRB targets | Linux Dart VM and Chromium excluded the removed provider from new calls while the pending callback completed. |
 | POC-006 | ✅ PASS on native Linux and Chromium | Dart caught a provider exception and returned a generated typed outcome with a stable error enum. Rust returned that outcome to Dart. The historical raw callback exception panic still makes host exception capture necessary. |
-| POC-007 | 🚧 OPEN — five target gates await Codemagic | Existing Linux package checks, SwiftPM/NuGet installs, and applicable ecosystem probes remain as recorded below. The five outstanding target runs are listed in the current gate matrix. No new PASS is recorded until the Codemagic log contains each fixture's acceptance marker. |
+| POC-007 | 🚧 OPEN — five target gates await platform execution | Existing Linux package checks, SwiftPM/NuGet installs, and applicable ecosystem probes remain as recorded below. The free M2 workflow runs four gates and explicitly skips standalone Rust Android ARM64. No new PASS is recorded until each gate's required acceptance marker is observed on a suitable runner. |
 | POC-008 | ✅ PASS on Chromium and Firefox | Chromium returned `PASS POC-001/002/003/004A/005/006: browser Flutter/WASM runtime` and fetched a 3,106,087-byte Rust WASM module. Both browsers executed the hosted Pub core/provider bundle and the independently packaged wasm-bindgen TypeScript probe. |
 
 ## 🖥 Platform coverage
@@ -77,7 +77,7 @@ These are the latest verified results as of this commit. A pending status means 
 | Prebuilt Flutter iOS package install and execution without Rust | ⏳ PENDING. New harness; not yet run. | `bash experiments/dart-binding/run-ios-prebuilt-simulator.sh`; require hosted Pub archive downloads, `cargo`/`rustc`/`rustup` absent during consumer install/build, and the POC-004A marker from the simulator. |
 | Standalone Rust iOS simulator | ⏳ PENDING. GitHub Actions previously blocked both Mac jobs before setup. | `bash experiments/native-binding/run-ios-simulator.sh`; require `PASS independent Cargo provider archives share one Rust client`. |
 | Dart macOS x64 prebuilt package | ⏳ PENDING. The prior Intel macOS hosted-Pub attempt timed out before the fixture ran; the subsequent registry startup fix has only been verified on Linux. The configured free M2 run executes the x64 Dart consumer and x64 Rust library under Rosetta, so it is explicitly translated execution. | `bash experiments/dart-binding/prebuilt/run-macos-x64.sh`; require all three hosted package archives to be downloaded and the consumer's `PASS` markers. Do not record this as native Intel execution. |
-| Standalone Rust Android ARM64 | ⏳ PENDING. Standalone Rust previously passed on an x64 emulator only; Flutter ARM64 on that emulator used translation and does not satisfy this gate. | `bash experiments/native-binding/run-android-arm64-simulator.sh`; require an ARM64 macOS host, Android guest `aarch64` / `arm64-v8a`, an ARM64 ELF executable, and `PASS independent Cargo provider archives share one Rust client`. |
+| Standalone Rust Android ARM64 | ⏳ PENDING. Standalone Rust previously passed on an x64 emulator only; Flutter ARM64 on that emulator used translation and does not satisfy this gate. Codemagic's macOS M2 VM cannot run Android emulators; its Linux X2 runners require billing to be enabled, so this workflow does not use them. | `bash experiments/native-binding/run-android-arm64-simulator.sh`; require an ARM64 macOS host, Android guest `aarch64` / `arm64-v8a`, an ARM64 ELF executable, and `PASS independent Cargo provider archives share one Rust client`. |
 
 ## 🔁 Reproduction and evidence
 
@@ -125,15 +125,15 @@ Physical iOS device execution and physical Android ARM64 execution are **DEFERRE
 
 ## 🛠 Codemagic manual setup
 
-The repository now contains a manual-only `poc007-remaining-gates` workflow in [`codemagic.yaml`](../codemagic.yaml). It selects `mac_mini_m2` and runs all five gates in sequence. A failed gate does not prevent the remaining gates from running. It does not publish packages or distribute an app.
+The repository contains a manual-only `poc007-remaining-gates` workflow in [`codemagic.yaml`](../codemagic.yaml). It selects `mac_mini_m2`, preflights the iOS simulator and Rosetta, then runs the four gates that this runner supports. A failed gate does not prevent the remaining supported gates from running. It explicitly skips Android ARM64 because Codemagic documents that Android emulators are unavailable on macOS M2. The skip leaves that acceptance gate pending; the workflow does not publish packages or distribute an app.
 
 1. Make this commit available to Codemagic through the repository's existing push/review policy.
 2. In Codemagic, add `mehmetbahadirgungor/openfood-sdk` to the **Personal Account** and allow the repository connection required by your GitHub policy.
 3. Before starting a build, confirm the Personal Account has free Mac M2 minutes remaining and billing is disabled. Codemagic documents 500 free macOS M2 build minutes per month for Personal Accounts; Team accounts do not receive those free minutes. Do not switch to a paid plan or enable billing for this PoC. See [Codemagic pricing](https://docs.codemagic.io/billing/pricing/) and [YAML workflow setup](https://docs.codemagic.io/yaml-basic-configuration/yaml-getting-started/).
 4. Select the commit's branch and the `poc007-remaining-gates` workflow, then start one build. The YAML has no automatic push trigger.
-5. Review each acceptance marker in the build log. Update the matrix above with the runner, guest ABI, tool versions, and observed marker before beginning the next System Design phase.
+5. Review the four acceptance markers and explicit Android ARM64 skip in the build log. Update the matrix above with the runner, guest ABI, tool versions, and observed markers. Keep POC-007 open and do not begin the next System Design phase until all five gate results have been reviewed.
 
-Codemagic's free Mac M2 runner is ARM64. The Dart macOS x64 gate intentionally runs the x64 package consumer through Rosetta and must remain labeled translated. The Android gate refuses to run unless both the host and Android guest report ARM64. Physical-device testing remains deferred to pre-release validation, and the mobile throughput discrepancy remains deferred to production performance optimization.
+Codemagic's free Mac M2 runner is ARM64. The Dart macOS x64 gate intentionally runs the x64 package consumer through Rosetta and must remain labeled translated. The Android gate refuses to run unless both the host and Android guest report ARM64. Codemagic advises Linux for Android emulator tests, but its Linux X2 runner requires billing to be enabled; do not use it without approval. Physical-device testing remains deferred to pre-release validation, and the mobile throughput discrepancy remains deferred to production performance optimization.
 
 ## 🚧 Remaining follow-up
 
