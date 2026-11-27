@@ -30,16 +30,13 @@ workflows:
           xcodebuild -version
           xcrun --find simctl
 
-          available_runtimes="$(xcrun simctl list runtimes available)"
-          if ! grep -Fq 'iOS' <<<"$available_runtimes"; then
-            echo 'No available iOS simulator runtime on this Codemagic image.' >&2
+          simulator_selection="$(python3 experiments/ios-simulator/discover.py)"
+          export POC_IOS_SIMULATOR_UDID="${simulator_selection%%$'\t'*}"
+          if [[ -z "$POC_IOS_SIMULATOR_UDID" ]]; then
+            echo "Simulator discovery returned no UDID: $simulator_selection" >&2
             exit 1
           fi
-          simulator_devices="$(xcrun simctl list devices available)"
-          if ! printf '%s\n' "$simulator_devices" | grep -Fq 'iPhone 16'; then
-            echo 'The iPhone 16 simulator device type is missing from this Codemagic image.' >&2
-            exit 1
-          fi
+          printf 'Selected iOS simulator UDID: %s\n' "$POC_IOS_SIMULATOR_UDID"
 
           # The x64 Dart package gate runs through Rosetta on the M2 host.
           if ! /usr/bin/arch -x86_64 /usr/bin/true >/dev/null 2>&1; then

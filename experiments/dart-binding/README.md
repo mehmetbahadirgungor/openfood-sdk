@@ -92,10 +92,13 @@ core and both provider packages, then tests its main isolate and three workers.
 The pinned toolchains and desktop runner selection are in the
 `binding-poc-native.yml` workflow.
 
-On an Apple silicon macOS runner with Xcode and an iOS simulator, run
+On an Apple silicon macOS runner with Xcode, run
 `bash experiments/dart-binding/run-ios-simulator.sh` for the source-built
-Flutter fixture. The app writes its acceptance marker into the simulator data
-container and also logs it to the console.
+Flutter fixture. The shared `experiments/ios-simulator/discover.py` helper reads
+`xcrun simctl` JSON, reuses a compatible iOS simulator, or creates one from the
+installed device types and runtimes. The app writes its acceptance marker into
+the simulator data container and also logs it to the console. Set
+`POC_IOS_SIMULATOR_UDID` to reuse a selected simulator across fixtures.
 
 `bash experiments/dart-binding/run-ios-prebuilt-simulator.sh` separately builds
 the Rust static library, packages it with generated Dart bindings as a hosted
@@ -106,8 +109,10 @@ simulator.
 `bash experiments/dart-binding/prebuilt/run-macos-x64.sh` packages and runs the
 x64 macOS consumer through Rosetta on an Apple silicon Mac. This checks the
 x64 package path with translated execution; it is not a native Intel Mac run.
-The Codemagic workflow in the repository root runs these together with the
-standalone Rust iOS and Android ARM64 simulator harnesses. See the
+The Codemagic workflow in the repository root shares the selected simulator
+across the Flutter and standalone Rust iOS fixtures. It leaves standalone
+Rust Android ARM64 pending because Android emulators cannot run on Codemagic's
+macOS M2 VM. See the
 [POC-007 matrix](../../docs/binding-packaging-poc.md#current-poc-007-target-acceptance-matrix)
 and [Codemagic manual setup](../../docs/binding-packaging-poc.md#codemagic-manual-setup).
 

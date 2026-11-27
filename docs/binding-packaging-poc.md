@@ -125,7 +125,7 @@ Physical iOS device execution and physical Android ARM64 execution are **DEFERRE
 
 ## 🛠 Codemagic manual setup
 
-The repository contains a manual-only `poc007-remaining-gates` workflow in [`codemagic.yaml`](../codemagic.yaml). It selects `mac_mini_m2`, preflights the iOS simulator and Rosetta, then runs the four gates that this runner supports. A failed gate does not prevent the remaining supported gates from running. It explicitly skips Android ARM64 because Codemagic documents that Android emulators are unavailable on macOS M2. The skip leaves that acceptance gate pending; the workflow does not publish packages or distribute an app.
+The repository contains a manual-only `poc007-remaining-gates` workflow in [`codemagic.yaml`](../codemagic.yaml). It selects `mac_mini_m2`, discovers or creates an iOS simulator from `xcrun simctl` JSON, exports its UDID to each iOS fixture, preflights Rosetta, then runs the four gates that this runner supports. A failed gate does not prevent the remaining supported gates from running. It explicitly skips Android ARM64 because Codemagic documents that Android emulators are unavailable on macOS M2. The skip leaves that acceptance gate pending; the workflow does not publish packages or distribute an app.
 
 1. Make this commit available to Codemagic through the repository's existing push/review policy.
 2. In Codemagic, add `mehmetbahadirgungor/openfood-sdk` to the **Personal Account** and allow the repository connection required by your GitHub policy.

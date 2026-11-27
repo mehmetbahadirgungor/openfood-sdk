@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
+source "$root/../ios-simulator/common.sh"
 work="$(mktemp -d)"
-simulator=
+simulator="${POC_IOS_SIMULATOR_UDID:-}"
 application=
 registry_pid=
 cleanup() {
@@ -10,8 +11,7 @@ cleanup() {
     if [[ -n "$application" ]]; then
       xcrun simctl terminate "$simulator" "$application" 2>/dev/null || true
     fi
-    xcrun simctl shutdown "$simulator" 2>/dev/null || true
-    xcrun simctl delete "$simulator" 2>/dev/null || true
+    poc_ios_simulator_cleanup
   fi
   if [[ -n "$registry_pid" ]]; then
     kill "$registry_pid" 2>/dev/null || true
@@ -25,6 +25,8 @@ if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
   echo 'The prebuilt iOS simulator package fixture requires an Apple silicon macOS runner.' >&2
   exit 2
 fi
+poc_ios_simulator_select
+simulator="$POC_IOS_SIMULATOR_UDID"
 
 export TMPDIR="$work"
 POC_BOOTSTRAP_ONLY=1 bash "$root/run.sh" | tee "$work/bootstrap.log"
@@ -218,12 +220,7 @@ flutter build ios --simulator --debug --no-pub -t lib/main.dart
 
 bundle="$consumer/build/ios/iphonesimulator/Runner.app"
 application="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$bundle/Info.plist")"
-runtime="$(xcrun simctl list runtimes available -j | /usr/bin/python3 -c '
-import json, sys
-print(next(r["identifier"] for r in json.load(sys.stdin)["runtimes"] if "SimRuntime.iOS" in r["identifier"]))')"
-simulator="$(xcrun simctl create OpenFoodFlutterPrebuiltPoc com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")"
-xcrun simctl boot "$simulator"
-xcrun simctl bootstatus "$simulator" -b
+poc_ios_simulator_boot
 xcrun simctl install "$simulator" "$bundle"
 container="$(xcrun simctl get_app_container "$simulator" "$application" data)"
 result_file="$container/tmp/openfood-poc-result.txt"
