@@ -30,5 +30,6 @@ Separate platform-independent domain logic from platform-specific execution, tim
 - Start with a simple bounded LRU + TTL policy rather than a more complex cache.
 - Choose exact supported versions, MSRV and feature flags after prototype validation.
 
-## Next stage
-Binding & Packaging Proof of Concept: validate asynchronous calls, foreign-language custom providers, selective provider packaging, lifecycle safety and distribution across the approved seven language ecosystems. No PoC results are claimed by this document.
+## Binding & Packaging Proof of Concept
+
+Completed with documented exceptions. See the [final acceptance matrix and pre-release obligations](binding-packaging-poc.md).
