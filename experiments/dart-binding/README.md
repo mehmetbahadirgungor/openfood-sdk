@@ -106,6 +106,11 @@ Pub iOS plugin, and builds a clean Flutter consumer with `cargo`, `rustc`, and
 `rustup` removed from `PATH`. The consumer then installs and runs in the iOS
 simulator.
 
+Run `bash experiments/dart-binding/prebuilt/test-rust-free-path.sh` for the
+local PATH regression fixture. It covers multiple installations, executable
+and directory symlinks, stale Bash command hashes, and retained Flutter,
+Xcode, and CocoaPods commands without starting an iOS build.
+
 `bash experiments/dart-binding/prebuilt/run-macos-x64.sh` packages and runs the
 x64 macOS consumer through Rosetta on an Apple silicon Mac. This checks the
 x64 package path with translated execution; it is not a native Intel Mac run.

@@ -176,45 +176,16 @@ source = source.replace(
 output.write_text(source)
 PYTHON
 
-rust_bin_dirs=:
-for tool in cargo rustc rustup; do
-  executable="$(type -P "$tool" || true)"
-  if [[ -n "$executable" ]]; then
-    rust_bin="$(dirname "$executable")"
-    case "$rust_bin_dirs" in
-      *":$rust_bin:"*) ;;
-      *) rust_bin_dirs="$rust_bin_dirs$rust_bin:" ;;
-    esac
-  fi
-done
-consumer_path=
-while IFS= read -r path_entry; do
-  skip=false
-  case "$rust_bin_dirs" in
-    *":$path_entry:"*) skip=true ;;
-  esac
-  if [[ "$skip" == false ]]; then
-    if [[ -z "$consumer_path" ]]; then
-      consumer_path="$path_entry"
-    else
-      consumer_path="$consumer_path:$path_entry"
-    fi
-  fi
-done < <(printf '%s' "$PATH" | tr ':' '\n')
-if [[ -z "$consumer_path" ]]; then
-  echo 'Could not prepare the Rust-free consumer PATH.' >&2
-  exit 1
-fi
-for tool in cargo rustc rustup; do
-  if PATH="$consumer_path" command -v "$tool" >/dev/null 2>&1; then
-    echo "Rust tooling remains on the consumer PATH: $tool" >&2
-    exit 1
-  fi
-done
-export PATH="$consumer_path"
+source "$root/prebuilt/rust-free-path.sh"
+# The producer build is complete; keep Rust homes empty for both clean-consumer steps.
 export CARGO_HOME="$work/empty-cargo-home"
 export RUSTUP_HOME="$work/empty-rustup-home"
 mkdir -p "$CARGO_HOME" "$RUSTUP_HOME"
+poc_apply_rust_free_path "$work/rust-free-path"
+flutter --version
+pod --version
+xcodebuild -version
+xcrun --find simctl
 flutter pub get
 for package in openfood_poc_ios poc_off poc_usda; do
   grep -A7 "^  $package:" pubspec.lock | grep -F "$registry" >/dev/null
