@@ -199,15 +199,15 @@ The approved scope remains all seven ecosystems. A has broad prior proof-of-conc
 
 | Ecosystem | Architecture A repository evidence | Architecture B comparison evidence |
 |---|---|---|
-| Rust | Native core, direct loading, and provider crate experiments on multiple desktop targets; Android x64 passed; standalone iOS simulator remains blocked | Not implemented |
-| Dart/Flutter | Linux binding prototype; broader PoC includes desktop, browser, and Android evidence. Flutter iOS acceptance remains open; physical-device runs are deferred | Independent SDK contract and benchmarks on Linux x64 only |
+| Rust | Native core, direct loading, and provider crate experiments on multiple desktop targets; Android x64 and native physical ARM64 passed; standalone Rust iOS simulator passed | Not implemented |
+| Dart/Flutter | Linux binding prototype; broader PoC includes desktop, browser, and Android evidence. Flutter source-built and prebuilt Rust-free iOS simulator gates passed; physical-device Flutter validation remains deferred | Independent SDK contract and benchmarks on Linux x64 only |
 | Python | PyO3 package consumer probes on Linux, Windows, and macOS x64/ARM64 | Independent SDK contract, wheel, and benchmarks on Linux x64 only |
 | JavaScript/TypeScript | NAPI package consumer probes on Linux, Windows, and macOS x64/ARM64 | Independent SDK contract, npm package, and benchmarks on Linux x64 only |
 | Swift | macOS ARM64/x64 and iOS simulator evidence using the Swift 5 compatibility module with a Swift 6 consumer; strict generated Swift 6 code currently fails; physical iOS is deferred | Not implemented |
 | Kotlin/Java | Desktop Linux/Windows/macOS plus Android x64 and translated ARM64 evidence; physical Android ARM64 is deferred | Not implemented |
 | C# | .NET binding/package evidence on Linux, Windows, and macOS x64/ARM64 | Not implemented |
 
-The detailed PoC records include blocked jobs and platform-specific caveats; in particular, standalone Rust iOS simulator jobs were blocked before setup and Flutter's iOS application acceptance probe is unfinished. B has not demonstrated parity for the remaining four ecosystems or any non-Linux target. Do not infer that B cannot support them; treat the absence as a material evidence gap. Existing A evidence likewise does not remove the need for release-specific validation.
+The initial standalone Rust iOS and Flutter iOS jobs encountered setup blockers. Subsequent POC-007 runs passed both simulator gates and the prebuilt Flutter iOS gate, as recorded in the [final acceptance matrix](binding-packaging-poc.md). Native Intel macOS Dart validation also passed on December 1, 2026. Physical iOS and production release-candidate checks remain open. These later acceptance results update portability evidence only; the original comparative benchmark measurements remain unchanged. B has not demonstrated parity for the remaining four ecosystems or any non-Linux target. Do not infer that B cannot support them; treat the absence as a material evidence gap. Existing A evidence likewise does not remove the need for release-specific validation.
 
 ## 💰 Long-term cost model
 

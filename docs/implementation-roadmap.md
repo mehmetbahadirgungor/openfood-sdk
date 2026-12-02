@@ -62,7 +62,7 @@ Track work with GitHub Issues and Milestones rather than requiring an additional
 
 Hierarchy: Roadmap → Milestone → Task (GitHub Issue) → Subtasks (implementation, tests, documentation). Use manageable, independently verifiable tasks, e.g. M02-T01. Use native issue dependencies/sub-issues where appropriate.
 
-Task template: Task ID; objective; applicable FR/NFR IDs; dependencies; implementation scope; acceptance criteria; test requirements.
+Task template: Task ID; objective; applicable FR/NFR IDs; dependencies; implementation scope; acceptance criteria; test requirements. Use the [Requirements Traceability Matrix](requirements-traceability-matrix.md) to identify planned coverage. Refine task and test identifiers during milestone planning, and attach actual validation evidence before closing a requirement.
 
 Main milestone dependency order: M01 → M02 → M03 → M04 → M05 → M06. M07–M11 can proceed independently after M06 where technical dependencies permit. All seven SDKs and their outstanding validations are prerequisites for M12; M12 precedes M13. Early binding feasibility checks remain allowed. Exact task-level dependencies will be defined when planning each milestone.
 

@@ -1,6 +1,6 @@
 # OpenFood SDK — MVP Scope
 
-Status: Approved, 2026-11-24. The first public release must cover all seven target language ecosystems. Concrete binding tools and supported platform combinations require technical validation.
+Status: Approved, 2026-11-24. The first public release must cover all seven target language ecosystems. Binding paths are approved; final supported platform combinations and production packaging require implementation validation.
 
 ## 8.0 Functional Scope
 
@@ -28,17 +28,17 @@ The previously approved functional and non-functional requirements remain the so
 
 All seven ecosystems are included in the MVP, not deferred until after the public release.
 
-| Language | Candidate binding technology | Intended distribution |
+| Language | Approved binding technology | Intended distribution |
 |---|---|---|
 | Rust | Native Rust API | crates.io |
 | Dart / Flutter | Flutter Rust Bridge | pub.dev |
 | Python | PyO3 | PyPI |
 | JavaScript / TypeScript | NAPI-RS / wasm-bindgen | npm |
 | Swift | UniFFI | Swift Package Manager |
-| Kotlin / Java | UniFFI / JNI | Maven Central |
+| Kotlin / Java | UniFFI (language adapters as needed) | Maven Central |
 | C# | C ABI / P/Invoke | NuGet |
 
-Binding choices are candidates, not finalized selections. Validate asynchronous operations, custom provider callbacks, selective provider installation, memory/lifecycle safety and packaging for each ecosystem. Document platform-specific constraints explicitly.
+Binding choices are approved in [Public API Design §7.9](public-api-design.md#79-language-specific-api-design) and supported by the [binding PoC](binding-packaging-poc.md). Validate production asynchronous operations, custom provider callbacks, selective provider installation, memory/lifecycle safety and packaging for each ecosystem as ordinary implementation acceptance work. Document platform-specific constraints explicitly.
 
 ## 8.2 MVP Completion Criteria
 
@@ -54,7 +54,7 @@ Binding choices are candidates, not finalized selections. Validate asynchronous 
 
 ## 8.3 Development and Release Sequence
 
-Development order is distinct from release scope: build the shared Rust core first, validate binding and provider-package architecture through prototypes (starting with Dart), then implement and test the other SDKs. The precise order of the remaining bindings is not yet fixed.
+Development order is distinct from release scope. The binding and provider-package architecture PoC is complete. Build the shared Rust core first, validate contracts early, implement Dart/Flutter next and then the remaining SDKs according to the approved [Implementation Roadmap](implementation-roadmap.md). Subsequent binding order may be adjusted to technical dependencies; all seven ecosystems remain in the MVP.
 
 Keep the repository private throughout MVP development while maintaining public-ready code, documentation and repository hygiene. Publish the repository only after MVP completion and release readiness checks; this is a release policy, not authorization to change visibility automatically.
 

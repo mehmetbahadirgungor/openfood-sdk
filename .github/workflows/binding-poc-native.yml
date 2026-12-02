@@ -7,15 +7,14 @@ on:
         type: choice
         default: all
         options: [all, windows-jvm, windows-arm, dart, flutter-ios, swift, rust-ios]
-  push:
-    branches: [binding-poc-validation]
+  # Private-development CI is manual only; see docs/implementation-roadmap.md.
 permissions:
   contents: read
 env:
   RUSTUP_TOOLCHAIN: ${{ inputs.suite == 'windows-arm' && '1.96.0-aarch64-pc-windows-msvc' || '1.96.0' }}
 jobs:
   swift:
-    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'swift' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'swift' }}
     strategy:
       fail-fast: false
       matrix:
@@ -41,7 +40,7 @@ jobs:
           RUN_IOS_SIM: '1'
         run: bash experiments/uniffi-binding/run-spm-macos.sh
   csharp:
-    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
@@ -82,7 +81,7 @@ jobs:
         shell: bash
         run: bash experiments/native-binding/run.sh
   node:
-    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
@@ -109,7 +108,7 @@ jobs:
           tsc --version
           bash experiments/node-binding/napi-rs/run.sh
   python:
-    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
@@ -136,7 +135,7 @@ jobs:
           fi
           bash experiments/python-binding/pyo3/run.sh
   jvm:
-    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'windows-jvm' || inputs.suite == 'windows-arm' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'windows-jvm' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
@@ -180,7 +179,7 @@ jobs:
           mvn --version
           bash experiments/uniffi-binding/run-maven.sh
   dart:
-    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'dart' || inputs.suite == 'windows-arm' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'dart' || inputs.suite == 'windows-arm' }}
     strategy:
       fail-fast: false
       matrix:
@@ -213,7 +212,7 @@ jobs:
           export PYTHON=python
           bash experiments/dart-binding/prebuilt/build-and-run.sh
   flutter-ios:
-    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'flutter-ios' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'flutter-ios' }}
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -235,7 +234,7 @@ jobs:
           xcodebuild -version
           bash experiments/dart-binding/run-ios-simulator.sh
   rust-ios:
-    if: ${{ github.event_name == 'push' || inputs.suite == 'all' || inputs.suite == 'rust-ios' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'rust-ios' }}
     strategy:
       fail-fast: false
       matrix:

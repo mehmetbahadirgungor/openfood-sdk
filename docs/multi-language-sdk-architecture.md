@@ -1,6 +1,6 @@
 # OpenFood SDK — Multi-language SDK Architecture
 
-Status: Approved architectural direction, 2026-11-24. Individual binding technologies, supported platforms and release packaging remain subject to technical validation.
+Status: Approved architectural direction, 2026-11-24. Binding paths were subsequently selected and validated at PoC level; final supported targets and production release packaging remain implementation deliverables.
 
 ## 6.0 Approved decision record — 2026-11-26
 
@@ -27,7 +27,7 @@ Use each ecosystem's native distribution conventions. Selective provider install
 Aim for consistent models, normalization rules, query behavior, error semantics and extensibility across SDKs. Clearly document platform-specific limitations and feature availability. Language-specific API ergonomics may differ without changing shared behavior.
 
 ## 6.4 Binding Validation
-Before selecting or promising support for a binding, validate:
+The following criteria guided binding selection and remain production acceptance requirements:
 
 | Capability | Priority |
 |---|---|
@@ -37,6 +37,6 @@ Before selecting or promising support for a binding, validate:
 | Safe memory and lifecycle management | Required |
 | Straightforward installation and distribution | Required |
 
-Investigate how separately distributed provider packages safely register with and share a compatible Rust core instance. Do not assume native binaries or Rust trait objects can be exchanged safely across independently compiled libraries. Validate async custom providers first with a Dart–Rust proof of concept, then validate additional language/platform combinations separately. Cross-language ranking callbacks are also a target under FR-015.
+The [completed binding PoC](binding-packaging-poc.md) demonstrates separate provider packages sharing a core and async host-language callbacks with lifecycle/error handling on the recorded targets. No repeat architecture PoC is required. Preserve the validated contract boundaries; do not exchange unstable Rust ABI objects across separately compiled libraries. Production integration and package validation are normal milestone acceptance work. Cross-language ranking callbacks remain an implementation validation item under FR-015.
 
-Candidate binding tools discussed (not selected): Flutter Rust Bridge for Dart; UniFFI for Swift/Kotlin; PyO3 or UniFFI for Python; NAPI-RS for Node.js; wasm-bindgen for browser WebAssembly; C-compatible FFI for additional languages. Exact mechanisms, supported feature sets and distribution strategy are deferred to prototypes and technical design.
+Approved binding paths (see [Public API Design §7.9](public-api-design.md#79-language-specific-api-design)): native Rust; Flutter Rust Bridge for Dart/Flutter; PyO3 for Python; NAPI-RS for Node.js and wasm-bindgen for direct browser JavaScript/TypeScript; UniFFI for Swift and Kotlin/Java (with language adapters as needed); C ABI/P/Invoke for C#. Final platform matrix, package layouts and production compatibility checks remain implementation deliverables.
