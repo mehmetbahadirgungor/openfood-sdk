@@ -1,0 +1,120 @@
+# OpenFood SDK — Implementation Roadmap
+
+Status: Approved — System Design & Technical Specification, phase 9. This roadmap consolidates the five approved implementation planning decisions. It does not claim implementation completion or authorize publication, visibility changes, or CI execution. The [MVP scope](mvp-scope.md), [functional requirements](functional-requirements.md), [non-functional requirements](non-functional-requirements.md), and approved technical designs remain authoritative.
+
+## 9.1 Implementation Sequence
+
+1. Project foundation: Cargo workspace, crate structure and minimal on-demand CI infrastructure.
+2. Common Data Model: Food, Nutrient, Unit, Query and Result types.
+3. Provider contract: provider interface, capabilities and configuration.
+4. Core engine: routing, HTTP/platform abstraction, lifecycle, error handling and resilience.
+5. Open Food Facts provider.
+6. USDA FoodData Central provider.
+7. Core features: cache, ranking, deduplication and localization.
+8. Rust public SDK and integration tests.
+9. Dart/Flutter SDK: bindings, packaging and standalone consumer-app integration.
+10. Python SDK (PyO3).
+11. JavaScript/TypeScript SDK (NAPI-RS and wasm-bindgen).
+12. Swift SDK (UniFFI).
+13. Kotlin/Java SDK (UniFFI).
+14. C# SDK (C ABI/P/Invoke).
+15. Release validation: complete supported test matrix, documentation and distribution.
+
+Use the approved [repository structure](repository-module-structure.md) and [binding architecture](multi-language-sdk-architecture.md). Review PoC evidence and reusable fixtures, but do not treat prototype code as production-ready. Validate binding contracts early rather than waiting for the entire Rust core. Add tests with each feature; keep common business logic in Rust. Dart is the first non-Rust SDK to validate real usage through a standalone Flutter example app. The order of subsequent bindings may be adjusted to actual technical dependencies; all seven ecosystems remain mandatory for MVP.
+
+### Private development: local-first testing, on-demand CI/CD
+
+- Run routine builds, formatting, lint, tests and relevant quality checks locally.
+- Do not automatically run CI on every commit, push, or PR update; disable scheduled/nightly development jobs while private.
+- Use GitHub Actions manually for significant milestone validation or targets/checks that cannot be reliably validated locally. Codemagic remains a fallback only when necessary. Prefer minimal Linux jobs initially; expand the matrix as needed.
+- Preserve mandatory quality and security checks: local evidence is acceptable where sufficient; use on-demand CI for required checks that need it. Never skip a required check to save quota. Defer completion/release if validation cannot be performed within free resources.
+- Before release, execute the full supported validation matrix. Once public, enable the approved automatic CI policy in [phase 8](testing-ci-cd-design.md).
+- Paid CI/CD budget: USD 0. Keep the repository private until MVP readiness and explicit maintainer approval for a visibility change.
+
+## 9.2 Milestones & Deliverables
+
+| ID | Milestone | Acceptance / deliverable |
+|---|---|---|
+| M01 | Project Foundation | Workspace and basic development infrastructure ready. |
+| M02 | Common Data Model | Shared data model and serialization tests pass. |
+| M03 | Core Engine | Provider contract, routing, HTTP and lifecycle work. |
+| M04 | Official Providers | OFF and USDA integrations work. |
+| M05 | Rust SDK | All MVP Rust functionality implemented and validated. |
+| M06 | Dart SDK | Flutter binding, packaging and standalone Flutter example-app integration validated. |
+| M07 | Python SDK | PyPI-compatible package validated. |
+| M08 | JavaScript SDK | Node.js and direct browser/WASM validated. |
+| M09 | Swift SDK | SwiftPM and native integration validated. |
+| M10 | Kotlin / Java SDK | JVM and Android integration validated. |
+| M11 | C# SDK | .NET and NuGet packages validated. |
+| M12 | Release Readiness | All MVP release criteria satisfied. |
+| M13 | Public Release | v0.1.0 published and post-release validation completed. |
+
+Track work with GitHub Issues and Milestones rather than requiring an additional project management service. Each milestone has an objective, tasks, deliverables, acceptance criteria and dependencies. Do not impose arbitrary dates before measuring actual implementation velocity.
+
+### Definition of Done
+
+- Implementation is complete and applicable FR/NFR requirements are satisfied.
+- Required tests, formatting and lint checks pass; use local evidence where sufficient.
+- Relevant documentation is updated and acceptance criteria verified.
+- Changes are committed and pushed to GitHub. Run CI only when required under the private-development policy.
+
+## 9.3 Task Breakdown & Dependencies
+
+Hierarchy: Roadmap → Milestone → Task (GitHub Issue) → Subtasks (implementation, tests, documentation). Use manageable, independently verifiable tasks, e.g. M02-T01. Use native issue dependencies/sub-issues where appropriate.
+
+Task template: Task ID; objective; applicable FR/NFR IDs; dependencies; implementation scope; acceptance criteria; test requirements.
+
+Main milestone dependency order: M01 → M02 → M03 → M04 → M05 → M06. M07–M11 can proceed independently after M06 where technical dependencies permit. All seven SDKs and their outstanding validations are prerequisites for M12; M12 precedes M13. Early binding feasibility checks remain allowed. Exact task-level dependencies will be defined when planning each milestone.
+
+Progressive planning: detail a milestone's tasks before starting it; do not create every future issue now. Do not begin work with unresolved mandatory dependencies. Include tests and documentation within each task; avoid unnecessary tracking overhead. Development loop: plan → implement → local validation → review → CI validation if necessary → commit/push → complete. No task or milestone is considered implemented by this document.
+
+## 9.4 Risk Management
+
+| ID | Risk | Initial priority | Mitigation / response |
+|---|---|---|---|
+| R01 | Provider API changes | High | Independent adapters, contract tests; update affected adapter. |
+| R02 | API rate limits | High | Provider-aware rate limiting and permitted caching. |
+| R03 | Data licensing incompatibility | High | Preserve provenance and license information; review terms before release. |
+| R04 | Incorrect nutrient normalization | High | Mapping and semantic correctness tests. |
+| R05 | FFI memory safety | High | Ownership, lifecycle and memory safety tests. |
+| R06 | Platform incompatibility | High | Early target validation; investigate unsupported combinations explicitly. |
+| R07 | Binding library sustainability | Medium | Pin versions; evaluate alternatives if needed. |
+| R08 | High CPU or memory consumption | Medium | Benchmarks, baselines and regression checks. |
+| R09 | CI quota exhaustion | Medium | Local-first testing, manual CI and free alternative runners; defer if necessary. |
+| R10 | Seven-ecosystem workload | High | Shared Rust logic, incremental independent milestones. |
+| R11 | Security vulnerabilities | High | Dependency audits and security tests; block on unresolved critical/high-risk issues. |
+| R12 | Project abandonment | High | Independently useful milestones and scope control. |
+
+Multi-language maintenance, external provider dependency and source-data licensing are particularly important. SDK code licensing does not override provider data licenses (including OFF ODbL and applicable attribution/usage obligations).
+
+Reassess risks at milestone start; use targeted PoCs for critical uncertainty. Revisit architecture decisions if necessary and obtain approval before expanding MVP scope or changing approved decisions. Avoid mandatory paid services and do not compromise required tests or quality criteria. Risk priorities are qualitative initial assessments and may be refined with implementation evidence.
+
+## 9.5 MVP Completion & Release Criteria
+
+### Functional and ecosystem completion
+
+All applicable MVP FRs/NFRs must be satisfied; OFF and USDA providers, host-language custom providers, common functionality and independently installable core/provider packages must work. Post-MVP features are not release blockers. Rust/crates.io, Dart/pub.dev, Python/PyPI, JavaScript/npm, Swift/SwiftPM, Kotlin/Java/Maven Central and C#/NuGet must all be validated for the MVP. Non-Rust consumers must not need a Rust toolchain on supported targets. Maintain semantic parity.
+
+### Release readiness checklist (M12)
+
+- [ ] All approved MVP features and required tests pass; coverage targets and supported platform/language matrix validated.
+- [ ] Production benchmark results ready for publication; blocking security issues resolved.
+- [ ] Standalone Flutter example-app integration validated; production release candidates installed and executed on physical Android ARM64 and iOS devices.
+- [ ] README, CONTRIBUTING, SECURITY, LICENSE-MIT, LICENSE-APACHE, CHANGELOG, API documentation, installation guides and examples for every SDK ready.
+- [ ] Provider data licenses and current usage terms reviewed.
+- [ ] All seven ecosystem packages validated, including clean installs, Rust-free non-Rust consumers and core/provider compatibility.
+- [ ] Repository history and CI logs reviewed for secrets/security before public visibility.
+- [ ] Artifact integrity and required release checks verified; final supported platform/package matrix, browser versions and real-provider deployment verified.
+- [ ] Maintainer readiness approval obtained.
+
+Preserve the detailed checklists in [Testing & Distribution](testing-distribution.md) and [Testing & CI/CD Design](testing-ci-cd-design.md). Completed PoC checks are not substitutes for production release validation.
+
+### First public release (M13)
+
+Target v0.1.0, SemVer 2.0, MIT OR Apache-2.0 SDK license, zero paid CI/CD budget, no mandatory central server or telemetry.
+
+Release sequence: complete M12 → verify checklist → obtain explicit maintainer approval for visibility change → make repository public → publish validated packages in dependency order → post-release smoke tests → complete M13. No automatic visibility change or package publication is authorized. Handle partial publication according to phase 8.8.
+
+## Completion and next step
+
+All five implementation-roadmap design decisions are approved. System Design & Technical Specification (phases 1–9) is complete. The next phase is implementation, starting with M01 — Project Foundation: plan its concrete tasks and acceptance criteria before beginning production code. This document does not create issues, milestones, workflows or production code.

@@ -154,7 +154,7 @@ Flutter browser integration uses the FRB browser path verified in the PoC. The b
 - Providers register with and share a compatible SDK instance; do not exchange unstable Rust ABI objects across independently compiled native libraries.
 - Preserve the validated binding choices and the shared-core architectural decision, without claiming that every proposed target has passed release validation.
 
-Final build configuration, binary compatibility/versioning and supported platform matrix remain for phase 8. See [Binding & Packaging PoC](binding-packaging-poc.md) and [Testing & Distribution](testing-distribution.md) for the verified results and outstanding pre-release obligations, including the deferred native Intel macOS Dart check.
+Final build configuration, binary compatibility/versioning and supported platform matrix remain for phase 8. See [Binding & Packaging PoC](binding-packaging-poc.md) and [Testing & Distribution](testing-distribution.md) for the verified results and outstanding pre-release obligations, including production release-candidate validation. The native Intel macOS Dart PoC check has passed; see the binding PoC report.
 
 ## 3.5 Test, Build & Documentation Structure
 
@@ -173,7 +173,7 @@ Final build configuration, binary compatibility/versioning and supported platfor
 | docs/ | Technical and user documentation. |
 | experiments/ | PoC and experimental work, excluded from production packages. |
 
-Use shared fixtures to verify consistent behavior across languages. Codemagic is the primary CI/CD platform; GitHub Actions is an alternative when needed. Exact pipeline design and platform coverage are deferred to phase 8.
+Use shared fixtures to verify consistent behavior across languages. GitHub Actions is the primary CI/CD platform; Codemagic is a complementary/fallback option. While private, use local-first testing and on-demand manual CI; enable automatic workflows after public release readiness. See [phase 8](testing-ci-cd-design.md) and [phase 9](implementation-roadmap.md) for approved CI policy. The exact supported platform matrix remains an implementation deliverable.
 
 ## Completion
 

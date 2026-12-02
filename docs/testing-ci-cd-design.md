@@ -24,7 +24,7 @@ Use unit, integration, provider contract, binding, cross-language, performance, 
 
 Exclude automatically generated binding code and measure each language SDK independently. Use cargo-llvm-cov for Rust. Targets are approved design goals, not measured production coverage. Coverage metric details and language-specific tooling must be validated during implementation. Scenario-based tests remain mandatory for critical behavior.
 
-PRs require passing relevant tests, coverage, formatting, blocking lint checks, builds, security and regression checks. Use cargo test, cargo llvm-cov, cargo fmt, cargo clippy, cargo audit and cargo build for Rust. Failed required gates block merge; rerun after correction and complete review before merging. Temporary live upstream failures alone must not block merge. Run the full supported matrix before release.
+PRs require passing relevant tests, coverage, formatting, blocking lint checks, builds, security and regression checks. While private, local evidence is sufficient where reliable; run manual CI for required checks that need hosted or independent validation. Use cargo test, cargo llvm-cov, cargo fmt, cargo clippy, cargo audit and cargo build for Rust. Failed required gates block merge; rerun after correction and complete review before merging. Temporary live upstream failures alone must not block merge. Run the full supported matrix before release.
 
 ## 8.4 Cross-language & Platform Testing
 
@@ -55,7 +55,9 @@ Unresolved critical/high-risk security issues block merge and release. Treat ups
 
 ## 8.7 CI/CD Pipeline
 
-GitHub Actions is the primary CI/CD platform; Codemagic is a complementary/fallback option. Self-hosted runners may be used if needed within the zero-cost policy. Keep reusable platform-independent test/build logic in repository scripts (e.g. `scripts/`). Use GitHub checks to gate PRs.
+GitHub Actions is the primary CI/CD platform; Codemagic is a complementary/fallback option. Self-hosted runners may be used if needed within the zero-cost policy. Keep reusable platform-independent test/build logic in repository scripts (e.g. `scripts/`). Use GitHub checks to gate PRs under the public automatic CI policy. During private development, use local validation and on-demand CI as specified below.
+
+The following automated trigger matrix applies after the repository becomes public; during private development, perform relevant checks locally or via on-demand manual CI. Release validation is mandatory regardless of visibility.
 
 | Check | PR | Nightly/scheduled | Release |
 |---|---|---|---|
@@ -70,6 +72,10 @@ GitHub Actions is the primary CI/CD platform; Codemagic is a complementary/fallb
 Change detection must account for dependencies: core changes affect dependent SDKs; provider changes affect related contracts/integrations; FFI changes affect dependent bindings; language changes affect that ecosystem; documentation changes require documentation checks; CI changes require affected workflows. Required checks must report a result even when expensive jobs are skipped. Use dependency/build caching, parallel jobs within limits, cancellation of superseded builds and artifact reuse; avoid duplicate runs across CI services. Retain useful test, coverage, benchmark, security and build reports with bounded storage/retention.
 
 Keep publication credentials and secrets inaccessible to untrusted fork PRs; grant minimal permissions and pin CI dependencies/tool versions. Required failures block merge/release; transient live-provider failures alone do not block PR merge.
+
+### Private development trigger policy (approved in phase 9.1)
+
+Routine development validation runs locally. Disable automatic per-commit, push, PR-update and nightly/scheduled development CI while the repository is private. Use manual GitHub Actions at significant milestone checkpoints or for validation unavailable locally; use Codemagic only if needed. Required quality checks remain mandatory; reliable local evidence is acceptable, otherwise run manual CI or defer completion. The full release matrix must pass before public release. Enable automatic selective PR and scheduled CI after the repository becomes public. See [Implementation Roadmap](implementation-roadmap.md).
 
 ### Resource budget and quota management
 
@@ -104,4 +110,4 @@ Keep the zero-cost CI policy and do not skip required tests. Exact package layou
 
 ## Completion and remaining work
 
-All eight phase 8 design decisions are approved. No production code, workflow configuration, package publication, repository visibility change or new test execution is included in this document. Existing PoC evidence remains evidence of prototype feasibility, not full release certification. Phase 9 is Implementation Roadmap.
+All eight phase 8 design decisions are approved. No production code, workflow configuration, package publication, repository visibility change or new test execution is included in this document. Existing PoC evidence remains evidence of prototype feasibility, not full release certification. Phase 9, [Implementation Roadmap](implementation-roadmap.md), is approved; its private-development trigger policy supplements this design.
