@@ -1,0 +1,6 @@
+[package]
+name = "openfood-types"
+description = "Common data model types for the OpenFood SDK."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
