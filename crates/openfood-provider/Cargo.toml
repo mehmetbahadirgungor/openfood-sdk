@@ -1,0 +1,18 @@
+[package]
+name = "openfood-provider"
+description = "Provider contracts for the OpenFood SDK"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+http.workspace = true
+openfood-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio-util.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+futures.workspace = true

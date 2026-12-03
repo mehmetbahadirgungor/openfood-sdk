@@ -160,6 +160,25 @@ Support consuming-language provider implementations in all seven target ecosyste
 
 The [binding PoC](binding-packaging-poc.md) demonstrates relevant packaging, callbacks and lifecycle mechanisms on the recorded targets, including the completed native Intel Dart validation (commit c98b04f). These results do not replace testing the final provider API or physical-device release candidates.
 
+### Rust provider contract
+
+The `openfood-provider` crate exposes dynamically dispatched `FoodProvider`
+implementations. Use `#[async_trait]` for native providers and
+`#[async_trait(?Send)]` for browser providers. Each call receives resolved
+options and a cooperative cancellation token. Search cursors are opaque and
+remain scoped to the provider instance. Batch responses preserve input order
+and one outcome per input, including repeated IDs. A successful lookup can
+return no matches. Search and barcode lookup can preserve matches alongside an
+error from later work on the same provider.
+
+Capabilities describe the filters, preferences, upstream field selection and
+native or emulated batch support. Retention and raw input permissions default
+to disabled unless the provider grants them. Custom providers can use local
+data or an injected `HttpTransport`. The transport contract accepts validated
+HTTPS requests, requires bounded responses and safe cancellation, disables
+automatic redirects, and keeps credentials, URLs and payload contents out of
+debug output.
+
 ## Completion and outstanding validation
 
 All nine phase 6 design decisions are approved. Documented API contracts guide the architecture even during upstream outages. The following remain explicitly open, not failed design decisions or claimed implementation successes:

@@ -7,7 +7,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 |---|---|---|
 | M01 Project Foundation | Workspace and initial development infrastructure complete | Linux local checks passed. Hosted smoke run pending a platform-specific need. |
 | M02 Common Data Model | Shared Rust model and typed requests/results complete | Linux tests, coverage, audit and WASM compile passed. Provider mapping and language parity remain open. |
-| M03 Core Engine | Next | Pending |
+| M03 Core Engine | Provider contract complete. Client, routing, HTTP and policies pending. | Native contract tests and WASM compile passed. Concrete transport runtime pending. |
 | M04 Official Providers | Pending M03 | Pending |
 | M05 Rust SDK | Pending M04 | Pending |
 | M06 Dart and Flutter | Pending M05 | Pending |
@@ -57,13 +57,29 @@ remain separate acceptance gates.
   and is excluded from the archive. Registry metadata and release packaging
   remain M12 work.
 
+## M03 checkpoints
+
+- [M03-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/4),
+  `Define async provider and HTTPS transport contracts` — Contract portions
+  of FR-001–006, FR-018–025, FR-030 and NFR-009–010/NFR-023–028. The new
+  provider crate supports dynamic custom providers, thread-safe native
+  futures, local browser futures, capability reporting and cancellation.
+  Independent review confirmed platform bounds and identified two contract
+  fixes. Barcode verification preserves partial matches, and the transport
+  contract disables automatic redirects. The workspace suite passed 35 tests,
+  including 6 provider tests. `cargo check --locked -p openfood-provider
+  --target wasm32-unknown-unknown --all-targets`, `cargo llvm-cov --locked -p
+  openfood-provider --summary-only` (98.82% reported line coverage) and
+  `cargo audit --no-fetch --deny warnings` passed. The contract defines bounds
+  and cancellation expectations. Actual I/O enforcement is M03-T03 work.
+
 ## Next eligible work
 
-[M03-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/4), the
-async provider contract with capability metadata, restrictions and cooperative
-cancellation. Then implement the client registry and lifecycle, routing and
-pagination, and the shared transport and policies. M04 will validate the
-nutrient registry and scientific mappings against source datasets.
+[M03-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/5), the
+client registry, lifecycle, routing and pagination, and independently eligible
+[M03-T03](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/6) transport
+work. M04 will validate the nutrient registry and scientific mappings against
+source datasets.
 
 ## Hosted validation and recovery
 
