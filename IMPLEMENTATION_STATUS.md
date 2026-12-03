@@ -7,7 +7,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 |---|---|---|
 | M01 Project Foundation | Workspace and initial development infrastructure complete | Linux local checks passed. Hosted smoke run pending a platform-specific need. |
 | M02 Common Data Model | Shared Rust model and typed requests/results complete | Linux tests, coverage, audit and WASM compile passed. Provider mapping and language parity remain open. |
-| M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile and WASM compile/lint passed. Browser runtime and release benchmarks remain open. |
+| M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Next | Contract fixtures and limited live validation pending |
 | M05 Rust SDK | Pending M04 | Pending |
 | M06 Dart and Flutter | Pending M05 | Pending |
@@ -101,6 +101,17 @@ remain separate acceptance gates.
   Final integration was self-reviewed after reviewer slots hit usage limits.
   Checkpoints from this point are local commits under the maintainer's updated
   instructions.
+- `Exercise the browser Fetch transport in Chromium` — Chromium and
+  ChromeDriver `158.0.8127.88` ran the production Fetch transport against a
+  deterministic browser-local mock. The test checked Fetch request policy,
+  streamed chunks, body limits, cancellation, abort on drop, blocked redirects
+  and sanitized failures. `CHROMEDRIVER=/usr/bin/chromedriver
+  CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner cargo test
+  --locked -p openfood-core --target wasm32-unknown-unknown --lib
+  browser_fetch_streaming_and_abort` passed using wasm-bindgen CLI `0.2.130`
+  on `PATH` or its absolute runner path. Native workspace checks, WASM
+  Clippy and RustSec audit passed. Real CORS, provider behavior and other
+  production browsers remain M08/M12 gates.
 
 ## Next eligible work
 
@@ -108,7 +119,7 @@ M04-T01, USDA FoodData Central adapter, and M04-T02, Open Food Facts adapter.
 Both require independent packages, fixture-based request and normalization
 tests, precise provenance, and provider-dependent quotas. M04 also validates
 the nutrient registry and scientific mappings against source datasets.
-Targeted Fetch runtime testing can proceed alongside the adapters.
+The Chromium Fetch fixture is available for later browser validation.
 
 ## Hosted validation and recovery
 

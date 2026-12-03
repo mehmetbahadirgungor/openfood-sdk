@@ -159,3 +159,127 @@ fn response_headers(headers: &Headers) -> Result<HeaderMap, SdkError> {
 fn network_error() -> SdkError {
     SdkError::new(ErrorCode::Network)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::num::NonZeroUsize;
+
+    use futures::poll;
+    use http::Method;
+    use wasm_bindgen::prelude::wasm_bindgen;
+    use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+
+    use super::*;
+
+    wasm_bindgen_test_configure!(run_in_browser);
+
+    #[wasm_bindgen(inline_js = r#"
+let originalFetch;
+let aborts = 0;
+export function installFetchFixture() {
+  originalFetch = globalThis.fetch;
+  aborts = 0;
+  globalThis.fetch = async request => {
+    if (request.credentials !== 'omit' || request.redirect !== 'manual'
+        || request.mode !== 'cors' || request.referrerPolicy !== 'no-referrer'
+        || request.referrer !== '' || request.cache !== 'no-store') {
+      throw new Error('incorrect HTTPS fetch request options');
+    }
+    request.signal.addEventListener('abort', () => aborts++);
+    switch (new URL(request.url).pathname) {
+      case '/pending': return new Promise(() => {});
+      case '/failure': throw new Error('fixture-private-reason');
+      case '/redirect': {
+        const response = new Response(null);
+        Object.defineProperty(response, 'type', { value: 'opaqueredirect' });
+        return response;
+      }
+      default: {
+        const body = new ReadableStream({ start(controller) {
+          controller.enqueue(Uint8Array.of(1, 2));
+          controller.enqueue(Uint8Array.of(3, 4));
+          controller.close();
+        }});
+        return new Response(body, { headers: { 'Retry-After': '2' } });
+      }
+    }
+  };
+}
+export function restoreFetchFixture() { globalThis.fetch = originalFetch; }
+export function abortCount() { return aborts; }
+"#)]
+    extern "C" {
+        #[wasm_bindgen(js_name = installFetchFixture)]
+        fn install();
+        #[wasm_bindgen(js_name = restoreFetchFixture)]
+        fn restore();
+        #[wasm_bindgen(js_name = abortCount)]
+        fn abort_count() -> u32;
+    }
+
+    struct RestoreFetch;
+
+    impl Drop for RestoreFetch {
+        fn drop(&mut self) {
+            restore();
+        }
+    }
+
+    fn request(path: &str, limit: usize) -> HttpRequest {
+        HttpRequest::new(
+            Method::GET,
+            format!("https://example.test/{path}").parse().unwrap(),
+        )
+        .unwrap()
+        .with_max_response_bytes(NonZeroUsize::new(limit).unwrap())
+    }
+
+    #[wasm_bindgen_test]
+    async fn browser_fetch_streaming_and_abort() {
+        install();
+        let _restore = RestoreFetch;
+        let transport = default_transport().unwrap();
+        let token = CancellationToken::new();
+        let response = transport.send(request("ok", 4), &token).await.unwrap();
+        assert_eq!(response.body(), &[1, 2, 3, 4]);
+        assert_eq!(response.headers()["retry-after"], "2");
+        assert_eq!(abort_count(), 0);
+
+        assert_eq!(
+            transport
+                .send(request("too-large", 3), &token)
+                .await
+                .unwrap_err()
+                .code(),
+            ErrorCode::Parse
+        );
+        assert_eq!(abort_count(), 1);
+
+        let cancelled = CancellationToken::new();
+        let mut pending = Box::pin(transport.send(request("pending", 4), &cancelled));
+        assert!(poll!(&mut pending).is_pending());
+        cancelled.cancel();
+        assert_eq!(pending.await.unwrap_err().code(), ErrorCode::Cancelled);
+        assert_eq!(abort_count(), 2);
+
+        let mut dropped = Box::pin(transport.send(request("pending", 4), &token));
+        assert!(poll!(&mut dropped).is_pending());
+        drop(dropped);
+        assert_eq!(abort_count(), 3);
+
+        let failure = transport
+            .send(request("failure", 4), &token)
+            .await
+            .unwrap_err();
+        assert_eq!(failure.code(), ErrorCode::Network);
+        assert!(!format!("{failure:?}").contains("fixture-private-reason"));
+        assert_eq!(
+            transport
+                .send(request("redirect", 4), &token)
+                .await
+                .unwrap_err()
+                .code(),
+            ErrorCode::UnsupportedOperation
+        );
+    }
+}
