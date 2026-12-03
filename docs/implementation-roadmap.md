@@ -56,7 +56,7 @@ Track work with GitHub Issues and Milestones rather than requiring an additional
 - Implementation is complete and applicable FR/NFR requirements are satisfied.
 - Required tests, formatting and lint checks pass; use local evidence where sufficient.
 - Relevant documentation is updated and acceptance criteria verified.
-- Changes are committed and pushed to GitHub. Run CI only when required under the private-development policy.
+- Changes are committed and pushed to GitHub. In an authorized autonomous run, verified commits are pushed by fast-forward to the designated private implementation branch; main is not merged without maintainer approval. Run CI only when required under the private-development policy.
 
 ## 9.3 Task Breakdown & Dependencies
 
@@ -66,7 +66,7 @@ Task template: Task ID; objective; applicable FR/NFR IDs; dependencies; implemen
 
 Main milestone dependency order: M01 → M02 → M03 → M04 → M05 → M06. M07–M11 can proceed independently after M06 where technical dependencies permit. All seven SDKs and their outstanding validations are prerequisites for M12; M12 precedes M13. Early binding feasibility checks remain allowed. Exact task-level dependencies will be defined when planning each milestone.
 
-Progressive planning: detail a milestone's tasks before starting it; do not create every future issue now. Do not begin work with unresolved mandatory dependencies. Include tests and documentation within each task; avoid unnecessary tracking overhead. Development loop: plan → implement → local validation → review → CI validation if necessary → commit/push → complete. No task or milestone is considered implemented by this document.
+Progressive planning: detail a milestone's tasks before starting it; do not create every future issue now. Do not begin work with unresolved mandatory dependencies. Include tests and documentation within each task; avoid unnecessary tracking overhead. Development loop: plan → implement → local validation → review → CI validation if necessary → commit/push → complete. During a maintainer-authorized autonomous run, routine tasks proceed without per-task approval under [agent instructions](../AGENTS.md). Maintain a persistent implementation ledger and track pending validation separately; continue independent eligible work when a gate is blocked, without bypassing mandatory dependencies. All M12 readiness criteria and the explicit maintainer approval gate remain mandatory. No task or milestone is considered implemented by this document.
 
 ## 9.4 Risk Management
 
