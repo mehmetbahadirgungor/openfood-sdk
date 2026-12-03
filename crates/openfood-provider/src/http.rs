@@ -36,6 +36,8 @@ pub struct HttpRequest {
     headers: HeaderMap,
     body: Option<Vec<u8>>,
     max_response_bytes: NonZeroUsize,
+    quota_scope: Option<&'static str>,
+    retry_safe: bool,
 }
 
 impl HttpRequest {
@@ -49,11 +51,13 @@ impl HttpRequest {
             return Err(SdkError::new(ErrorCode::InvalidRequest));
         }
         Ok(Self {
+            retry_safe: matches!(method, Method::GET | Method::HEAD),
             method,
             url,
             headers: HeaderMap::new(),
             body: None,
             max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
+            quota_scope: None,
         })
     }
 
@@ -77,6 +81,25 @@ impl HttpRequest {
     pub fn with_max_response_bytes(mut self, bytes: NonZeroUsize) -> Self {
         self.max_response_bytes = bytes;
         self
+    }
+
+    pub fn with_quota_scope(mut self, scope: &'static str) -> Self {
+        self.quota_scope = Some(scope);
+        self
+    }
+
+    /// Marks a read implemented with a non-idempotent HTTP method as safe to retry.
+    pub fn with_read_retry(mut self) -> Self {
+        self.retry_safe = true;
+        self
+    }
+
+    pub fn quota_scope(&self) -> Option<&'static str> {
+        self.quota_scope
+    }
+
+    pub fn is_retry_safe(&self) -> bool {
+        self.retry_safe
     }
 
     pub fn method(&self) -> &Method {

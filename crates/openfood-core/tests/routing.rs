@@ -483,7 +483,16 @@ fn batches_keep_order_duplicates_and_valid_results_from_malformed_chunks() {
         matches!(result.items()[2].outcome(), BatchItemOutcome::Failed { error } if error.code() == ErrorCode::Timeout)
     );
     assert_eq!(result.items()[0], result.items()[3]);
-    assert_eq!(emulated_calls.lock().unwrap().len(), 3);
+    assert_eq!(
+        &*emulated_calls.lock().unwrap(),
+        &[
+            "id:1",
+            "id:absent",
+            "id:timeout",
+            "id:timeout",
+            "id:timeout"
+        ]
+    );
 }
 
 #[test]

@@ -4,7 +4,7 @@
 
 mod http;
 
-use std::{fmt, num::NonZeroU32};
+use std::{collections::BTreeMap, fmt, num::NonZeroU32, time::Duration};
 
 pub use async_trait::async_trait;
 pub use http::*;
@@ -73,6 +73,23 @@ pub struct ProviderRestrictions {
     pub allow_caching: bool,
     pub allow_raw_data: bool,
     pub allow_extensions: bool,
+}
+
+/// A maximum number of actual attempts in a provider-defined time window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequestQuota {
+    pub max_attempts: NonZeroU32,
+    pub window: Duration,
+}
+
+/// Source limits for the access scope held by one provider registration.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProviderLimits {
+    pub max_cache_ttl: Option<Duration>,
+    pub quota: Option<RequestQuota>,
+    pub endpoint_quotas: BTreeMap<&'static str, RequestQuota>,
+    /// Calls using the shared transport are counted and retried at the actual HTTP attempt level.
+    pub shared_http: bool,
 }
 
 /// Supported operations, upstream features, and provider-wide constraints.
@@ -178,6 +195,10 @@ pub trait FoodProvider: ProviderPlatform {
     fn id(&self) -> &str;
 
     fn capabilities(&self) -> ProviderCapabilities;
+
+    fn limits(&self) -> ProviderLimits {
+        ProviderLimits::default()
+    }
 
     async fn search(
         &self,

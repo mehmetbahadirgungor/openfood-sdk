@@ -22,7 +22,7 @@ pub enum RankingStrategy {
     None,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum LanguageFallback {
@@ -34,7 +34,7 @@ pub enum LanguageFallback {
 }
 
 /// Search predicates are applied only where the selected provider supports them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SearchFilters {
     #[serde(skip_serializing_if = "Option::is_none")]

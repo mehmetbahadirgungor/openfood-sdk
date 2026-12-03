@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     future::Future,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -16,14 +17,16 @@ use openfood_provider::{
 use openfood_types::{
     BarcodeRequest, BatchItem, BatchItemOutcome, BatchRequest, BatchResult, DEFAULT_PAGE_SIZE,
     DataProfile, ErrorCode, Food, FoodGroup, FoodProjection, IdRequest, InvalidRequestReason,
-    LookupResult, ProviderOutcome, ProviderResult, QueryOptions, RankingStrategy, SdkError,
-    SearchFilters, SearchRequest, SearchResult,
+    LanguageFallback, LookupResult, ProviderOutcome, ProviderResult, QueryOptions, RankingStrategy,
+    SdkError, SearchFilters, SearchRequest, SearchResult,
 };
 
 use crate::{
     ClientConfig, OpenFoodClient, RankerRef,
     aggregation::{Aggregation, RankedFood, aggregate},
     client::{Operation, RegisteredProvider, unknown_provider},
+    policy::{Budget, PolicyTransport, circuit_error},
+    response_cache::{CacheAccess, CacheLookup, CachedRequest, cache_or_fetch, lookup_page},
 };
 
 #[derive(Clone)]
@@ -171,19 +174,34 @@ impl OpenFoodClient {
                 let query = &request.options;
                 let operation = &operation;
                 async move {
-                    let outcome =
-                        provider_call(operation, &route.provider, &options.cancellation, || {
-                            route.provider.provider.get_by_barcode(gtin, &options)
+                    let fetch = async {
+                        provider_call(operation, &route.provider, &options, async |attempt| {
+                            route.provider.provider.get_by_barcode(gtin, attempt).await
                         })
                         .await
                         .map(|result| ProviderSearchPage {
                             foods: result.foods,
                             partial_error: result.partial_error,
                             ..ProviderSearchPage::default()
-                        });
-                    routed_result(query, route, options.projection, outcome, |food| {
-                        food.gtin() == Some(gtin)
-                    })
+                        })
+                    };
+                    let outcome = cache_or_fetch(
+                        operation,
+                        &route.provider,
+                        &options,
+                        query,
+                        CachedRequest::Barcode(gtin.clone()),
+                        fetch,
+                    )
+                    .await;
+                    routed_result(
+                        operation.config(),
+                        query,
+                        route,
+                        options.projection,
+                        outcome,
+                        |food| food.gtin() == Some(gtin),
+                    )
                 }
             });
             Ok(in_route_order(work, operation.config()).await)
@@ -207,19 +225,29 @@ impl OpenFoodClient {
         let _cancel_on_drop = token.clone().drop_guard();
         let options = provider_options(operation.config(), &provider, &request.options, &token);
         let outcome = cancellable(&operation, &token, async {
-            Ok(
-                provider_call(&operation, &provider, &options.cancellation, || {
-                    provider.provider.get_by_id(&request.external_id, &options)
+            let fetch = async {
+                provider_call(&operation, &provider, &options, async |attempt| {
+                    provider
+                        .provider
+                        .get_by_id(&request.external_id, attempt)
+                        .await
                 })
                 .await
-                .map(|food| ProviderSearchPage {
-                    foods: food.into_iter().collect(),
-                    ..ProviderSearchPage::default()
-                }),
+                .map(lookup_page)
+            };
+            Ok(cache_or_fetch(
+                &operation,
+                &provider,
+                &options,
+                &request.options,
+                CachedRequest::Id(request.external_id.clone()),
+                fetch,
             )
+            .await)
         })
         .await?;
         let result = routed_result(
+            operation.config(),
             &request.options,
             Route {
                 provider,
@@ -261,9 +289,19 @@ impl OpenFoodClient {
             .cloned()
             .collect();
         let outcomes = cancellable(&operation, &token, async {
-            Ok(run_batch(&operation, &provider, &options, &unique).await)
+            operation.admit(&provider)?;
+            Ok(run_cached_batch(&operation, &provider, &options, &request.options, &unique).await)
         })
         .await?;
+        let outcomes = outcomes.into_iter().map(|mut outcome| {
+            if let BatchItemOutcome::Found { food } = &mut outcome {
+                if !localize(food, operation.config(), &provider, &request.options) {
+                    return BatchItemOutcome::NotFound;
+                }
+                options.projection.apply(food);
+            }
+            outcome
+        });
         let mut by_id: BTreeMap<_, _> = unique.into_iter().zip(outcomes).collect();
         let mut remaining = BTreeMap::new();
         for id in &request.external_ids {
@@ -365,22 +403,55 @@ fn provider_options(
         ),
         language: language.filter(|_| capabilities.localization.language),
         country: country.filter(|_| capabilities.localization.country),
-        language_fallback: *selected(
-            &query.language_fallback,
-            &local.language_fallback,
-            &defaults.language_fallback,
-        )
-        .unwrap_or(&Default::default()),
+        language_fallback: if capabilities.localization.language {
+            selected(
+                &query.language_fallback,
+                &local.language_fallback,
+                &defaults.language_fallback,
+            )
+            .copied()
+            .unwrap_or_default()
+        } else {
+            LanguageFallback::Original
+        },
         fallback_languages: selected(
             &query.fallback_languages,
             &local.fallback_languages,
             &defaults.fallback_languages,
         )
+        .filter(|_| capabilities.localization.language)
         .cloned()
         .unwrap_or_default(),
         cancellation: cancellation.child_token(),
         transport: config.transport.clone(),
     }
+}
+
+fn localize(
+    food: &mut Food,
+    config: &ClientConfig,
+    provider: &RegisteredProvider,
+    query: &QueryOptions,
+) -> bool {
+    let defaults = &config.defaults;
+    let local = &provider.defaults;
+    let Some(language) = selected(&query.language, &local.language, &defaults.language) else {
+        return true;
+    };
+    let fallback = selected(
+        &query.language_fallback,
+        &local.language_fallback,
+        &defaults.language_fallback,
+    )
+    .copied()
+    .unwrap_or_default();
+    let alternatives = selected(
+        &query.fallback_languages,
+        &local.fallback_languages,
+        &defaults.fallback_languages,
+    )
+    .map_or(&[][..], Vec::as_slice);
+    food.select_language(language, alternatives, fallback)
 }
 
 fn explicit_provider(
@@ -489,21 +560,78 @@ async fn in_route_order<F: Future>(
     finished.into_iter().map(|(_, outcome)| outcome).collect()
 }
 
-async fn provider_call<T, F: Future<Output = Result<T, SdkError>>>(
+async fn provider_call<T>(
     operation: &Operation,
     provider: &RegisteredProvider,
-    cancellation: &CancellationToken,
-    call: impl FnOnce() -> F,
+    options: &ProviderOptions,
+    call: impl AsyncFn(&ProviderOptions) -> Result<T, SdkError>,
 ) -> Result<T, SdkError> {
     operation.admit(provider)?;
+    let cancellation = &options.cancellation;
     let _cancel_on_drop = cancellation.clone().drop_guard();
     if cancellation.is_cancelled() {
         return Err(SdkError::new(ErrorCode::Cancelled));
     }
-    cancellation
-        .run_until_cancelled(call())
-        .await
-        .ok_or_else(|| SdkError::new(ErrorCode::Cancelled))?
+    let policy = &provider.policy;
+    let permit = policy.breaker.admit(policy.now()).map_err(circuit_error)?;
+    if operation.config().log_level == crate::LogLevel::Debug {
+        tracing::debug!(
+            provider = provider.info.id.as_str(),
+            "food provider selected"
+        );
+    }
+    let budget = Shared::new(Budget::new(policy.config.timeout()));
+    let result = budget
+        .run(cancellation, async {
+            let mut retries = 0;
+            loop {
+                if !provider.limits.shared_http {
+                    policy
+                        .wait_for_quota(None, false, &budget, cancellation)
+                        .await?;
+                }
+                operation.admit(provider)?;
+                let attempted = Shared::new(AtomicBool::new(false));
+                let mut attempt = options.clone();
+                attempt.cancellation = cancellation.child_token();
+                let _attempt_guard = attempt.cancellation.clone().drop_guard();
+                if let Some(inner) = attempt.transport.take() {
+                    attempt.transport = Some(Shared::new(PolicyTransport {
+                        inner,
+                        policy: provider.policy.clone(),
+                        attempted: attempted.clone(),
+                        budget: budget.clone(),
+                        lifetime: attempt.cancellation.clone(),
+                    }));
+                }
+                let result = attempt
+                    .cancellation
+                    .run_until_cancelled(call(&attempt))
+                    .await
+                    .ok_or_else(|| SdkError::new(ErrorCode::Cancelled))?;
+                if let Err(error) = &result
+                    && !provider.limits.shared_http
+                    && !attempted.load(Ordering::Relaxed)
+                {
+                    policy.observe_retry_after(None, error);
+                    if budget
+                        .retry(policy, error, &mut retries, cancellation)
+                        .await?
+                    {
+                        continue;
+                    }
+                }
+                return result;
+            }
+        })
+        .await;
+    permit.complete(policy.now(), result.as_ref().err());
+    policy.report(
+        result.as_ref().err(),
+        operation.config().log_level,
+        &provider.info.id,
+    );
+    result
 }
 
 async fn run_search(
@@ -532,16 +660,30 @@ async fn run_search(
         cursor: route.cursor.clone(),
         filters,
     };
-    let outcome = provider_call(operation, provider, &options.cancellation, || {
-        provider.provider.search(&upstream, &options)
-    })
+    let fetch = provider_call(operation, provider, &options, async |attempt| {
+        provider.provider.search(&upstream, attempt).await
+    });
+    let outcome = cache_or_fetch(
+        operation,
+        provider,
+        &options,
+        &request.options,
+        CachedRequest::from(&upstream),
+        fetch,
+    )
     .await;
-    routed_result(&request.options, route, options.projection, outcome, |_| {
-        true
-    })
+    routed_result(
+        config,
+        &request.options,
+        route,
+        options.projection,
+        outcome,
+        |_| true,
+    )
 }
 
 fn routed_result(
+    config: &ClientConfig,
     query: &QueryOptions,
     route: Route,
     projection: FoodProjection,
@@ -549,7 +691,7 @@ fn routed_result(
     valid_identity: impl Fn(&Food) -> bool,
 ) -> RoutedResult {
     let provider = route.provider;
-    let id = provider.info.id;
+    let id = provider.info.id.clone();
     let mut page = match outcome {
         Ok(page) => page,
         Err(error) => {
@@ -589,6 +731,12 @@ fn routed_result(
         .and_then(|items| items.get(&id))
         .copied()
         .unwrap_or(provider.info.priority);
+    let valid_count = page.foods.len();
+    page.foods
+        .retain_mut(|food| localize(food, config, &provider, query));
+    if page.foods.len() != valid_count {
+        page.total_count = None;
+    }
     let retrieved_count = u32::try_from(page.foods.len()).unwrap_or(u32::MAX);
     let outcome = if let Some(error) = page.partial_error {
         ProviderOutcome::Partial {
@@ -676,6 +824,60 @@ fn combine(
     (groups, outcomes, next)
 }
 
+async fn run_cached_batch(
+    operation: &Operation,
+    provider: &RegisteredProvider,
+    options: &ProviderOptions,
+    query: &QueryOptions,
+    ids: &[String],
+) -> Vec<BatchItemOutcome> {
+    let Some(cache) = CacheAccess::new(operation, provider, options, query) else {
+        return run_batch(operation, provider, options, ids).await;
+    };
+    let mut hits = BTreeMap::new();
+    let mut missing = Vec::new();
+    let mut writes = Vec::new();
+    for (index, id) in ids.iter().enumerate() {
+        match cache.lookup(CachedRequest::Id(id.clone())) {
+            CacheLookup::Hit(result) => {
+                let outcome = match result.foods.into_iter().next() {
+                    Some(food) => BatchItemOutcome::Found {
+                        food: Box::new(food),
+                    },
+                    None => BatchItemOutcome::NotFound,
+                };
+                hits.insert(index, outcome);
+            }
+            CacheLookup::Miss(write) => {
+                missing.push(id.clone());
+                writes.push(write);
+            }
+        }
+    }
+    let mut fetched = run_batch(operation, provider, options, &missing)
+        .await
+        .into_iter()
+        .zip(writes);
+    (0..ids.len())
+        .map(|index| {
+            if let Some(outcome) = hits.remove(&index) {
+                return outcome;
+            }
+            let (outcome, write) = fetched
+                .next()
+                .expect("every uncached batch item has an outcome");
+            match &outcome {
+                BatchItemOutcome::Found { food } => {
+                    cache.store(write, &lookup_page(Some((**food).clone())))
+                }
+                BatchItemOutcome::NotFound => cache.store(write, &lookup_page(None)),
+                _ => {}
+            }
+            outcome
+        })
+        .collect()
+}
+
 async fn run_batch(
     operation: &Operation,
     provider: &RegisteredProvider,
@@ -691,14 +893,12 @@ async fn run_batch(
         ..options.clone()
     };
 
-    let valid = |id: &str, mut outcome: BatchItemOutcome| {
-        if let BatchItemOutcome::Found { ref mut food } = outcome {
-            if food.identity().provider_id() != provider.info.id
-                || food.identity().external_id() != id
-            {
-                return failed(SdkError::new(ErrorCode::Parse));
-            }
-            options.projection.apply(food);
+    let valid = |id: &str, outcome: BatchItemOutcome| {
+        if let BatchItemOutcome::Found { ref food } = outcome
+            && (food.identity().provider_id() != provider.info.id
+                || food.identity().external_id() != id)
+        {
+            return failed(SdkError::new(ErrorCode::Parse));
         }
         outcome
     };
@@ -710,8 +910,8 @@ async fn run_batch(
             .unwrap_or(DEFAULT_PAGE_SIZE);
         let chunks = ids.chunks(max_size.get() as usize).map(|chunk| async {
             let options = child_options();
-            match provider_call(operation, provider, &options.cancellation, || {
-                provider.provider.get_batch(chunk, &options)
+            match provider_call(operation, provider, &options, async |attempt| {
+                provider.provider.get_batch(chunk, attempt).await
             })
             .await
             {
@@ -750,8 +950,8 @@ async fn run_batch(
     }
     let calls = ids.iter().map(|id| async {
         let options = child_options();
-        match provider_call(operation, provider, &options.cancellation, || {
-            provider.provider.get_by_id(id, &options)
+        match provider_call(operation, provider, &options, async |attempt| {
+            provider.provider.get_by_id(id, attempt).await
         })
         .await
         {

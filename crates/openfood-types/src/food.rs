@@ -6,7 +6,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{FoodIdentity, Gtin, ModelError, Nutrition, Timestamp, Unit, identity::required_text};
+use crate::{
+    FoodIdentity, Gtin, LanguageFallback, ModelError, Nutrition, Timestamp, Unit,
+    identity::required_text,
+};
 
 /// A single provider's record. Its identity and retrieval timestamp survive projection.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -70,6 +73,63 @@ impl Food {
 
     pub fn details(&self) -> &FoodDetails {
         &self.details
+    }
+
+    /// Select the preferred language or an ordered alternative already supplied by the source.
+    /// Returns false when no language can be verified and original-language fallback is disabled.
+    pub fn select_language(
+        &mut self,
+        preferred: &str,
+        alternatives: &[String],
+        fallback: LanguageFallback,
+    ) -> bool {
+        let Some(localized) = &mut self.details.localization else {
+            return fallback != LanguageFallback::None;
+        };
+        for language in std::iter::once(preferred).chain(alternatives.iter().map(String::as_str)) {
+            if localized
+                .language
+                .as_deref()
+                .is_some_and(|actual| actual.eq_ignore_ascii_case(language))
+            {
+                return true;
+            }
+            let Some((actual, variant, name)) =
+                localized.variants.iter().find_map(|(actual, value)| {
+                    let name = value
+                        .name
+                        .as_ref()
+                        .filter(|name| crate::identity::is_valid_text(name))?;
+                    actual
+                        .eq_ignore_ascii_case(language)
+                        .then(|| (actual.clone(), value.clone(), name.clone()))
+                })
+            else {
+                continue;
+            };
+            if let Some(original) = localized.language.replace(actual) {
+                localized
+                    .variants
+                    .entry(original)
+                    .or_insert_with(|| LocalizedFood {
+                        name: Some(self.name.clone()),
+                        description: self.details.description.clone(),
+                        ingredients_text: self
+                            .details
+                            .ingredients
+                            .as_ref()
+                            .and_then(|value| value.text.clone()),
+                    });
+            }
+            self.name = name;
+            self.details.description = variant.description;
+            self.details.ingredients = variant.ingredients_text.map(|text| Ingredients {
+                text: Some(text),
+                items: None,
+            });
+            return true;
+        }
+        fallback != LanguageFallback::None
     }
 
     pub(crate) fn details_mut(&mut self) -> &mut FoodDetails {

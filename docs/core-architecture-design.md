@@ -172,6 +172,28 @@ Both paths block automatic redirects and enforce the per-attempt response size
 cap. The client initializes the transport lazily, so local custom providers can
 run without initializing a network transport.
 
+The client cache retains at most 256 responses by default with a five-minute
+TTL. Retention requires provider permission, and stricter source TTLs take
+precedence. Raw responses bypass caching. Cache keys include the registration,
+resolved provider options, request and cursor. Invalidation blocks outstanding
+cache writes that began before the clear.
+
+The provisional provider deadline is 15 seconds, including quota waits and
+retries. The retry policy allows two retries with a 200 ms initial delay and a
+two-second backoff cap. A longer upstream `Retry-After` is honored within the
+deadline. The circuit opens after five consecutive availability failures and
+permits one probe after 30 seconds. Shared HTTP quotas count physical attempts.
+GET and HEAD are retryable, and a provider can mark a POST that performs a read.
+Custom providers using shared HTTP declare it in `ProviderLimits` to account
+for quota at the HTTP layer. Provider quotas stay in force after client
+configuration. These defaults remain subject to release benchmarks.
+
+Local language selection uses source-supplied variants and ordered alternatives.
+With original-language fallback disabled, results require a requested language.
+Localization makes no extra requests. Local `tracing` diagnostics carry
+provider IDs and stable error codes and omit query text, URLs, credentials and
+response bodies.
+
 ## Completion and follow-up
 
 All ten phase 4 design decisions are approved. This document does not implement production code, finalize public API signatures, establish measured performance targets or expand the approved MVP. Follow the approved functional and non-functional requirements and MVP scope. The next phase is 5. Common Data Model Specification.

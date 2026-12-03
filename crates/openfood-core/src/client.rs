@@ -3,17 +3,21 @@ use std::{
     mem,
     num::NonZeroUsize,
     sync::{Mutex, MutexGuard},
+    time::Duration,
 };
 
 use openfood_provider::{
     CancellationToken, HttpRequest, HttpResponse, HttpTransport, HttpTransportRef,
-    ProviderCapabilities, ProviderRef, async_trait,
+    ProviderCapabilities, ProviderLimits, ProviderRef, async_trait,
 };
 use openfood_types::{
     ErrorCode, FoodIdentity, InvalidRequestReason, QueryOptions, RankingStrategy, SdkError,
 };
 
-use crate::{aggregation::RankerRef, transport::default_transport};
+use crate::{
+    CacheConfig, LogLevel, ProviderStatus, ResilienceConfig, aggregation::RankerRef,
+    policy::ProviderPolicy, response_cache::ClientCache, transport::default_transport,
+};
 
 #[cfg(target_arch = "wasm32")]
 use std::cell::OnceCell as InitCell;
@@ -31,6 +35,9 @@ pub struct ClientConfig {
     pub max_concurrent_providers: NonZeroUsize,
     pub transport: Option<HttpTransportRef>,
     pub custom_ranker: Option<RankerRef>,
+    pub cache: CacheConfig,
+    pub resilience: ResilienceConfig,
+    pub log_level: LogLevel,
 }
 
 impl Default for ClientConfig {
@@ -40,6 +47,9 @@ impl Default for ClientConfig {
             max_concurrent_providers: NonZeroUsize::new(8).unwrap(),
             transport: None,
             custom_ranker: None,
+            cache: CacheConfig::default(),
+            resilience: ResilienceConfig::default(),
+            log_level: LogLevel::default(),
         }
     }
 }
@@ -50,6 +60,8 @@ pub struct ProviderConfig {
     pub enabled: bool,
     pub priority: Option<i32>,
     pub defaults: QueryOptions,
+    pub cache_ttl: Option<Duration>,
+    pub resilience: Option<ResilienceConfig>,
 }
 
 impl Default for ProviderConfig {
@@ -58,6 +70,8 @@ impl Default for ProviderConfig {
             enabled: true,
             priority: None,
             defaults: QueryOptions::default(),
+            cache_ttl: None,
+            resilience: None,
         }
     }
 }
@@ -92,6 +106,7 @@ pub struct ProviderInfo {
     pub enabled: bool,
     pub priority: i32,
     pub capabilities: ProviderCapabilities,
+    pub status: ProviderStatus,
 }
 
 #[derive(Clone)]
@@ -100,6 +115,17 @@ pub(crate) struct RegisteredProvider {
     pub(crate) defaults: QueryOptions,
     pub(crate) provider: ProviderRef,
     pub(crate) generation: u64,
+    pub(crate) cache_ttl: Option<Duration>,
+    pub(crate) limits: ProviderLimits,
+    pub(crate) policy: Shared<ProviderPolicy>,
+}
+
+impl RegisteredProvider {
+    fn snapshot(&self) -> ProviderInfo {
+        let mut info = self.info.clone();
+        info.status = self.policy.status();
+        info
+    }
 }
 
 struct State {
@@ -107,7 +133,12 @@ struct State {
     providers: BTreeMap<String, RegisteredProvider>,
     next_generation: u64,
     in_flight: usize,
-    config: Option<Shared<ClientConfig>>,
+    runtime: Option<Shared<ClientRuntime>>,
+}
+
+pub(crate) struct ClientRuntime {
+    pub(crate) config: ClientConfig,
+    pub(crate) cache: ClientCache,
 }
 
 impl State {
@@ -200,7 +231,10 @@ impl OpenFoodClient {
                     providers: BTreeMap::new(),
                     next_generation: 0,
                     in_flight: 0,
-                    config: Some(Shared::new(config)),
+                    runtime: Some(Shared::new(ClientRuntime {
+                        cache: ClientCache::new(config.cache),
+                        config,
+                    })),
                 }),
                 stopping: CancellationToken::new(),
                 stopped: CancellationToken::new(),
@@ -238,6 +272,7 @@ impl OpenFoodClient {
         FoodIdentity::validate_provider_id(&id)
             .map_err(|_| SdkError::invalid_request(InvalidRequestReason::InvalidProviderId))?;
         let capabilities = provider.capabilities();
+        let limits = provider.limits();
         let mut state = self.inner.state();
         state.ensure_open()?;
         if state.providers.contains_key(&id) {
@@ -250,9 +285,14 @@ impl OpenFoodClient {
             .checked_add(1)
             .ok_or_else(|| SdkError::new(ErrorCode::InvalidRequest))?;
         let client_config = state
-            .config
+            .runtime
             .as_ref()
+            .map(|runtime| &runtime.config)
             .expect("open client holds its configuration");
+        let policy = Shared::new(ProviderPolicy::new(
+            config.resilience.unwrap_or(client_config.resilience),
+            &limits,
+        )?);
         let priority = config
             .priority
             .or_else(|| {
@@ -272,10 +312,14 @@ impl OpenFoodClient {
                     enabled: config.enabled,
                     priority,
                     capabilities,
+                    status: ProviderStatus::Unknown,
                 },
                 defaults: config.defaults,
                 provider,
                 generation,
+                cache_ttl: config.cache_ttl,
+                limits,
+                policy,
             },
         );
         state.lifecycle = ClientLifecycle::Active;
@@ -283,12 +327,31 @@ impl OpenFoodClient {
     }
 
     pub fn remove_provider(&self, id: &str) -> Result<ProviderRef, SdkError> {
-        let registration = {
+        let (registration, runtime) = {
             let mut state = self.inner.state();
             state.ensure_open()?;
-            state.providers.remove(id).ok_or_else(unknown_provider)?
+            (
+                state.providers.remove(id).ok_or_else(unknown_provider)?,
+                state.runtime.clone(),
+            )
         };
+        if let Some(runtime) = runtime {
+            runtime.cache.clear();
+        }
         Ok(registration.provider)
+    }
+
+    /// Invalidate stored responses for this client, including outstanding cache writes.
+    pub fn clear_cache(&self) -> Result<(), SdkError> {
+        let runtime = {
+            let state = self.inner.state();
+            state.ensure_open()?;
+            state.runtime.clone()
+        };
+        if let Some(runtime) = runtime {
+            runtime.cache.clear();
+        }
+        Ok(())
     }
 
     pub fn get_provider(&self, id: &str) -> Option<ProviderInfo> {
@@ -296,7 +359,7 @@ impl OpenFoodClient {
             .state()
             .providers
             .get(id)
-            .map(|registration| registration.info.clone())
+            .map(RegisteredProvider::snapshot)
     }
 
     pub fn providers(&self) -> Vec<ProviderInfo> {
@@ -304,7 +367,7 @@ impl OpenFoodClient {
             .state()
             .providers
             .values()
-            .map(|registration| registration.info.clone())
+            .map(RegisteredProvider::snapshot)
             .collect()
     }
 
@@ -329,7 +392,7 @@ impl OpenFoodClient {
             let mut state = self.inner.state();
             if state.ensure_open().is_ok() {
                 state.lifecycle = ClientLifecycle::Closing;
-                Some((mem::take(&mut state.providers), state.config.take()))
+                Some((mem::take(&mut state.providers), state.runtime.take()))
             } else {
                 None
             }
@@ -351,7 +414,7 @@ impl OpenFoodClient {
         Ok((
             Operation {
                 inner: self.inner.clone(),
-                config: state.config.clone(),
+                runtime: state.runtime.clone(),
             },
             state.providers.clone(),
         ))
@@ -369,7 +432,7 @@ impl Drop for FinishClose<'_> {
 
 pub(crate) struct Operation {
     inner: Shared<Inner>,
-    config: Option<Shared<ClientConfig>>,
+    runtime: Option<Shared<ClientRuntime>>,
 }
 
 impl Operation {
@@ -378,7 +441,11 @@ impl Operation {
     }
 
     pub(crate) fn config(&self) -> &ClientConfig {
-        self.config
+        &self.runtime().config
+    }
+
+    pub(crate) fn runtime(&self) -> &ClientRuntime {
+        self.runtime
             .as_deref()
             .expect("active operation holds its configuration")
     }
@@ -404,7 +471,7 @@ impl Operation {
 impl Drop for Operation {
     fn drop(&mut self) {
         let _finish_operation = FinishOperation(&self.inner);
-        drop(self.config.take());
+        drop(self.runtime.take());
     }
 }
 

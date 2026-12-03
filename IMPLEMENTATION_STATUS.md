@@ -7,8 +7,8 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 |---|---|---|
 | M01 Project Foundation | Workspace and initial development infrastructure complete | Linux local checks passed. Hosted smoke run pending a platform-specific need. |
 | M02 Common Data Model | Shared Rust model and typed requests/results complete | Linux tests, coverage, audit and WASM compile passed. Provider mapping and language parity remain open. |
-| M03 Core Engine | Provider contract, client registry, routing and HTTPS I/O implemented. Cache and resilience integration active. | Native suite and WASM compile/lint passed. Browser runtime and full policies pending. |
-| M04 Official Providers | Pending M03 | Pending |
+| M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile and WASM compile/lint passed. Browser runtime and release benchmarks remain open. |
+| M04 Official Providers | Next | Contract fixtures and limited live validation pending |
 | M05 Rust SDK | Pending M04 | Pending |
 | M06 Dart and Flutter | Pending M05 | Pending |
 | M07 Python | Pending M06 | Pending |
@@ -87,13 +87,28 @@ remain separate acceptance gates.
   `cargo audit --no-fetch --deny warnings` passed with webpki-roots 1.0.12
   after resolving RustSec RUSTSEC-2026-0381. Fetch runtime behavior remains
   unverified. The local browser harness needs the matching wasm-bindgen CLI.
+- [M03-T03](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/6),
+  `Add provider cache, resilience and localization policies` — Implements
+  FR-026–034, FR-037–043 and FR-046–049 where applicable to the core. Tested
+  cache invalidation and batch reuse, source TTLs, raw bypass, bounded retries,
+  deadlines, per-attempt quotas, circuit probes and local source-language
+  selection. `bash scripts/test/rust.sh` passed 76 tests. `cargo llvm-cov
+  --locked -p openfood-core --summary-only --fail-under-lines 90` passed with
+  95.85% reported line coverage. Workspace WASM compile and Clippy, core
+  Android ARM64 compile with NDK r28c, and `cargo audit --deny warnings`
+  passed. Fetch runtime, full platform testing and performance evidence remain
+  open. The cache and resilience primitives received focused subagent work.
+  Final integration was self-reviewed after reviewer slots hit usage limits.
+  Checkpoints from this point are local commits under the maintainer's updated
+  instructions.
 
 ## Next eligible work
 
-[M03-T03](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/6) cache and
-resilience integration, request deadlines, rate limiting, circuit state,
-localization fallback and sanitized diagnostics. M04 will validate the nutrient
-registry and scientific mappings against source datasets.
+M04-T01, USDA FoodData Central adapter, and M04-T02, Open Food Facts adapter.
+Both require independent packages, fixture-based request and normalization
+tests, precise provenance, and provider-dependent quotas. M04 also validates
+the nutrient registry and scientific mappings against source datasets.
+Targeted Fetch runtime testing can proceed alongside the adapters.
 
 ## Hosted validation and recovery
 
