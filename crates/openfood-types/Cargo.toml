@@ -4,3 +4,11 @@ description = "Common data model types for the OpenFood SDK."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# This compatibility test consumes the repository-level fixture shared by bindings.
+exclude = ["tests/food_model.rs"]
+
+[dependencies]
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

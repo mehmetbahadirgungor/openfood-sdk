@@ -1,0 +1,63 @@
+{
+  "identity": {
+    "provider_id": "fixture",
+    "external_id": "000123",
+    "gtin": "00036000291452"
+  },
+  "name": "Example oat drink",
+  "provenance": {
+    "retrieved_at": "2026-01-02T03:04:05.125Z",
+    "updated_at": "2025-12-31T17:40:00Z",
+    "source_url": "https://example.test/foods/000123",
+    "license": "CC0-1.0"
+  },
+  "brands": ["Example"],
+  "description": "A synthetic fixture for model compatibility",
+  "manufacturer": "Example Mill",
+  "food_type": "branded",
+  "categories": ["source:drinks"],
+  "tags": ["source:oats"],
+  "nutrition": {
+    "sets": [
+      {
+        "amount": 100,
+        "unit": "g",
+        "basis": "standard_amount",
+        "preparation": "as_sold",
+        "provider_recommended": true,
+        "nutrients": {
+          "protein": {"value": 0, "unit": "g", "kind": "reported"},
+          "calcium": {"value": 8, "unit": "mg", "kind": "reported"}
+        }
+      },
+      {
+        "amount": 100,
+        "unit": "mL",
+        "basis": "standard_amount",
+        "preparation": "as_sold",
+        "nutrients": {
+          "protein": {"value": 51.248178375505404, "unit": "g", "kind": "reported"}
+        }
+      },
+      {
+        "amount": 1,
+        "unit": "glass",
+        "basis": "serving",
+        "serving_id": "glass",
+        "nutrients": {
+          "fixture:unmapped": {"value": 1, "unit": "IU"}
+        }
+      }
+    ]
+  },
+  "servings": [{"id": "glass", "amount": 1, "unit": "glass", "volume_ml": 250}],
+  "ingredients": {"text": "Water, oats", "items": ["Water", "oats"]},
+  "allergens": {"contains": ["oats"], "traces": []},
+  "additives": [],
+  "media": [{"url": "https://example.test/image.jpg", "role": "front"}],
+  "packaging": [{"shape": "carton", "material": "paper"}],
+  "localization": {"language": "en", "variants": {"fr": {"name": "Boisson à l’avoine"}}},
+  "extensions": {"fixture": {"source_grade": "example"}},
+  "raw_data": " {\"upstream\": true, \"number\": 0.00}\n",
+  "future_field": {"ignored_by_older_readers": true}
+}

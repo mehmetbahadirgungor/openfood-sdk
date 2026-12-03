@@ -157,6 +157,31 @@ Swift, Kotlin/Java and C# follow their own native type conventions with the same
 - Avoid unnecessary JSON conversion and copying during inter-language communication.
 - Preserve consistent model behavior across all seven ecosystems. Validate concrete representations in the provider, public API and compatibility test phases.
 
+### Rust model and JSON conventions
+
+The Rust model uses `FoodIdentity` and `Provenance` for required metadata. JSON
+places them under `identity` and `provenance` and uses snake_case keys. Timestamps
+serialize in UTC with a `Z` suffix. GTINs serialize as 14-digit strings. Unknown
+object fields are ignored. Optional groups deserialize from either omission or
+`null`. A `null` nutrient entry is treated as missing. An explicit zero or empty
+collection is preserved. Serving IDs are unique within a food record so a
+nutrition set can refer to one serving unambiguously.
+
+`FoodProjection` uses the selected profile unless an explicit field set is
+present. An explicit nutrient set also selects nutrition and retains reference
+and source details as it filters the values. Extensions and original response
+text are independent opt-ins. `raw_data` contains the original UTF-8 text as a
+JSON string so that whitespace and numeric spelling survive round trips.
+
+Nutrition selects the first compatible provider-recommended set, or the first
+compatible set in provider order when no matching set is recommended. All
+alternatives remain accessible. Quantity calculations preserve one set's source,
+preparation and nutrient qualifiers and record that the values were calculated.
+Provider-specific IDs use `provider:code`. The initial common registry and its
+typed accessors are in `openfood-types`; source mapping and registry coverage are
+validated alongside the providers. A synthetic [shared fixture](../tests/fixtures/common/food.json)
+exercises these conventions and is available for the language compatibility suites.
+
 ## Completion
 
 All ten phase 5 design decisions are approved. The remaining technical details explicitly deferred above include exact nutrient registry mappings, provider classification rules, set selection and conversion rules, and final host-language API signatures and serialization representations. This document does not introduce production code or claim that those mappings have already been implemented or fully validated. The next phase is 6. Provider Implementation Design.

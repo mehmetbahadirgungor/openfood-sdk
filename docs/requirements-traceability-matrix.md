@@ -1,6 +1,6 @@
 # OpenFood SDK — Requirements Traceability Matrix
 
-Status: Planned traceability baseline, not production acceptance evidence. Maps all 51 FR and 34 NFR identifiers from the approved requirements to detailed design sections, primary milestones and intended validation. Section numbers refer to System Design & Technical Specification, not the earlier requirements-analysis section numbering. The original requirements and approved MVP scope remain authoritative. All MVP entries are pending implementation/validation; post-MVP features remain deferred. M06–M11 validate equivalent applicable behavior across the non-Rust ecosystems, and M12 verifies full release readiness; these common gates apply even when not repeated in each FR row. Test names, issue IDs and evidence links will be added during progressive milestone planning. No new implementation scope or acceptance thresholds are established here.
+Status: Planned traceability baseline. Maps all 51 FR and 34 NFR identifiers from the approved requirements to detailed design sections, primary milestones and intended validation. Sections refer to System Design & Technical Specification. The original requirements and approved MVP scope remain authoritative. Consult the [implementation ledger](../IMPLEMENTATION_STATUS.md) for executed checks, issue IDs and remaining gates. M06–M11 validate equivalent applicable behavior across the non-Rust ecosystems, and M12 verifies full release readiness. These gates apply even when they are omitted from individual FR rows.
 
 ## Functional requirements
 

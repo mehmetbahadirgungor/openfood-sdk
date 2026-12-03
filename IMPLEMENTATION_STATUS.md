@@ -6,8 +6,8 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | Milestone | Implementation | Validation |
 |---|---|---|
 | M01 Project Foundation | Workspace and initial development infrastructure complete | Linux local checks passed. Hosted smoke run pending a platform-specific need. |
-| M02 Common Data Model | Next | Shared fixtures, coverage and browser build pending |
-| M03 Core Engine | Pending M02 | Pending |
+| M02 Common Data Model | Shared Rust model and typed requests/results complete | Linux tests, coverage, audit and WASM compile passed. Provider mapping and language parity remain open. |
+| M03 Core Engine | Next | Pending |
 | M04 Official Providers | Pending M03 | Pending |
 | M05 Rust SDK | Pending M04 | Pending |
 | M06 Dart and Flutter | Pending M05 | Pending |
@@ -32,12 +32,38 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
   locally. The starting crate has no executable model code or tests to measure
   for coverage and no external dependencies to audit.
 
+## M02 checkpoint
+
+`Implement the shared food, nutrition and request models` covers
+[M02-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/2) and
+[M02-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/3).
+The acceptance slice covers FR-007–012 and NFR-008–013 for the shared model and
+the typed shapes needed for retrieval, partial results and localization.
+The contract validates GTINs and serving IDs, uses one dynamic nutrient
+collection with typed registry getters, and preserves bases, explicit zero,
+qualifiers and provenance. JSON import treats null nutrients as missing and
+keeps Float64 precision. Independent review led to regression tests for both
+cases and ambiguous serving references. Core search and provider integration
+remain separate acceptance gates.
+
+- `bash scripts/test/rust.sh` passed with 29 tests on Linux x86_64.
+- `cargo llvm-cov --locked -p openfood-types --summary-only --fail-under-lines 90`
+  passed with 99.34% reported line coverage.
+- `cargo check --locked -p openfood-types --target wasm32-unknown-unknown` and
+  `cargo audit --no-fetch --deny warnings` passed. WASM runtime execution is
+  pending browser SDK validation.
+- `cargo package --locked -p openfood-types --allow-dirty` built the local
+  crate archive. The shared-fixture integration test runs from the repository
+  and is excluded from the archive. Registry metadata and release packaging
+  remain M12 work.
+
 ## Next eligible work
 
-M02-T01, source identity, quantities and common nutrient semantics. M02-T02
-adds food, projection, query/result types and shared serialization fixtures.
-Applicable requirements include FR-007–012 and NFR-001–013. M04 will validate
-the complete nutrient registry and scientific mappings against source datasets.
+[M03-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/4), the
+async provider contract with capability metadata, restrictions and cooperative
+cancellation. Then implement the client registry and lifecycle, routing and
+pagination, and the shared transport and policies. M04 will validate the
+nutrient registry and scientific mappings against source datasets.
 
 ## Hosted validation and recovery
 
