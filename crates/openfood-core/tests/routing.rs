@@ -1,0 +1,555 @@
+#![cfg(not(target_arch = "wasm32"))]
+
+use std::{
+    collections::BTreeMap,
+    num::{NonZeroU32, NonZeroUsize},
+    sync::{Arc, Mutex},
+};
+
+use futures::{channel::oneshot, executor::block_on, poll};
+use openfood_core::{ClientConfig, ClientLifecycle, OpenFoodClient, ProviderConfig};
+use openfood_provider::{
+    CancellationToken, FilterCapabilities, FoodProvider, LocalizationCapabilities,
+    ProviderBarcodeResult, ProviderCapabilities, ProviderCursor, ProviderOptions, ProviderRef,
+    ProviderSearchPage, ProviderSearchRequest, async_trait,
+};
+use openfood_types::{
+    BarcodeRequest, BatchItem, BatchItemOutcome, BatchRequest, DataProfile, ErrorCode, Food,
+    FoodDetails, FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Provenance, ProviderOutcome,
+    QueryOptions, RankingStrategy, RawData, SdkError, SearchFilters, SearchRequest, Timestamp,
+};
+
+type Calls = Arc<Mutex<Vec<String>>>;
+
+#[derive(Default)]
+enum Mode {
+    #[default]
+    Normal,
+    SearchError,
+    CancelsItself,
+    WrongIdentity,
+    BrokenBatch,
+    Wait(Mutex<Option<oneshot::Receiver<()>>>),
+}
+
+struct Fixture {
+    id: &'static str,
+    calls: Calls,
+    capabilities: ProviderCapabilities,
+    mode: Mode,
+}
+
+impl Fixture {
+    fn new(id: &'static str) -> Self {
+        Self {
+            id,
+            calls: Calls::default(),
+            capabilities: ProviderCapabilities {
+                text_search: true,
+                barcode_lookup: true,
+                id_lookup: true,
+                pagination: true,
+                filters: FilterCapabilities {
+                    brand: true,
+                    ..FilterCapabilities::default()
+                },
+                localization: LocalizationCapabilities {
+                    language: true,
+                    country: false,
+                },
+                max_page_size: NonZeroU32::new(2),
+                ..ProviderCapabilities::default()
+            },
+            mode: Mode::default(),
+        }
+    }
+
+    fn share(self) -> (ProviderRef, Calls) {
+        let calls = self.calls.clone();
+        (Arc::new(self), calls)
+    }
+
+    fn food(&self, id: &str) -> Food {
+        let source = if matches!(self.mode, Mode::WrongIdentity) {
+            "foreign-source"
+        } else {
+            self.id
+        };
+        Food::new(
+            FoodIdentity::new(source, id, Some(gtin())).unwrap(),
+            "Oats",
+            Provenance::new(Timestamp::UNIX_EPOCH),
+            FoodDetails {
+                brands: Some(vec!["Fixture".into()]),
+                description: Some("A deterministic record".into()),
+                raw_data: Some(RawData::new("test-only-raw-input")),
+                ..FoodDetails::default()
+            },
+        )
+        .unwrap()
+    }
+}
+
+#[async_trait]
+impl FoodProvider for Fixture {
+    fn id(&self) -> &str {
+        self.id
+    }
+    fn capabilities(&self) -> ProviderCapabilities {
+        self.capabilities
+    }
+
+    async fn search(
+        &self,
+        request: &ProviderSearchRequest,
+        options: &ProviderOptions,
+    ) -> Result<ProviderSearchPage, SdkError> {
+        self.calls.lock().unwrap().push(format!(
+            "search:{}:{}:{}",
+            request.page_size,
+            request
+                .cursor
+                .as_ref()
+                .map_or("first", ProviderCursor::as_str),
+            options.language.as_deref().unwrap_or("default")
+        ));
+        match &self.mode {
+            Mode::SearchError => return Err(SdkError::new(ErrorCode::Timeout)),
+            Mode::CancelsItself => {
+                options.cancellation.cancel();
+                futures::future::pending::<()>().await;
+            }
+            Mode::Wait(wait) => {
+                let release = wait.lock().unwrap().take().unwrap();
+                let _ = release.await;
+            }
+            _ => {}
+        }
+        let first = request.cursor.is_none();
+        Ok(ProviderSearchPage {
+            foods: vec![self.food(if first { "1" } else { "2" })],
+            total_count: Some(2),
+            next_cursor: first.then(|| ProviderCursor::new("second")),
+            partial_error: None,
+        })
+    }
+
+    async fn get_by_barcode(
+        &self,
+        barcode: &Gtin,
+        _options: &ProviderOptions,
+    ) -> Result<ProviderBarcodeResult, SdkError> {
+        assert_eq!(barcode, &gtin());
+        Ok(ProviderBarcodeResult {
+            foods: vec![self.food("1")],
+            partial_error: Some(SdkError::new(ErrorCode::RateLimit)),
+        })
+    }
+
+    async fn get_by_id(
+        &self,
+        id: &str,
+        _options: &ProviderOptions,
+    ) -> Result<Option<Food>, SdkError> {
+        self.calls.lock().unwrap().push(format!("id:{id}"));
+        match id {
+            "absent" => Ok(None),
+            "timeout" => Err(SdkError::new(ErrorCode::Timeout)),
+            _ => Ok(Some(self.food(id))),
+        }
+    }
+
+    async fn get_batch(
+        &self,
+        ids: &[String],
+        _options: &ProviderOptions,
+    ) -> Result<Vec<BatchItem>, SdkError> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("batch:{}", ids.join(",")));
+        Ok(ids
+            .iter()
+            .rev()
+            .filter(|id| !matches!(self.mode, Mode::BrokenBatch) || id.as_str() != "omitted")
+            .map(|id| {
+                BatchItem::new(
+                    id,
+                    BatchItemOutcome::Found {
+                        food: Box::new(self.food(id)),
+                    },
+                )
+            })
+            .collect())
+    }
+}
+
+fn gtin() -> Gtin {
+    "036000291452".parse().unwrap()
+}
+
+fn search(options: QueryOptions) -> SearchRequest {
+    SearchRequest {
+        query: "oats".into(),
+        options,
+    }
+}
+
+fn lookup(provider_id: &str, external_id: &str) -> IdRequest {
+    IdRequest {
+        provider_id: provider_id.into(),
+        external_id: external_id.into(),
+        options: QueryOptions::default(),
+    }
+}
+
+#[test]
+fn registry_settings_are_scoped_to_each_client() {
+    let client = OpenFoodClient::new(ClientConfig {
+        defaults: QueryOptions {
+            provider_priorities: Some(BTreeMap::from([("fixture".into(), 7)])),
+            ..QueryOptions::default()
+        },
+        ..ClientConfig::default()
+    })
+    .unwrap();
+    let other = OpenFoodClient::new(ClientConfig::default()).unwrap();
+    assert_eq!(client.lifecycle(), ClientLifecycle::Created);
+    let (provider, _) = Fixture::new("fixture").share();
+    client.register_provider(provider.clone()).unwrap();
+    assert_eq!(client.lifecycle(), ClientLifecycle::Active);
+    assert_eq!(client.get_provider("fixture").unwrap().priority, 7);
+    assert_eq!(
+        client.register_provider(provider.clone()),
+        Err(SdkError::invalid_request(
+            InvalidRequestReason::DuplicateProvider
+        ))
+    );
+    assert!(other.providers().is_empty());
+    other.register_provider(provider).unwrap();
+    client.set_provider_priority("fixture", 9).unwrap();
+    client.disable_provider("fixture").unwrap();
+    let token = CancellationToken::new();
+    assert_eq!(
+        block_on(client.get_by_id(lookup("fixture", "1"), &token)).unwrap_err(),
+        SdkError::invalid_request(InvalidRequestReason::DisabledProvider)
+    );
+    assert_eq!(
+        block_on(other.get_by_id(lookup("fixture", "1"), &token))
+            .unwrap()
+            .items()
+            .len(),
+        1
+    );
+    client.enable_provider("fixture").unwrap();
+    client.remove_provider("fixture").unwrap();
+    assert!(client.providers().is_empty());
+    block_on(client.close());
+    block_on(client.close());
+    assert_eq!(client.lifecycle(), ClientLifecycle::Closed);
+    assert_eq!(other.lifecycle(), ClientLifecycle::Active);
+    assert_eq!(
+        block_on(client.get_by_id(lookup("fixture", "1"), &token))
+            .unwrap_err()
+            .code(),
+        ErrorCode::ClientClosed
+    );
+}
+
+#[test]
+fn search_uses_scoped_continuations_and_explicit_priority_precedence() {
+    let client = OpenFoodClient::new(ClientConfig {
+        defaults: QueryOptions {
+            language: Some("en".into()),
+            provider_priorities: Some(BTreeMap::from([("one".into(), 8)])),
+            ..QueryOptions::default()
+        },
+        ..ClientConfig::default()
+    })
+    .unwrap();
+    let (first, first_calls) = Fixture::new("one").share();
+    let (second, second_calls) = Fixture::new("two").share();
+    client
+        .register_provider_with_config(
+            first,
+            ProviderConfig {
+                priority: Some(2),
+                defaults: QueryOptions {
+                    language: Some("fr".into()),
+                    ..QueryOptions::default()
+                },
+                ..ProviderConfig::default()
+            },
+        )
+        .unwrap();
+    client.register_provider(second).unwrap();
+    assert_eq!(client.get_provider("one").unwrap().priority, 2);
+    let token = CancellationToken::new();
+    let page = block_on(client.search(
+        search(QueryOptions {
+            page_size: NonZeroU32::new(3),
+            ranking: Some(RankingStrategy::ProviderPriority),
+            provider_priorities: Some(BTreeMap::from([("two".into(), 9)])),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert_eq!(
+        page.result().items()[0].primary().identity().provider_id(),
+        "two"
+    );
+    assert_eq!(page.result().items()[0].alternatives().len(), 1);
+    assert!(page.result().has_next_page());
+    assert_eq!(page.result().total_count(), None);
+    assert_eq!(&*first_calls.lock().unwrap(), &["search:2:first:fr"]);
+    assert_eq!(&*second_calls.lock().unwrap(), &["search:2:first:en"]);
+
+    client.remove_provider("two").unwrap();
+    let (replacement, replacement_calls) = Fixture::new("two").share();
+    client.register_provider(replacement).unwrap();
+    let next = block_on(page.next_page(&token)).unwrap().unwrap();
+    assert!(next.result().is_partial());
+    assert_eq!(
+        next.result().items()[0].primary().identity().external_id(),
+        "2"
+    );
+    assert_eq!(first_calls.lock().unwrap()[1], "search:2:second:fr");
+    assert!(replacement_calls.lock().unwrap().is_empty());
+    assert!(block_on(next.next_page(&token)).unwrap().is_none());
+}
+
+#[test]
+fn routes_only_supported_requests_and_isolates_provider_cancellation() {
+    let mut unsupported = Fixture::new("unsupported");
+    unsupported.capabilities.filters = FilterCapabilities::default();
+    let (unsupported, unsupported_calls) = unsupported.share();
+    let mut cancelled = Fixture::new("cancelled");
+    cancelled.mode = Mode::CancelsItself;
+    let mut timeout = Fixture::new("timeout");
+    timeout.mode = Mode::SearchError;
+    let (success, success_calls) = Fixture::new("success").share();
+    let client = OpenFoodClient::with_providers(
+        ClientConfig::default(),
+        [unsupported, cancelled.share().0, timeout.share().0, success],
+    )
+    .unwrap();
+    let token = CancellationToken::new();
+    let options = QueryOptions {
+        filters: Some(SearchFilters {
+            brand: Some("Fixture".into()),
+            ..SearchFilters::default()
+        }),
+        ..QueryOptions::default()
+    };
+    let page = block_on(client.search(search(options.clone()), &token)).unwrap();
+    let result = page.result();
+    assert!(result.is_partial());
+    assert_eq!(
+        result.items()[0].primary().identity().provider_id(),
+        "success"
+    );
+    assert_eq!(result.provider_results().len(), 3);
+    assert!(result.provider_results().iter().any(|item| {
+        item.outcome()
+            .error()
+            .is_some_and(|error| error.code() == ErrorCode::Cancelled)
+    }));
+    assert!(!token.is_cancelled());
+    assert!(unsupported_calls.lock().unwrap().is_empty());
+    let explicit = QueryOptions {
+        providers: Some(vec!["unsupported".into()]),
+        ..options
+    };
+    assert_eq!(
+        block_on(client.search(search(explicit), &token))
+            .err()
+            .unwrap()
+            .code(),
+        ErrorCode::UnsupportedOperation
+    );
+    assert_eq!(success_calls.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn queued_work_rechecks_provider_registration_before_calling() {
+    block_on(async {
+        let (release, wait) = oneshot::channel();
+        let mut blocked = Fixture::new("a");
+        blocked.mode = Mode::Wait(Mutex::new(Some(wait)));
+        let (disabled, disabled_calls) = Fixture::new("b").share();
+        let (removed, removed_calls) = Fixture::new("c").share();
+        let client = OpenFoodClient::with_providers(
+            ClientConfig {
+                max_concurrent_providers: NonZeroUsize::MIN,
+                ..ClientConfig::default()
+            },
+            [blocked.share().0, disabled, removed],
+        )
+        .unwrap();
+        let token = CancellationToken::new();
+        let running = client.search(search(QueryOptions::default()), &token);
+        futures::pin_mut!(running);
+        assert!(poll!(&mut running).is_pending());
+        client.remove_provider("c").unwrap();
+        client.disable_provider("b").unwrap();
+        release.send(()).unwrap();
+        let page = running.await.unwrap();
+        assert_eq!(page.result().items().len(), 1);
+        assert!(page.result().is_partial());
+        assert!(disabled_calls.lock().unwrap().is_empty());
+        assert!(removed_calls.lock().unwrap().is_empty());
+    });
+}
+
+#[test]
+fn closing_cancels_and_drains_an_active_provider() {
+    block_on(async {
+        let (release, wait) = oneshot::channel();
+        let mut blocked = Fixture::new("fixture");
+        blocked.mode = Mode::Wait(Mutex::new(Some(wait)));
+        let client =
+            OpenFoodClient::with_providers(ClientConfig::default(), [blocked.share().0]).unwrap();
+        let token = CancellationToken::new();
+        let running = client.search(search(QueryOptions::default()), &token);
+        futures::pin_mut!(running);
+        assert!(poll!(&mut running).is_pending());
+        let close = client.close();
+        futures::pin_mut!(close);
+        assert!(poll!(&mut close).is_pending());
+        assert_eq!(client.lifecycle(), ClientLifecycle::Closing);
+        assert_eq!(running.await.err().unwrap().code(), ErrorCode::Cancelled);
+        assert!(release.send(()).is_err());
+        close.await;
+        assert_eq!(client.lifecycle(), ClientLifecycle::Closed);
+        assert!(!token.is_cancelled());
+    });
+}
+
+#[test]
+fn batches_keep_order_duplicates_and_valid_results_from_malformed_chunks() {
+    let (emulated, emulated_calls) = Fixture::new("emulated").share();
+    let mut native = Fixture::new("native");
+    native.capabilities.batch_lookup = true;
+    native.capabilities.max_batch_size = NonZeroU32::new(2);
+    native.mode = Mode::BrokenBatch;
+    let (native, native_calls) = native.share();
+    let client =
+        OpenFoodClient::with_providers(ClientConfig::default(), [emulated, native]).unwrap();
+    let token = CancellationToken::new();
+    let run = |provider_id: &str, ids: &[&str]| {
+        block_on(client.get_batch(
+            BatchRequest {
+                provider_id: provider_id.into(),
+                external_ids: ids.iter().map(|id| (*id).into()).collect(),
+                options: QueryOptions::default(),
+            },
+            &token,
+        ))
+        .unwrap()
+    };
+    let ids = ["omitted", "found", "another", "found"];
+    let result = run("native", &ids);
+    assert_eq!(
+        result
+            .items()
+            .iter()
+            .map(BatchItem::external_id)
+            .collect::<Vec<_>>(),
+        ids
+    );
+    assert!(result.is_partial());
+    assert!(
+        matches!(result.items()[0].outcome(), BatchItemOutcome::Failed { error } if error.code() == ErrorCode::Parse)
+    );
+    assert!(matches!(
+        result.items()[1].outcome(),
+        BatchItemOutcome::Found { .. }
+    ));
+    assert_eq!(result.items()[1], result.items()[3]);
+    assert_eq!(native_calls.lock().unwrap().len(), 2);
+    assert!(
+        native_calls
+            .lock()
+            .unwrap()
+            .contains(&"batch:omitted,found".into())
+    );
+    let result = run("emulated", &["1", "absent", "timeout", "1"]);
+    assert!(matches!(
+        result.items()[1].outcome(),
+        BatchItemOutcome::NotFound
+    ));
+    assert!(
+        matches!(result.items()[2].outcome(), BatchItemOutcome::Failed { error } if error.code() == ErrorCode::Timeout)
+    );
+    assert_eq!(result.items()[0], result.items()[3]);
+    assert_eq!(emulated_calls.lock().unwrap().len(), 3);
+}
+
+#[test]
+fn preserves_valid_partial_barcode_outcomes_and_rejects_foreign_records() {
+    let mut invalid = Fixture::new("invalid");
+    invalid.mode = Mode::WrongIdentity;
+    let client = OpenFoodClient::with_providers(
+        ClientConfig::default(),
+        [Fixture::new("valid").share().0, invalid.share().0],
+    )
+    .unwrap();
+    let token = CancellationToken::new();
+    let result = block_on(client.get_by_barcode(
+        BarcodeRequest {
+            gtin: gtin(),
+            options: QueryOptions::default(),
+        },
+        &token,
+    ))
+    .unwrap();
+    assert!(result.is_partial());
+    assert_eq!(result.items().len(), 1);
+    assert!(
+        matches!(result.provider_results()[0].outcome(), ProviderOutcome::Failed { error } if error.code() == ErrorCode::Parse)
+    );
+    assert!(
+        matches!(result.provider_results()[1].outcome(), ProviderOutcome::Partial { error, .. } if error.code() == ErrorCode::RateLimit)
+    );
+    let bad_id = block_on(client.get_by_id(lookup("invalid", "001"), &token)).unwrap();
+    assert!(bad_id.items().is_empty());
+    assert!(!bad_id.is_partial());
+    assert!(matches!(
+        bad_id.provider_results()[0].outcome(),
+        ProviderOutcome::Failed { .. }
+    ));
+}
+
+#[test]
+fn custom_ranking_receives_only_requested_permitted_data() {
+    let client = OpenFoodClient::with_providers(
+        ClientConfig {
+            custom_ranker: Some(Arc::new(|food, _, _| {
+                assert!(food.details().raw_data.is_none());
+                assert!(food.details().description.is_none());
+                42
+            })),
+            ..ClientConfig::default()
+        },
+        [Fixture::new("fixture").share().0],
+    )
+    .unwrap();
+    let result = block_on(client.search(
+        search(QueryOptions {
+            profile: Some(DataProfile::Basic),
+            include_raw_data: Some(true),
+            ranking: Some(RankingStrategy::Custom),
+            ..QueryOptions::default()
+        }),
+        &CancellationToken::new(),
+    ))
+    .unwrap();
+    assert!(
+        result.result().items()[0]
+            .primary()
+            .details()
+            .raw_data
+            .is_none()
+    );
+}

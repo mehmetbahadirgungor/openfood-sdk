@@ -1,0 +1,769 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    future::Future,
+};
+
+#[cfg(target_arch = "wasm32")]
+use std::rc::Rc as Shared;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Arc as Shared;
+
+use futures::{FutureExt, StreamExt, pin_mut, select_biased, stream};
+use openfood_provider::{
+    BatchSupport, CancellationToken, ProviderCursor, ProviderOptions, ProviderSearchPage,
+    ProviderSearchRequest,
+};
+use openfood_types::{
+    BarcodeRequest, BatchItem, BatchItemOutcome, BatchRequest, BatchResult, DEFAULT_PAGE_SIZE,
+    DataProfile, ErrorCode, Food, FoodGroup, FoodProjection, IdRequest, InvalidRequestReason,
+    LookupResult, ProviderOutcome, ProviderResult, QueryOptions, RankingStrategy, SdkError,
+    SearchFilters, SearchRequest, SearchResult,
+};
+
+use crate::{
+    ClientConfig, OpenFoodClient, RankerRef,
+    aggregation::{Aggregation, RankedFood, aggregate},
+    client::{Operation, RegisteredProvider, unknown_provider},
+};
+
+#[derive(Clone)]
+struct Continuation {
+    id: String,
+    generation: u64,
+    cursor: ProviderCursor,
+}
+
+/// One search page and the provider-scoped continuation for that search.
+pub struct SearchPage {
+    result: SearchResult,
+    request: SearchRequest,
+    next: Vec<Continuation>,
+    client: OpenFoodClient,
+}
+
+impl SearchPage {
+    pub fn result(&self) -> &SearchResult {
+        &self.result
+    }
+
+    /// Retrieves another page only when requested. A replacement provider never receives an old cursor.
+    pub async fn next_page(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Self>, SdkError> {
+        if self.next.is_empty() {
+            return Ok(None);
+        }
+        self.client
+            .search_page(&self.request, Some(&self.next), cancellation)
+            .await
+            .map(Some)
+    }
+}
+
+struct Route {
+    provider: RegisteredProvider,
+    cursor: Option<ProviderCursor>,
+}
+
+struct RoutedResult {
+    records: Vec<RankedFood>,
+    projection: FoodProjection,
+    outcome: ProviderResult,
+    next: Option<Continuation>,
+}
+
+impl OpenFoodClient {
+    pub async fn search(
+        &self,
+        request: SearchRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<SearchPage, SdkError> {
+        request.validate()?;
+        self.search_page(&request, None, cancellation).await
+    }
+
+    async fn search_page(
+        &self,
+        request: &SearchRequest,
+        next: Option<&[Continuation]>,
+        cancellation: &CancellationToken,
+    ) -> Result<SearchPage, SdkError> {
+        let (operation, registrations) = self.begin()?;
+        let config = operation.config();
+        let aggregation = aggregation(config, &request.options)?;
+        let filters = |provider: &RegisteredProvider| {
+            selected(
+                &request.options.filters,
+                &provider.defaults.filters,
+                &config.defaults.filters,
+            )
+            .cloned()
+            .unwrap_or_default()
+        };
+        let (routes, rejected) = routes(
+            registrations,
+            selected_providers(config, &request.options),
+            next,
+            |provider| {
+                provider.info.capabilities.text_search
+                    && provider
+                        .info
+                        .capabilities
+                        .filters
+                        .supports(&filters(provider))
+            },
+        )?;
+        let token = cancellation.child_token();
+        let _cancel_on_drop = token.clone().drop_guard();
+        let results = cancellable(&operation, &token, async {
+            let work = routes.into_iter().map(|route| {
+                let filters = filters(&route.provider);
+                let token = &token;
+                let operation = &operation;
+                async move { run_search(operation, request, route, filters, token).await }
+            });
+            Ok(in_route_order(work, config).await)
+        })
+        .await?;
+        let (foods, outcomes, next) = combine(results, rejected, &aggregation, &request.query);
+        // A source count need not count exact SDK groups when deduplication is enabled.
+        let total_count = match outcomes.as_slice() {
+            [only] if !aggregation.deduplicate => match only.outcome() {
+                ProviderOutcome::Success { total_count, .. } => *total_count,
+                _ => None,
+            },
+            _ => None,
+        };
+        Ok(SearchPage {
+            result: SearchResult::new(foods, total_count, !next.is_empty(), outcomes),
+            request: request.clone(),
+            next,
+            client: self.clone(),
+        })
+    }
+
+    pub async fn get_by_barcode(
+        &self,
+        request: BarcodeRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<LookupResult, SdkError> {
+        request.validate()?;
+        let (operation, registrations) = self.begin()?;
+        let aggregation = aggregation(operation.config(), &request.options)?;
+        let (routes, rejected) = routes(
+            registrations,
+            selected_providers(operation.config(), &request.options),
+            None,
+            |provider| provider.info.capabilities.barcode_lookup,
+        )?;
+        let token = cancellation.child_token();
+        let _cancel_on_drop = token.clone().drop_guard();
+        let results = cancellable(&operation, &token, async {
+            let work = routes.into_iter().map(|route| {
+                let options = provider_options(
+                    operation.config(),
+                    &route.provider,
+                    &request.options,
+                    &token,
+                );
+                let gtin = &request.gtin;
+                let query = &request.options;
+                let operation = &operation;
+                async move {
+                    let outcome =
+                        provider_call(operation, &route.provider, &options.cancellation, || {
+                            route.provider.provider.get_by_barcode(gtin, &options)
+                        })
+                        .await
+                        .map(|result| ProviderSearchPage {
+                            foods: result.foods,
+                            partial_error: result.partial_error,
+                            ..ProviderSearchPage::default()
+                        });
+                    routed_result(query, route, options.projection, outcome, |food| {
+                        food.gtin() == Some(gtin)
+                    })
+                }
+            });
+            Ok(in_route_order(work, operation.config()).await)
+        })
+        .await?;
+        let (foods, outcomes, _) = combine(results, rejected, &aggregation, "");
+        Ok(LookupResult::new(foods, outcomes))
+    }
+
+    pub async fn get_by_id(
+        &self,
+        request: IdRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<LookupResult, SdkError> {
+        request.validate()?;
+        let (operation, mut registrations) = self.begin()?;
+        let provider = explicit_provider(&mut registrations, &request.provider_id, |provider| {
+            provider.info.capabilities.id_lookup
+        })?;
+        let token = cancellation.child_token();
+        let _cancel_on_drop = token.clone().drop_guard();
+        let options = provider_options(operation.config(), &provider, &request.options, &token);
+        let outcome = cancellable(&operation, &token, async {
+            Ok(
+                provider_call(&operation, &provider, &options.cancellation, || {
+                    provider.provider.get_by_id(&request.external_id, &options)
+                })
+                .await
+                .map(|food| ProviderSearchPage {
+                    foods: food.into_iter().collect(),
+                    ..ProviderSearchPage::default()
+                }),
+            )
+        })
+        .await?;
+        let result = routed_result(
+            &request.options,
+            Route {
+                provider,
+                cursor: None,
+            },
+            options.projection,
+            outcome,
+            |food| food.identity().external_id() == request.external_id,
+        );
+        let foods = result
+            .records
+            .into_iter()
+            .map(|mut record| {
+                result.projection.apply(&mut record.food);
+                FoodGroup::new(record.food, Vec::new())
+            })
+            .collect();
+        Ok(LookupResult::new(foods, vec![result.outcome]))
+    }
+
+    pub async fn get_batch(
+        &self,
+        request: BatchRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<BatchResult, SdkError> {
+        request.validate()?;
+        let (operation, mut registrations) = self.begin()?;
+        let provider = explicit_provider(&mut registrations, &request.provider_id, |provider| {
+            provider.info.capabilities.batch_support() != BatchSupport::Unsupported
+        })?;
+        let token = cancellation.child_token();
+        let _cancel_on_drop = token.clone().drop_guard();
+        let options = provider_options(operation.config(), &provider, &request.options, &token);
+        let mut seen = BTreeSet::new();
+        let unique: Vec<_> = request
+            .external_ids
+            .iter()
+            .filter(|id| seen.insert(id.as_str()))
+            .cloned()
+            .collect();
+        let outcomes = cancellable(&operation, &token, async {
+            Ok(run_batch(&operation, &provider, &options, &unique).await)
+        })
+        .await?;
+        let mut by_id: BTreeMap<_, _> = unique.into_iter().zip(outcomes).collect();
+        let mut remaining = BTreeMap::new();
+        for id in &request.external_ids {
+            *remaining.entry(id).or_insert(0_usize) += 1;
+        }
+        let items = request
+            .external_ids
+            .iter()
+            .map(|id| {
+                let count = remaining.get_mut(id).expect("batch ID is counted");
+                *count -= 1;
+                let outcome = if *count == 0 {
+                    by_id.remove(id)
+                } else {
+                    by_id.get(id).cloned()
+                };
+                BatchItem::new(
+                    id.clone(),
+                    outcome.expect("every unique batch ID has a result"),
+                )
+            })
+            .collect();
+        Ok(BatchResult::new(request.provider_id, items))
+    }
+}
+
+fn selected<'a, T>(
+    request: &'a Option<T>,
+    provider: &'a Option<T>,
+    defaults: &'a Option<T>,
+) -> Option<&'a T> {
+    request.as_ref().or(provider.as_ref()).or(defaults.as_ref())
+}
+
+fn aggregation(config: &ClientConfig, request: &QueryOptions) -> Result<Aggregation, SdkError> {
+    let ranking = request
+        .ranking
+        .or(config.defaults.ranking)
+        .unwrap_or_default();
+    if ranking == RankingStrategy::Custom && config.custom_ranker.is_none() {
+        return Err(SdkError::invalid_request(
+            InvalidRequestReason::MissingCustomRanker,
+        ));
+    }
+    Ok(Aggregation {
+        ranking,
+        deduplicate: request
+            .deduplicate
+            .or(config.defaults.deduplicate)
+            .unwrap_or(true),
+        custom_ranker: config.custom_ranker.clone(),
+    })
+}
+
+fn selected_providers<'a>(
+    config: &'a ClientConfig,
+    query: &'a QueryOptions,
+) -> Option<&'a [String]> {
+    query
+        .providers
+        .as_deref()
+        .or(config.defaults.providers.as_deref())
+}
+
+fn provider_options(
+    config: &ClientConfig,
+    provider: &RegisteredProvider,
+    query: &QueryOptions,
+    cancellation: &CancellationToken,
+) -> ProviderOptions {
+    let defaults = &config.defaults;
+    let local = &provider.defaults;
+    let capabilities = provider.info.capabilities;
+    let language = selected(&query.language, &local.language, &defaults.language).cloned();
+    let country = selected(&query.country, &local.country, &defaults.country).cloned();
+    ProviderOptions {
+        projection: FoodProjection::new(
+            selected(&query.profile, &local.profile, &defaults.profile)
+                .copied()
+                .unwrap_or(DataProfile::Basic),
+            selected(&query.fields, &local.fields, &defaults.fields).cloned(),
+            selected(&query.nutrients, &local.nutrients, &defaults.nutrients).cloned(),
+            capabilities.restrictions.allow_extensions
+                && selected(
+                    &query.include_extensions,
+                    &local.include_extensions,
+                    &defaults.include_extensions,
+                )
+                .copied()
+                .unwrap_or(false),
+            capabilities.restrictions.allow_raw_data
+                && selected(
+                    &query.include_raw_data,
+                    &local.include_raw_data,
+                    &defaults.include_raw_data,
+                )
+                .copied()
+                .unwrap_or(false),
+        ),
+        language: language.filter(|_| capabilities.localization.language),
+        country: country.filter(|_| capabilities.localization.country),
+        language_fallback: *selected(
+            &query.language_fallback,
+            &local.language_fallback,
+            &defaults.language_fallback,
+        )
+        .unwrap_or(&Default::default()),
+        fallback_languages: selected(
+            &query.fallback_languages,
+            &local.fallback_languages,
+            &defaults.fallback_languages,
+        )
+        .cloned()
+        .unwrap_or_default(),
+        cancellation: cancellation.child_token(),
+        transport: config.transport.clone(),
+    }
+}
+
+fn explicit_provider(
+    registrations: &mut BTreeMap<String, RegisteredProvider>,
+    id: &str,
+    supported: impl Fn(&RegisteredProvider) -> bool,
+) -> Result<RegisteredProvider, SdkError> {
+    let provider = registrations.remove(id).ok_or_else(unknown_provider)?;
+    if !provider.info.enabled {
+        return Err(SdkError::invalid_request(
+            InvalidRequestReason::DisabledProvider,
+        ));
+    }
+    if !supported(&provider) {
+        return Err(SdkError::new(ErrorCode::UnsupportedOperation));
+    }
+    Ok(provider)
+}
+
+fn routes(
+    mut registrations: BTreeMap<String, RegisteredProvider>,
+    explicit: Option<&[String]>,
+    continuations: Option<&[Continuation]>,
+    supported: impl Fn(&RegisteredProvider) -> bool,
+) -> Result<(Vec<Route>, Vec<ProviderResult>), SdkError> {
+    let mut routes = Vec::new();
+    let mut rejected = Vec::new();
+    if let Some(continuations) = continuations {
+        for continuation in continuations {
+            let result = explicit_provider(&mut registrations, &continuation.id, &supported);
+            match result {
+                Ok(provider) if provider.generation == continuation.generation => {
+                    routes.push(Route {
+                        provider,
+                        cursor: Some(continuation.cursor.clone()),
+                    })
+                }
+                Ok(_) => rejected.push(failure(&continuation.id, unknown_provider())),
+                Err(error) => rejected.push(failure(&continuation.id, error)),
+            }
+        }
+    } else if let Some(ids) = explicit {
+        for id in ids {
+            match explicit_provider(&mut registrations, id, &supported) {
+                Ok(provider) => routes.push(Route {
+                    provider,
+                    cursor: None,
+                }),
+                Err(error) if ids.len() == 1 => return Err(error),
+                Err(error) => rejected.push(failure(id, error)),
+            }
+        }
+    } else {
+        for provider in registrations.into_values() {
+            if provider.info.enabled && supported(&provider) {
+                routes.push(Route {
+                    provider,
+                    cursor: None,
+                });
+            }
+        }
+        if routes.is_empty() {
+            return Err(SdkError::invalid_request(
+                InvalidRequestReason::NoEligibleProvider,
+            ));
+        }
+    }
+    Ok((routes, rejected))
+}
+
+fn failure(id: &str, error: SdkError) -> ProviderResult {
+    ProviderResult::new(id, ProviderOutcome::Failed { error })
+}
+
+async fn cancellable<T>(
+    operation: &Operation,
+    token: &CancellationToken,
+    work: impl Future<Output = Result<T, SdkError>>,
+) -> Result<T, SdkError> {
+    let stopped = operation.stopping().cancelled().fuse();
+    let cancelled = token.cancelled().fuse();
+    let work = work.fuse();
+    pin_mut!(stopped, cancelled, work);
+    select_biased! {
+        () = stopped => {
+            token.cancel();
+            Err(SdkError::new(ErrorCode::Cancelled))
+        },
+        () = cancelled => Err(SdkError::new(ErrorCode::Cancelled)),
+        result = work => result,
+    }
+}
+
+async fn in_route_order<F: Future>(
+    work: impl Iterator<Item = F>,
+    config: &ClientConfig,
+) -> Vec<F::Output> {
+    let indexed = work
+        .enumerate()
+        .map(|(index, operation)| async move { (index, operation.await) });
+    let mut finished: Vec<_> = stream::iter(indexed)
+        .buffer_unordered(config.max_concurrent_providers.get())
+        .collect()
+        .await;
+    finished.sort_unstable_by_key(|(index, _)| *index);
+    finished.into_iter().map(|(_, outcome)| outcome).collect()
+}
+
+async fn provider_call<T, F: Future<Output = Result<T, SdkError>>>(
+    operation: &Operation,
+    provider: &RegisteredProvider,
+    cancellation: &CancellationToken,
+    call: impl FnOnce() -> F,
+) -> Result<T, SdkError> {
+    operation.admit(provider)?;
+    let _cancel_on_drop = cancellation.clone().drop_guard();
+    if cancellation.is_cancelled() {
+        return Err(SdkError::new(ErrorCode::Cancelled));
+    }
+    cancellation
+        .run_until_cancelled(call())
+        .await
+        .ok_or_else(|| SdkError::new(ErrorCode::Cancelled))?
+}
+
+async fn run_search(
+    operation: &Operation,
+    request: &SearchRequest,
+    route: Route,
+    filters: SearchFilters,
+    cancellation: &CancellationToken,
+) -> RoutedResult {
+    let config = operation.config();
+    let provider = &route.provider;
+    let options = provider_options(config, provider, &request.options, cancellation);
+    let mut page_size = selected(
+        &request.options.page_size,
+        &provider.defaults.page_size,
+        &config.defaults.page_size,
+    )
+    .copied()
+    .unwrap_or(DEFAULT_PAGE_SIZE);
+    if let Some(max) = provider.info.capabilities.max_page_size {
+        page_size = page_size.min(max);
+    }
+    let upstream = ProviderSearchRequest {
+        query: request.query.clone(),
+        page_size,
+        cursor: route.cursor.clone(),
+        filters,
+    };
+    let outcome = provider_call(operation, provider, &options.cancellation, || {
+        provider.provider.search(&upstream, &options)
+    })
+    .await;
+    routed_result(&request.options, route, options.projection, outcome, |_| {
+        true
+    })
+}
+
+fn routed_result(
+    query: &QueryOptions,
+    route: Route,
+    projection: FoodProjection,
+    outcome: Result<ProviderSearchPage, SdkError>,
+    valid_identity: impl Fn(&Food) -> bool,
+) -> RoutedResult {
+    let provider = route.provider;
+    let id = provider.info.id;
+    let mut page = match outcome {
+        Ok(page) => page,
+        Err(error) => {
+            return RoutedResult {
+                records: Vec::new(),
+                projection,
+                outcome: failure(&id, error),
+                next: None,
+            };
+        }
+    };
+    let before = page.foods.len();
+    page.foods
+        .retain(|food| food.identity().provider_id() == id && valid_identity(food));
+    if before != 0 && page.foods.is_empty() {
+        return RoutedResult {
+            records: Vec::new(),
+            projection,
+            outcome: failure(&id, SdkError::new(ErrorCode::Parse)),
+            next: None,
+        };
+    }
+    if page.foods.len() != before {
+        page.partial_error
+            .get_or_insert_with(|| SdkError::new(ErrorCode::Parse));
+    }
+    if page.next_cursor.is_some()
+        && (!provider.info.capabilities.pagination || page.next_cursor == route.cursor)
+    {
+        page.next_cursor = None;
+        page.partial_error
+            .get_or_insert_with(|| SdkError::new(ErrorCode::Parse));
+    }
+    let priority = query
+        .provider_priorities
+        .as_ref()
+        .and_then(|items| items.get(&id))
+        .copied()
+        .unwrap_or(provider.info.priority);
+    let retrieved_count = u32::try_from(page.foods.len()).unwrap_or(u32::MAX);
+    let outcome = if let Some(error) = page.partial_error {
+        ProviderOutcome::Partial {
+            retrieved_count,
+            total_count: page.total_count,
+            error,
+        }
+    } else {
+        ProviderOutcome::Success {
+            retrieved_count,
+            total_count: page.total_count,
+        }
+    };
+    let next = page.next_cursor.map(|cursor| Continuation {
+        id: id.clone(),
+        generation: provider.generation,
+        cursor,
+    });
+    RoutedResult {
+        records: page
+            .foods
+            .into_iter()
+            .map(|food| RankedFood { food, priority })
+            .collect(),
+        projection,
+        outcome: ProviderResult::new(id, outcome),
+        next,
+    }
+}
+
+fn combine(
+    results: Vec<RoutedResult>,
+    mut outcomes: Vec<ProviderResult>,
+    aggregation: &Aggregation,
+    query: &str,
+) -> (Vec<FoodGroup>, Vec<ProviderResult>, Vec<Continuation>) {
+    let mut projections = BTreeMap::new();
+    let mut next = Vec::new();
+    let mut foods = Vec::new();
+    for RoutedResult {
+        records,
+        projection,
+        outcome,
+        next: continuation,
+    } in results
+    {
+        projections.insert(outcome.provider_id().to_owned(), projection);
+        outcomes.push(outcome);
+        next.extend(continuation);
+        foods.extend(records);
+    }
+    let project = |mut food: Food| {
+        projections[food.identity().provider_id()].apply(&mut food);
+        food
+    };
+    let local_ranking = Aggregation {
+        ranking: aggregation.ranking,
+        deduplicate: aggregation.deduplicate,
+        custom_ranker: if aggregation.ranking == RankingStrategy::Custom {
+            aggregation.custom_ranker.as_ref().map(|ranker| {
+                let projections = projections.clone();
+                let ranker = ranker.clone();
+                // Preserve conflict evidence for grouping, while the consumer sees only selected data.
+                let callback: RankerRef = Shared::new(move |food: &Food, query: &str, priority| {
+                    let mut projected = food.clone();
+                    projections[food.identity().provider_id()].apply(&mut projected);
+                    ranker(&projected, query, priority)
+                });
+                callback
+            })
+        } else {
+            None
+        },
+    };
+    let groups = aggregate(foods, query, &local_ranking)
+        .into_iter()
+        .map(|group| {
+            let (primary, alternatives) = group.into_parts();
+            FoodGroup::new(
+                project(primary),
+                alternatives.into_iter().map(project).collect(),
+            )
+        })
+        .collect();
+    (groups, outcomes, next)
+}
+
+async fn run_batch(
+    operation: &Operation,
+    provider: &RegisteredProvider,
+    options: &ProviderOptions,
+    ids: &[String],
+) -> Vec<BatchItemOutcome> {
+    fn failed(error: SdkError) -> BatchItemOutcome {
+        BatchItemOutcome::Failed { error }
+    }
+
+    let child_options = || ProviderOptions {
+        cancellation: options.cancellation.child_token(),
+        ..options.clone()
+    };
+
+    let valid = |id: &str, mut outcome: BatchItemOutcome| {
+        if let BatchItemOutcome::Found { ref mut food } = outcome {
+            if food.identity().provider_id() != provider.info.id
+                || food.identity().external_id() != id
+            {
+                return failed(SdkError::new(ErrorCode::Parse));
+            }
+            options.projection.apply(food);
+        }
+        outcome
+    };
+    if provider.info.capabilities.batch_support() == BatchSupport::Native {
+        let max_size = provider
+            .info
+            .capabilities
+            .max_batch_size
+            .unwrap_or(DEFAULT_PAGE_SIZE);
+        let chunks = ids.chunks(max_size.get() as usize).map(|chunk| async {
+            let options = child_options();
+            match provider_call(operation, provider, &options.cancellation, || {
+                provider.provider.get_batch(chunk, &options)
+            })
+            .await
+            {
+                Ok(items) => {
+                    let expected: BTreeSet<_> = chunk.iter().map(String::as_str).collect();
+                    let mut by_id = BTreeMap::new();
+                    for item in items {
+                        let (id, outcome) = item.into_parts();
+                        if expected.contains(id.as_str()) {
+                            by_id
+                                .entry(id)
+                                .and_modify(|outcome| {
+                                    *outcome = failed(SdkError::new(ErrorCode::Parse))
+                                })
+                                .or_insert(outcome);
+                        }
+                    }
+                    chunk
+                        .iter()
+                        .map(|id| {
+                            by_id.remove(id).map_or_else(
+                                || failed(SdkError::new(ErrorCode::Parse)),
+                                |outcome| valid(id, outcome),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                }
+                Err(error) => vec![failed(error); chunk.len()],
+            }
+        });
+        return in_route_order(chunks, operation.config())
+            .await
+            .into_iter()
+            .flatten()
+            .collect();
+    }
+    let calls = ids.iter().map(|id| async {
+        let options = child_options();
+        match provider_call(operation, provider, &options.cancellation, || {
+            provider.provider.get_by_id(id, &options)
+        })
+        .await
+        {
+            Ok(Some(food)) => valid(
+                id,
+                BatchItemOutcome::Found {
+                    food: Box::new(food),
+                },
+            ),
+            Ok(None) => BatchItemOutcome::NotFound,
+            Err(error) => failed(error),
+        }
+    });
+    in_route_order(calls, operation.config()).await
+}

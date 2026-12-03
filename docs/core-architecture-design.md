@@ -149,6 +149,29 @@ Language and country preferences follow FR-038–041, including per-request over
 
 Local diagnostics can report provider selection, success/failure, error reason, known provider status and cache-hit information. Log levels: Debug, Info, Warning, Error and None. Warning is the default; lower levels can be enabled by the consumer. Diagnostics require no additional provider requests. Never log API keys or sensitive data. No telemetry, centralized tracking or mandatory transmission to OpenFood. Advanced custom logging and metrics (FR-044/045) are post-MVP.
 
+### Rust routing and transport conventions
+
+Client close cancels active operations and waits for their owned references to
+release. Cancellation of an individual provider call stays within that call.
+Before starting a queued call, the client checks that the registration is still
+enabled and has the expected generation. Replacing a provider therefore also
+invalidates its old search continuation. A cancellation from the caller ends
+the whole operation. Unrelated provider failures remain visible alongside
+successful responses.
+
+Search groups within the current page. Continuations carry only provider
+cursors and their registration generations. The aggregate total is available
+when deduplication is disabled and exactly one successful provider supplied an
+exact total. Grouping retains separate source records, and contradictory source
+identity or known manufacturer or brand evidence prevents GTIN grouping.
+Custom rankers score records as exposed by the active data projection.
+
+The native HTTP path uses Reqwest with Rustls and requires a Tokio runtime for
+networking. Browser HTTP uses Fetch and streams the response with cancellation.
+Both paths block automatic redirects and enforce the per-attempt response size
+cap. The client initializes the transport lazily, so local custom providers can
+run without initializing a network transport.
+
 ## Completion and follow-up
 
 All ten phase 4 design decisions are approved. This document does not implement production code, finalize public API signatures, establish measured performance targets or expand the approved MVP. Follow the approved functional and non-functional requirements and MVP scope. The next phase is 5. Common Data Model Specification.

@@ -27,6 +27,10 @@ impl FoodGroup {
     pub fn alternatives(&self) -> &[Food] {
         &self.alternatives
     }
+
+    pub fn into_parts(self) -> (Food, Vec<Food>) {
+        (self.primary, self.alternatives)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +199,10 @@ impl BatchItem {
 
     pub fn outcome(&self) -> &BatchItemOutcome {
         &self.outcome
+    }
+
+    pub fn into_parts(self) -> (String, BatchItemOutcome) {
+        (self.external_id, self.outcome)
     }
 }
 

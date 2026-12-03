@@ -73,8 +73,10 @@ impl FoodIdentity {
         external_id: impl Into<String>,
         gtin: Option<Gtin>,
     ) -> Result<Self, ModelError> {
+        let provider_id = provider_id.into();
+        Self::validate_provider_id(&provider_id)?;
         Ok(Self {
-            provider_id: required_text(provider_id.into(), "provider_id")?,
+            provider_id,
             external_id: required_text(external_id.into(), "external_id")?,
             gtin,
         })
@@ -82,6 +84,13 @@ impl FoodIdentity {
 
     pub fn provider_id(&self) -> &str {
         &self.provider_id
+    }
+
+    pub fn validate_provider_id(id: &str) -> Result<(), ModelError> {
+        if !is_valid_text(id) {
+            return Err(ModelError::InvalidText("provider_id"));
+        }
+        Ok(())
     }
 
     pub fn external_id(&self) -> &str {

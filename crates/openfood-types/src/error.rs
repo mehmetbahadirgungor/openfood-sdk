@@ -47,6 +47,11 @@ pub enum InvalidRequestReason {
     InvalidProviderId,
     DuplicateProvider,
     ConflictingProviderSelection,
+    UnknownProvider,
+    DisabledProvider,
+    NoEligibleProvider,
+    InvalidProviderDefaults,
+    MissingCustomRanker,
     InvalidExternalId,
     EmptyBatch,
     InvalidLanguage,
@@ -67,6 +72,11 @@ impl InvalidRequestReason {
             Self::ConflictingProviderSelection => {
                 "Provider selection conflicts with the lookup provider"
             }
+            Self::UnknownProvider => "The selected provider is not registered",
+            Self::DisabledProvider => "The selected provider is disabled",
+            Self::NoEligibleProvider => "No registered provider supports this request",
+            Self::InvalidProviderDefaults => "The provider defaults contain client-wide settings",
+            Self::MissingCustomRanker => "Custom ranking requires a ranking function",
             Self::InvalidExternalId => "External IDs require text without control characters",
             Self::EmptyBatch => "Batch lookup requires at least one external ID",
             Self::InvalidLanguage => "Language preferences require text without control characters",

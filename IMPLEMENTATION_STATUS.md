@@ -7,7 +7,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 |---|---|---|
 | M01 Project Foundation | Workspace and initial development infrastructure complete | Linux local checks passed. Hosted smoke run pending a platform-specific need. |
 | M02 Common Data Model | Shared Rust model and typed requests/results complete | Linux tests, coverage, audit and WASM compile passed. Provider mapping and language parity remain open. |
-| M03 Core Engine | Provider contract complete. Client, routing, HTTP and policies pending. | Native contract tests and WASM compile passed. Concrete transport runtime pending. |
+| M03 Core Engine | Provider contract, client registry, routing and HTTPS I/O implemented. Cache and resilience integration active. | Native suite and WASM compile/lint passed. Browser runtime and full policies pending. |
 | M04 Official Providers | Pending M03 | Pending |
 | M05 Rust SDK | Pending M04 | Pending |
 | M06 Dart and Flutter | Pending M05 | Pending |
@@ -72,14 +72,28 @@ remain separate acceptance gates.
   openfood-provider --summary-only` (98.82% reported line coverage) and
   `cargo audit --no-fetch --deny warnings` passed. The contract defines bounds
   and cancellation expectations. Actual I/O enforcement is M03-T03 work.
+- [M03-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/5) and
+  the transport portion of [M03-T03](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/6),
+  `Implement core routing, lifecycle, and secure HTTPS transports` — Registered
+  providers are isolated per client. Bounded asynchronous routing preserves
+  provider outcomes, record identity, grouping, per-provider pagination and
+  batch ordering. Independent review led to fixes for cancellation isolation,
+  queued requests against removed registrations, malformed batch responses and
+  invalid source identities. Actual HTTPS I/O now uses Reqwest/Rustls on native
+  and streaming Fetch on browser targets. The workspace suite passed 56 tests,
+  including 21 core tests and loopback TLS checks. `cargo llvm-cov --locked -p
+  openfood-core --summary-only` reported 94.41% line coverage on native code.
+  `cargo check` and Clippy passed with `--target wasm32-unknown-unknown --all-targets`.
+  `cargo audit --no-fetch --deny warnings` passed with webpki-roots 1.0.12
+  after resolving RustSec RUSTSEC-2026-0381. Fetch runtime behavior remains
+  unverified. The local browser harness needs the matching wasm-bindgen CLI.
 
 ## Next eligible work
 
-[M03-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/5), the
-client registry, lifecycle, routing and pagination, and independently eligible
-[M03-T03](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/6) transport
-work. M04 will validate the nutrient registry and scientific mappings against
-source datasets.
+[M03-T03](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/6) cache and
+resilience integration, request deadlines, rate limiting, circuit state,
+localization fallback and sanitized diagnostics. M04 will validate the nutrient
+registry and scientific mappings against source datasets.
 
 ## Hosted validation and recovery
 
