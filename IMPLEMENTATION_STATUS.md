@@ -10,7 +10,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
-| M06 Dart and Flutter | In progress | Native Dart bridge passed on Linux x86_64. Browser runtime, custom ranking, provider packages and standalone Flutter checks are open. |
+| M06 Dart and Flutter | In progress | Native Dart bridge passed on Linux x86_64 and browser bridge passed in Chromium. Custom ranking, provider packages and standalone Flutter checks are open. |
 | M07 Python | Pending M06 | Pending |
 | M08 JavaScript and TypeScript | Pending M06 | Pending |
 | M09 Swift | Pending M06 | Pending |
@@ -164,7 +164,7 @@ preserves the M02–M04 functional tests.
 
 ## M06 native Dart checkpoint
 
-`Build the native Dart SDK and custom-provider bridge` covers the Linux native
+`f322498` (`Build the native Dart SDK and custom-provider bridge`) covers the Linux native
 slice of M06-T01. It adds the provider-independent Rust bridge, generated FRB
 bindings and Dart `openfood` package, including typed food and nutrition,
 query configuration, four async retrieval operations, pagination, lifecycle,
@@ -191,14 +191,35 @@ for model fields backed by Rust `u64`.
   validation, avoid starting already-cancelled callbacks, and retain only
   the Rust continuation on nonterminal search pages. The native callback
   test exercises `u64::MAX` in both counts and nutrient source indexes.
-- Rust WASM compilation passed. Full browser execution of the binding,
-  official provider archives, a Rust-free consumer, full platform coverage,
-  and the standalone Flutter app remain open. The FR-015 Dart custom ranker
-  is pending. Built-in ranking uses the shared Rust implementation.
+- Official provider archives, a Rust-free consumer, full platform coverage,
+  and the standalone Flutter app remain open. The FR-015 Dart custom ranker is
+  pending. Built-in ranking uses the shared Rust implementation.
+
+## M06 browser checkpoint
+
+`Run the production Dart bridge in Chromium` covers the browser execution
+slice of M06-T01 and NFR-004–005 and NFR-019–022. It adds a static
+WebAssembly bootstrap using programmatic asynchronous Dart loading and keeps
+the Rust client and its futures on the originating browser context.
+
+- `WASM_BINDGEN=target/openfood-tools/wasm-bindgen-0.2.130/bin/wasm-bindgen
+  bash scripts/test/dart-browser.sh` passed with stable Rust 1.96.0, Dart
+  3.15.0-122.0.dev and Chromium 158.0.8127.107. The release WASM ran eight
+  concurrent requests, exact `u64::MAX` counters, two-page continuations,
+  Dart and Rust cancellation, provider removal, close and client isolation.
+  The test served static assets on loopback under a policy that enabled WASM
+  compilation and restricted scripts and requests to the app's origin.
+- `cargo clippy --locked -p openfood-dart-bridge --target wasm32-unknown-unknown
+  --lib -- -D warnings` and the 15-test native Dart regression passed.
+- Independent review reproduced the smoke test in a real-time browser session
+  and confirmed that a virtual-time DOM snapshot exits before the async bridge
+  finishes. The committed runner waits for a bounded terminal result.
+- Firefox, Flutter Web, minimum supported runtime versions, and installed
+  provider packages are separate validation gates.
 
 ## Next eligible work
 
-Continue M06-T01 with production browser execution and FR-015. Follow with
+Continue M06-T01 with FR-015. Follow with
 independently installable provider packages, Rust-free installation and the
 standalone Flutter application. Reuse the binding PoC's feasibility evidence
 and validate production behavior separately.

@@ -14,6 +14,7 @@ flutter_rust_bridge_codegen generate \
     --rust-output "$root/bindings/dart/src/frb_generated.rs" \
     --dart-root "$root/packages/dart/openfood" \
     --dart-output "$root/packages/dart/openfood/lib/src/generated" \
+    --wasm-bindgen-name openfood_dart_wasm \
     --no-auto-upgrade-dependency \
     --no-build-runner \
     --no-dart-fix \

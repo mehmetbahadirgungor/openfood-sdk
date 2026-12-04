@@ -5,7 +5,8 @@ import 'dart:convert';
 
 import 'src/generated/api.dart' as wire;
 import 'src/generated/frb_generated.dart' show RustLib;
-import 'src/library_web.dart' if (dart.library.io) 'src/library_native.dart';
+import 'src/library_native.dart'
+    if (dart.library.js_interop) 'src/library_web.dart';
 import 'src/models.dart';
 
 export 'src/models.dart' hide ModelCodec;

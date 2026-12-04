@@ -959,7 +959,7 @@ class RustLibWire implements BaseWire {
       );
 }
 
-@JS('wasm_bindgen')
+@JS('openfood_dart_wasm')
 external RustLibWasmModule get wasmModule;
 
 @JS()

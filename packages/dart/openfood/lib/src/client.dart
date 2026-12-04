@@ -13,9 +13,7 @@ Future<void> _initializeBridge(String? path) async {
     }
     return existing;
   }
-  final initialization = RustLib.init(
-    externalLibrary: path == null ? null : openNativeLibrary(path),
-  );
+  final initialization = _loadBridge(path);
   _bridgeInitialization = initialization;
   _loadedNativeLibrary = path;
   try {
@@ -26,6 +24,9 @@ Future<void> _initializeBridge(String? path) async {
     rethrow;
   }
 }
+
+Future<void> _loadBridge(String? path) async =>
+    RustLib.init(externalLibrary: await loadOpenFoodLibrary(path));
 
 enum ClientLifecycle { created, active, closing, closed }
 

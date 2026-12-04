@@ -39,5 +39,19 @@ passed to the original search. Inspect `providerResults` on search and lookup
 results for source-specific errors and counts. Unsigned 64-bit counts and
 source indexes use `BigInt` to preserve precision on native and browser Dart.
 
+## Browser setup
+
+Build the release bridge for `wasm32-unknown-unknown`, then generate browser
+assets from `target/wasm32-unknown-unknown/release/openfood_dart_bridge.wasm`
+with `wasm-bindgen` 0.2.130 and `--target web`. Copy the generated JavaScript and
+WASM beside `web/openfood_bootstrap.mjs` in your app's static files. Import that
+module and await its `ready` promise before starting the Dart or Flutter app.
+Call `OpenFoodClient.create()` without a native library path in the app.
+
+Run `bash scripts/test/dart-browser.sh` from the repository root to build the
+assets and exercise them in Chromium against an offline Dart provider. The
+test uses a content security policy that permits WebAssembly compilation and
+limits scripts and network requests to the app's origin.
+
 See the [implementation ledger](../../../IMPLEMENTATION_STATUS.md) for verified
 platforms and remaining distribution gates.

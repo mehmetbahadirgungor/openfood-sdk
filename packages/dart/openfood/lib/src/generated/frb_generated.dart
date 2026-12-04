@@ -71,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
         stem: 'openfood_dart_bridge',
         ioDirectory: '../../../bindings/dart/target/release/',
         webPrefix: 'pkg/',
-        wasmBindgenName: 'wasm_bindgen',
+        wasmBindgenName: 'openfood_dart_wasm',
       );
 }
 
