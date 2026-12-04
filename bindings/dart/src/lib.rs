@@ -6,4 +6,6 @@ mod frb_generated;
 mod handle;
 mod provider;
 mod ranking;
+#[cfg(target_arch = "wasm32")]
+mod web_provider;
 mod wire;

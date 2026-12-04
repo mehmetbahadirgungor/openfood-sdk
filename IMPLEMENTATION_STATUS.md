@@ -10,7 +10,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
-| M06 Dart and Flutter | In progress | Dart core passed on Linux x86_64 and Chromium. Independent Linux provider archives passed for Dart VM and standalone AOT. The Linux Flutter example passed with an offline Dart provider. Browser provider packages and the remaining platform checks are open. |
+| M06 Dart and Flutter | In progress | Independent provider archives passed in Linux Dart VM and AOT and in Chromium and Firefox. The Linux Flutter checkout example passed. Flutter prebuilt package integration and the remaining platform checks are open. |
 | M07 Python | Pending M06 | Pending |
 | M08 JavaScript and TypeScript | Pending M06 | Pending |
 | M09 Swift | Pending M06 | Pending |
@@ -288,7 +288,7 @@ serialized source limits can be loaded without leaking storage.
 
 ## M06 prebuilt native Dart packages
 
-`Install independent Dart provider archives on Linux` adds `openfood_off`
+`962da8a` (`Install independent Dart provider archives on Linux`) adds `openfood_off`
 and `openfood_usda` as separate packages and loads their versioned native
 libraries into one Dart client. The Linux x86_64 prebuilt core is available
 without either provider. In a compiled Dart application, the runtime loads
@@ -313,11 +313,34 @@ native release path still requires separate validation.
   shared HTTP transport. Firefox, Flutter Web, release Flutter package
   integration, mobile devices, and the remaining native target matrix are open.
 
+## M06 independent Dart Web provider packages
+
+`Install independent Dart provider modules in browsers` adds compiled WebAssembly
+modules and a separate static bootstrap to each official provider package. The
+native loader and browser bridge now use the same bounded, versioned provider
+frames and host HTTP policies. USDA Web registration requires a consumer-operated
+HTTPS endpoint that supplies its own upstream credentials.
+
+- `WASM_BINDGEN=target/openfood-tools/wasm-bindgen-0.2.130/bin/wasm-bindgen
+  FIREFOX_BIN=/usr/bin/firefox bash scripts/test/dart-packages.sh --web` passed.
+  Chromium 158.0.8127.107 and Firefox 161.0.1 loaded the SDK assets from the
+  three installed Pub archives. The fixture verified OFF-only registration,
+  deferred USDA loading, successful lookup with each module, an explicit zero
+  nutrient, Fetch abort on cancellation and independent removal. Provider
+  responses came from existing checked-in fixtures.
+- `bash scripts/test/rust.sh` passed 115 tests and one doctest with formatting,
+  strict Clippy and native builds. The three native provider library checks,
+  17 Dart VM regression tests, focused WASM Clippy and `cargo audit --no-fetch`
+  also passed. The archive check reran the Linux VM and standalone AOT consumers.
+- Agent-authored common host and Web guest changes were reviewed against the
+  integrated trace and test results. The browser site used the tested restrictive
+  CSP. Real browser endpoint CORS, Flutter archive integration, other native
+  targets and mobile devices remain separate gates.
+
 ## Next eligible work
 
-Continue with separately loaded browser provider packages, then validate the
-standalone Flutter app using the prebuilt packages. Reuse the binding PoC's
-feasibility evidence and validate production behavior separately.
+Validate the standalone Flutter app using the prebuilt packages. Reuse the
+binding PoC's feasibility evidence and validate production behavior separately.
 
 ## Hosted validation and recovery
 

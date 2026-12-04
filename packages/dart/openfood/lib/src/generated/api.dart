@@ -6,7 +6,7 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `new`, `page_result`
+// These functions are ignored because they are not marked as `pub`: `new`, `page_result`, `register_installed_provider`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 BridgeClient bridgeClientCreate({BridgeClientConfig? config}) =>
@@ -78,6 +78,18 @@ Future<void> bridgeClientRegisterNativeProvider({
   client: client,
   id: id,
   libraryPath: libraryPath,
+  configurationJson: configurationJson,
+  config: config,
+);
+
+Future<void> bridgeClientRegisterWebProvider({
+  required BridgeClient client,
+  required String id,
+  required String configurationJson,
+  BridgeProviderConfig? config,
+}) => RustLib.instance.api.crateApiBridgeClientRegisterWebProvider(
+  client: client,
+  id: id,
   configurationJson: configurationJson,
   config: config,
 );

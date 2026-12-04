@@ -19,5 +19,10 @@ serde_json.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 openfood-provider-native = { path = "../provider-native" }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "=0.3.107"
+openfood-provider-wire = { path = "../provider-wire" }
+wasm-bindgen = "=0.2.130"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

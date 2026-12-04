@@ -52,4 +52,11 @@ final class OpenFoodFactsProvider extends NativeFoodProvider {
       },
     };
   }
+
+  /// Uses the browser's User-Agent and the separately loaded OFF Web module.
+  static WebFoodProvider forWeb({Uri? productBase, Uri? searchBase}) =>
+      WebFoodProvider(
+        id: 'off',
+        configuration: _configuration('OpenFood Web', productBase, searchBase),
+      );
 }

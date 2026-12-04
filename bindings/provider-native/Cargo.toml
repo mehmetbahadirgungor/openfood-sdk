@@ -7,7 +7,6 @@ license.workspace = true
 publish = false
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-futures.workspace = true
 libloading = "=0.8.9"
 openfood-provider.workspace = true
 openfood-provider-wire = { path = "../provider-wire" }
@@ -16,5 +15,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+futures.workspace = true
 http.workspace = true
 openfood.workspace = true

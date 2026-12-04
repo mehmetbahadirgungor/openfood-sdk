@@ -22,3 +22,8 @@ compatible endpoints, pass both `productBase` and `searchBase` as HTTPS URIs.
 The provider uses the client's shared HTTP transport and quotas. Use
 `OpenFoodFactsProvider(libraryPath: ..., userAgent: ...)` when you deploy the
 trusted native library at an explicit path.
+
+On Web, stage the package's Web assets alongside the core assets and await
+the `ready` promise exported by `openfood_off_bootstrap.mjs`. Register
+`OpenFoodFactsProvider.forWeb()` with the same client. The browser controls the
+User-Agent, and endpoints must allow the application's origin through CORS.

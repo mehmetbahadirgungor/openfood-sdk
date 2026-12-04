@@ -131,6 +131,12 @@ final class OpenFoodClient {
         configurationJson: provider._configurationJson,
         config: wireConfig,
       ),
+      WebFoodProvider() => wire.bridgeClientRegisterWebProvider(
+        client: _bridge,
+        id: provider.id,
+        configurationJson: provider._configurationJson,
+        config: wireConfig,
+      ),
     };
   });
 

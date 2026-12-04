@@ -67,10 +67,16 @@ WASM beside `web/openfood_bootstrap.mjs` in your app's static files. Import that
 module and await its `ready` promise before starting the Dart or Flutter app.
 Call `OpenFoodClient.create()` without a native library path in the app.
 
+For installed providers, place each selected package's Web assets in the same
+directory as the core bootstrap. Import its module and await `ready` before
+registering its Dart provider descriptor. Each provider is loaded separately.
+
 Run `bash scripts/test/dart-browser.sh` from the repository root to build the
 assets and exercise them in Chromium against an offline Dart provider. The
 test uses a content security policy that permits WebAssembly compilation and
 limits scripts and network requests to the app's origin.
+Use `bash scripts/test/dart-packages.sh --web` to verify installed archives
+with both official providers. Set `FIREFOX_BIN` to enable the Firefox check.
 
 See the [implementation ledger](../../../IMPLEMENTATION_STATUS.md) for verified
 platforms and remaining distribution gates.

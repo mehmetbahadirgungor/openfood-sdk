@@ -33,4 +33,10 @@ final class UsdaProvider extends NativeFoodProvider {
     package: 'openfood_usda',
     stem: 'openfood_usda_native',
   );
+
+  /// Uses an HTTPS proxy that supplies its own FoodData Central credentials.
+  static WebFoodProvider proxyForWeb({required Uri baseUrl}) => WebFoodProvider(
+    id: 'usda',
+    configuration: {'access': 'proxy', 'base_url': baseUrl.toString()},
+  );
 }

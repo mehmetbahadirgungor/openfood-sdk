@@ -1146,10 +1146,13 @@ version = "0.1.0"
 dependencies = [
  "flutter_rust_bridge",
  "futures",
+ "js-sys",
  "openfood",
  "openfood-provider-native",
+ "openfood-provider-wire",
  "serde",
  "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1176,6 +1179,16 @@ dependencies = [
  "openfood-types",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "openfood-off-web"
+version = "0.1.0"
+dependencies = [
+ "openfood-off",
+ "openfood-provider-web",
+ "serde",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1220,6 +1233,18 @@ dependencies = [
  "openfood-types",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "openfood-provider-web"
+version = "0.1.0"
+dependencies = [
+ "openfood-provider",
+ "openfood-provider-wire",
+ "openfood-types",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1270,6 +1295,16 @@ dependencies = [
  "openfood-usda",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "openfood-usda-web"
+version = "0.1.0"
+dependencies = [
+ "openfood-provider-web",
+ "openfood-usda",
+ "serde",
+ "wasm-bindgen",
 ]
 
 [[package]]

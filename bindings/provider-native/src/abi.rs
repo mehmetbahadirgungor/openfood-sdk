@@ -1,10 +1,10 @@
-use std::{io, num::NonZeroU64, ptr, slice};
+use std::{num::NonZeroU64, ptr, slice};
 
 use openfood_provider_wire::ProviderManifest;
 use openfood_types::{ErrorCode, SdkError};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-pub(crate) const MAX_PACKET_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) use openfood_provider_wire::codec::{MAX_PACKET_BYTES, encode};
 pub(crate) const SUCCESS: u32 = 0;
 pub(crate) const FAILURE: u32 = 1;
 
@@ -100,26 +100,4 @@ pub(crate) unsafe fn packet<'a>(data: *const u8, len: usize) -> Result<&'a [u8],
 
 pub(crate) fn decode<T: DeserializeOwned>(input: &[u8]) -> Result<T, SdkError> {
     serde_json::from_slice(input).map_err(|_| SdkError::new(ErrorCode::Parse))
-}
-
-pub(crate) fn encode(value: &impl Serialize) -> Result<Vec<u8>, SdkError> {
-    struct Bounded(Vec<u8>);
-
-    impl io::Write for Bounded {
-        fn write(&mut self, chunk: &[u8]) -> io::Result<usize> {
-            if chunk.len() > MAX_PACKET_BYTES.saturating_sub(self.0.len()) {
-                return Err(io::Error::other("provider packet is too large"));
-            }
-            self.0.extend_from_slice(chunk);
-            Ok(chunk.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    let mut bytes = Bounded(Vec::new());
-    serde_json::to_writer(&mut bytes, value).map_err(|_| SdkError::new(ErrorCode::Parse))?;
-    Ok(bytes.0)
 }

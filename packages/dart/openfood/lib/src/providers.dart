@@ -113,6 +113,18 @@ base class NativeFoodProvider extends ProviderRegistration {
   }
 }
 
+/// Registration for a provider module loaded by the application's Web bootstrap.
+final class WebFoodProvider extends ProviderRegistration {
+  WebFoodProvider({
+    required this.id,
+    required Map<String, Object?> configuration,
+  }) : _configurationJson = jsonEncode(configuration);
+
+  @override
+  final String id;
+  final String _configurationJson;
+}
+
 /// Implement the operations declared in [capabilities].
 ///
 /// Async operations may overlap. Observe the supplied cancellation signal when

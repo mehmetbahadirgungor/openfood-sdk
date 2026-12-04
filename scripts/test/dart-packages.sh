@@ -3,6 +3,12 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
+web=false
+case "${1:-}" in
+    '') ;;
+    --web) web=true ;;
+    *) printf '%s\n' 'Usage: dart-packages.sh [--web]' >&2; exit 2 ;;
+esac
 if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     printf '%s\n' 'The Dart archive smoke test currently builds Linux x86_64 packages.' >&2
     exit 1
@@ -15,6 +21,15 @@ if [[ "$core_dependencies" == *'openfood-off '* || "$core_dependencies" == *'ope
 fi
 cargo build --locked --release -p openfood-dart-bridge -p openfood-off-native -p openfood-usda-native
 target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
+if [[ $web == true ]]; then
+    bindgen=${WASM_BINDGEN:-wasm-bindgen}
+    if [[ $("$bindgen" --version) != 'wasm-bindgen 0.2.130' ]]; then
+        printf '%s\n' 'Dart Web requires wasm-bindgen 0.2.130.' >&2
+        exit 1
+    fi
+    cargo build --locked --release --target wasm32-unknown-unknown \
+        -p openfood-dart-bridge -p openfood-off-web -p openfood-usda-web
+fi
 
 work=$(mktemp -d)
 registry_pid=
@@ -40,18 +55,24 @@ if [[ ! -x "$dart_vm" ]]; then
 fi
 
 archive() {
-    local name=$1 stem=$2 stage="$work/staging/$1"
+    local name=$1 stem=$2 web_stem=$3 stage="$work/staging/$1"
     mkdir -p "$stage/lib/src/native/linux_x64"
     cp -R "$root/packages/dart/$name/lib/." "$stage/lib/"
     cp "$root/packages/dart/$name/README.md" "$root/packages/dart/$name/pubspec.yaml" \
         "$root/LICENSE-APACHE" "$root/LICENSE-MIT" "$stage/"
     cp "$target/release/lib$stem.so" "$stage/lib/src/native/linux_x64/"
+    if [[ $web == true ]]; then
+        mkdir -p "$stage/web"
+        "$bindgen" --target web --no-typescript --out-dir "$stage/web" \
+            "$target/wasm32-unknown-unknown/release/$web_stem.wasm"
+        cp "$root/packages/dart/$name/web/"*.mjs "$stage/web/"
+    fi
     tar -czf "$work/archives/$name.tar.gz" -C "$stage" .
 }
 
-archive openfood openfood_dart_bridge
-archive openfood_off openfood_off_native
-archive openfood_usda openfood_usda_native
+archive openfood openfood_dart_bridge openfood_dart_bridge
+archive openfood_off openfood_off_native openfood_off_web
+archive openfood_usda openfood_usda_native openfood_usda_web
 
 (
     cd "$root/packages/dart/openfood"
@@ -129,3 +150,40 @@ done
     ./openfood_consumer
     printf '%s\n' 'PASS standalone Dart AOT bundle with prebuilt SDK libraries'
 )
+
+if [[ $web == true ]]; then
+    site="$work/site"
+    mkdir -p "$site/pkg"
+    cp "$root/tests/integration/dart-packages/web.dart" "$work/providers/bin/web.dart"
+    cp "$root/packages/dart/openfood/test/browser/index.html" "$site/"
+    cp "$root/tests/integration/dart-packages/web_start.mjs" "$site/start.mjs"
+    cp "$root/tests/fixtures/off/product.json" "$root/tests/fixtures/usda/foundation-detail.json" "$site/"
+
+    python3 - "$work/providers/.dart_tool/package_config.json" "$site/pkg" <<'PY'
+import json
+from pathlib import Path
+from shutil import copy2
+import sys
+from urllib.parse import unquote, urljoin, urlparse
+
+config, static_assets = map(Path, sys.argv[1:])
+packages = {entry['name']: entry['rootUri'] for entry in json.loads(config.read_text())['packages']}
+for name in ('openfood', 'openfood_off', 'openfood_usda'):
+    root = Path(unquote(urlparse(urljoin(config.as_uri(), packages[name])).path))
+    for artifact in (root / 'web').iterdir():
+        copy2(artifact, static_assets / artifact.name)
+PY
+    (
+        cd "$work/providers"
+        export PATH="$work/tools"
+        export PUB_HOSTED_URL="$registry" PUB_CACHE="$work/pub-cache"
+        export NO_PROXY=127.0.0.1
+        "$dart_vm" compile js --no-source-maps -O2 -o "$site/main.dart.js" bin/web.dart
+    )
+    python3 "$root/tests/integration/dart-packages/browser.py" "$site" "${CHROMIUM_BIN:-chromium}" \
+        'PASS independent OFF and USDA Dart Web archives' chromium
+    if [[ -n ${FIREFOX_BIN:-} ]]; then
+        python3 "$root/tests/integration/dart-packages/browser.py" "$site" "$FIREFOX_BIN" \
+            'PASS independent OFF and USDA Dart Web archives' firefox
+    fi
+fi

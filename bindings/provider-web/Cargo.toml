@@ -1,0 +1,15 @@
+[package]
+name = "openfood-provider-web"
+description = "WebAssembly provider ABI for independently built OpenFood adapters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+openfood-provider.workspace = true
+openfood-provider-wire = { path = "../provider-wire" }
+openfood-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen = "=0.2.130"

@@ -8,12 +8,10 @@ publish = false
 
 [dependencies]
 base64 = "0.23.1"
+futures.workspace = true
 http.workspace = true
 openfood-provider.workspace = true
 openfood-types.workspace = true
 serde.workspace = true
-url.workspace = true
-
-[dev-dependencies]
-futures.workspace = true
 serde_json.workspace = true
+url.workspace = true

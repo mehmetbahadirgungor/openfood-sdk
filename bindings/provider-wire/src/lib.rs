@@ -5,7 +5,9 @@
 use openfood_provider::{FoodProvider, ProviderCapabilities, ProviderLimits};
 use serde::{Deserialize, Serialize};
 
+pub mod codec;
 pub mod driver;
+pub mod host;
 pub mod operation;
 pub mod transport;
 

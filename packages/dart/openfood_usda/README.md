@@ -22,3 +22,9 @@ Use `UsdaProvider.proxyFromPackage` with an HTTPS `baseUrl` for a compatible,
 consumer-operated FoodData Central v1 endpoint. The proxy supplies its own
 upstream credentials. The `UsdaProvider` and `UsdaProvider.withProxy`
 constructors also accept an explicit path to a trusted native library.
+
+On Web, stage the package's Web assets alongside the core assets and await
+the `ready` promise exported by `openfood_usda_bootstrap.mjs`. Register
+`UsdaProvider.proxyForWeb(baseUrl: ...)` with a compatible HTTPS endpoint.
+Configure that endpoint to allow the application's origin through CORS and
+keep its upstream credentials on the server.

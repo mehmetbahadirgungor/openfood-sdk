@@ -17,6 +17,7 @@ export CARGO_TARGET_DIR="$root/target"
 cargo package --locked --workspace --exclude openfood-provider-live-checks \
     --exclude openfood-dart-bridge --exclude openfood-provider-native \
     --exclude openfood-off-native --exclude openfood-usda-native \
+    --exclude openfood-provider-web --exclude openfood-off-web --exclude openfood-usda-web \
     --exclude openfood-provider-wire --allow-dirty
 
 package_test=$(mktemp -d)
