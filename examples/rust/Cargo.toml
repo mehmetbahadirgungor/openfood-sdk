@@ -1,0 +1,9 @@
+[package]
+name = "openfood-rust-example"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+futures = "0.3.33"
+openfood = { path = "../../crates/openfood" }

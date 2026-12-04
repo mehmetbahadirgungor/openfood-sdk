@@ -9,8 +9,8 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M02 Common Data Model | Shared Rust model and typed requests/results complete | Linux tests, coverage, audit and WASM compile passed. Provider mapping and language parity remain open. |
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
-| M05 Rust SDK | Next | Standalone consumer and package compatibility pending |
-| M06 Dart and Flutter | Pending M05 | Pending |
+| M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
+| M06 Dart and Flutter | Next | Bridge, package and standalone Flutter checks pending |
 | M07 Python | Pending M06 | Pending |
 | M08 JavaScript and TypeScript | Pending M06 | Pending |
 | M09 Swift | Pending M06 | Pending |
@@ -141,11 +141,34 @@ test alongside the existing WASM-local provider evidence.
   Real browser transport against the provider endpoints and final release
   platform checks remain open.
 
+## M05 checkpoint
+
+[M05-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/9),
+`Expose the public Rust SDK and verify its crate archives` — The `openfood`
+facade exposes the native async client, typed model and provider contract.
+The official providers are independent dependencies. This covers the Rust API
+and distribution portions of NFR-019–022, NFR-023–028 and NFR-029–034 and
+preserves the M02–M04 functional tests.
+
+- `bash scripts/test/rust.sh` passed 94 offline tests and one facade doctest.
+- `RUSTDOCFLAGS='-D warnings' cargo doc --locked -p openfood --no-deps`,
+  facade WASM Clippy, and `cargo audit --no-fetch --deny warnings` passed.
+- `bash scripts/test/rust-packages.sh` verified six Cargo archives. A clean,
+  offline Rust consumer using the extracted facade and no official provider
+  printed `Oats [pantry]`. A separate fixture check installed the two extracted
+  provider archives and registered them with the same core. The facade's
+  dependency graph contains neither official provider. Package fixture tests
+  are workspace-only. Optional registry metadata and the full native matrix
+  remain release checks.
+- The standalone source example also printed `Oats [pantry]`.
+
 ## Next eligible work
 
-M05-T01, the public Rust facade and standalone consumer validation. Preserve
-the native async signatures and independent provider crates. Validate the
-facade and providers from actual crate archives before M06 Dart/Flutter.
+M06-T01, the production Flutter Rust Bridge core and Dart custom-provider
+contract on native and browser configurations. Follow with independently
+installable provider packages, Rust-free installation and the standalone
+Flutter application. Reuse the binding PoC's feasibility evidence and
+validate production behavior separately.
 
 ## Hosted validation and recovery
 

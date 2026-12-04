@@ -13,6 +13,14 @@ workspace commands exclude the experiments, which have their own environments.
 The Production Rust GitHub Actions workflow uses the same script and supports
 manual dispatch.
 
+## Rust SDK
+
+See the [Rust API guide](crates/openfood/README.md) and run the standalone
+offline consumer with `cargo run --manifest-path examples/rust/Cargo.toml`.
+The [Open Food Facts](crates/providers/openfood-off/README.md) and
+[USDA FoodData Central](crates/providers/openfood-usda/README.md) adapters
+can be installed independently.
+
 ## Licensing
 
 The SDK is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).

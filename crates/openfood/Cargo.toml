@@ -1,0 +1,12 @@
+[package]
+name = "openfood"
+description = "Provider-independent Rust SDK for food and nutrition data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme = "README.md"
+
+[dependencies]
+openfood-core.workspace = true
+openfood-provider.workspace = true
+openfood-types.workspace = true
