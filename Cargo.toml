@@ -2,6 +2,10 @@
 resolver = "3"
 members = [
     "bindings/dart",
+    "bindings/provider-native",
+    "bindings/provider-native/off",
+    "bindings/provider-native/usda",
+    "bindings/provider-wire",
     "crates/openfood",
     "crates/openfood-core",
     "crates/openfood-provider",

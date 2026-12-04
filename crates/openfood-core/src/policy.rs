@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     future::Future,
     sync::{
@@ -58,7 +59,7 @@ pub(crate) struct ProviderPolicy {
 struct Quotas {
     consumer: RateLimiter,
     provider: RateLimiter,
-    endpoints: BTreeMap<&'static str, RateLimiter>,
+    endpoints: BTreeMap<Cow<'static, str>, RateLimiter>,
 }
 
 impl ProviderPolicy {
@@ -70,7 +71,7 @@ impl ProviderPolicy {
         let endpoints = limits
             .endpoint_quotas
             .iter()
-            .map(|(&id, value)| Ok((id, RateLimiter::new(Some(quota(*value)?)))))
+            .map(|(id, value)| Ok((id.clone(), RateLimiter::new(Some(quota(*value)?)))))
             .collect::<Result<_, SdkError>>()?;
         Ok(Self {
             config,
@@ -129,7 +130,7 @@ impl ProviderPolicy {
 
     pub(crate) async fn wait_for_quota(
         &self,
-        scope: Option<&'static str>,
+        scope: Option<&str>,
         network: bool,
         budget: &Budget,
         token: &CancellationToken,
@@ -180,7 +181,7 @@ impl ProviderPolicy {
         }
     }
 
-    pub(crate) fn observe_retry_after(&self, scope: Option<&'static str>, failure: &SdkError) {
+    pub(crate) fn observe_retry_after(&self, scope: Option<&str>, failure: &SdkError) {
         if let Some(delay) = upstream_retry_after(failure) {
             let now = self.now();
             let mut quotas = self.quotas.lock().expect("quota lock poisoned");

@@ -15,7 +15,9 @@ fi
 
 export CARGO_TARGET_DIR="$root/target"
 cargo package --locked --workspace --exclude openfood-provider-live-checks \
-    --exclude openfood-dart-bridge --allow-dirty
+    --exclude openfood-dart-bridge --exclude openfood-provider-native \
+    --exclude openfood-off-native --exclude openfood-usda-native \
+    --exclude openfood-provider-wire --allow-dirty
 
 package_test=$(mktemp -d)
 trap 'rm -rf -- "$package_test"' EXIT

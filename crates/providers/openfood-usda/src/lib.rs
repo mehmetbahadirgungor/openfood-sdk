@@ -260,7 +260,7 @@ impl FoodProvider for UsdaProvider {
         };
         if demo {
             limits.endpoint_quotas.insert(
-                QUOTA_SCOPE,
+                QUOTA_SCOPE.into(),
                 RequestQuota {
                     max_attempts: NonZeroU32::new(50).unwrap(),
                     window: Duration::from_secs(86_400),

@@ -108,7 +108,7 @@ impl FoodProvider for Fixture {
             remaining_quota_window: shared_http.then_some(Duration::from_secs(10)),
             endpoint_quotas: if shared_http {
                 BTreeMap::from([(
-                    "lookup",
+                    "lookup".into(),
                     RequestQuota {
                         max_attempts: NonZeroU32::new(2).unwrap(),
                         window: Duration::from_secs(10),

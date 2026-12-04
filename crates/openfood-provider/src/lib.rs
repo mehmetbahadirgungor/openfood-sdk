@@ -4,13 +4,14 @@
 
 mod http;
 
-use std::{collections::BTreeMap, fmt, num::NonZeroU32, time::Duration};
+use std::{borrow::Cow, collections::BTreeMap, fmt, num::NonZeroU32, time::Duration};
 
 pub use async_trait::async_trait;
 pub use http::*;
 use openfood_types::{
     BatchItem, ErrorCode, Food, FoodProjection, Gtin, LanguageFallback, SdkError, SearchFilters,
 };
+use serde::{Deserialize, Serialize};
 pub use tokio_util::sync::CancellationToken;
 
 /// Shared provider ownership on native targets.
@@ -44,7 +45,7 @@ pub enum BatchSupport {
     Unsupported,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilterCapabilities {
     pub brand: bool,
     pub category: bool,
@@ -61,14 +62,14 @@ impl FilterCapabilities {
 }
 
 /// Preferences a provider can apply to its data retrieval.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalizationCapabilities {
     pub language: bool,
     pub country: bool,
 }
 
 /// Permissions granted by the provider's data access and retention terms.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderRestrictions {
     pub allow_caching: bool,
     pub allow_raw_data: bool,
@@ -76,18 +77,18 @@ pub struct ProviderRestrictions {
 }
 
 /// A maximum number of actual attempts in a provider-defined time window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestQuota {
     pub max_attempts: NonZeroU32,
     pub window: Duration,
 }
 
 /// Source limits for the access scope held by one provider registration.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderLimits {
     pub max_cache_ttl: Option<Duration>,
     pub quota: Option<RequestQuota>,
-    pub endpoint_quotas: BTreeMap<&'static str, RequestQuota>,
+    pub endpoint_quotas: BTreeMap<Cow<'static, str>, RequestQuota>,
     /// Hold off physical attempts when the source reports zero `X-RateLimit-Remaining`.
     pub remaining_quota_window: Option<Duration>,
     /// Calls using the shared transport are counted and retried at the actual HTTP attempt level.
@@ -95,7 +96,7 @@ pub struct ProviderLimits {
 }
 
 /// Supported operations, upstream features, and provider-wide constraints.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderCapabilities {
     pub text_search: bool,
     pub barcode_lookup: bool,

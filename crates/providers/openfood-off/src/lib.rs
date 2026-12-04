@@ -166,7 +166,10 @@ impl FoodProvider for OpenFoodFacts {
             window: Duration::from_secs(60),
         };
         ProviderLimits {
-            endpoint_quotas: BTreeMap::from([(PRODUCT, quota(15)), (SEARCH, quota(10))]),
+            endpoint_quotas: BTreeMap::from([
+                (PRODUCT.into(), quota(15)),
+                (SEARCH.into(), quota(10)),
+            ]),
             shared_http: true,
             ..ProviderLimits::default()
         }

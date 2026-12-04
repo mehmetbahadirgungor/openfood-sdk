@@ -240,7 +240,7 @@ applies during ranking and the Dart bridge drains callback replies safely.
 
 ## M06 standalone Linux Flutter checkpoint
 
-`Add the standalone Flutter pantry example` adds a separate Flutter app under
+`b42ccae` (`Add the standalone Flutter pantry example`) adds a separate Flutter app under
 `examples/flutter`. It uses the production Dart package by path, loads the
 compiled Linux bridge, and registers an offline Dart provider. It shows
 typed search, nutrition and provider outcomes, follows pagination, handles
@@ -253,6 +253,31 @@ found and missing ID lookups, cancels requests and closes its client.
 - Verified for Linux x86_64 with a checkout dependency. A clean installed
   consumer with packaged official providers, Firefox and Flutter Web
   validation, and mobile validation remain open.
+
+## M06 independent native provider libraries
+
+`Load independent native OFF and USDA provider libraries` adds a versioned
+provider boundary for FR-018–024 and NFR-019–022. Each provider library owns its
+handles, marshals canonical records and typed errors, and has no dependency on
+the host core or the other provider. The existing host transport remains
+responsible for physical HTTPS, cancellations, retries, rate limits, and
+response caps. The common provider contract now supports owned quota names so
+serialized source limits can be loaded without leaking storage.
+
+- `bash scripts/test/rust.sh` passed 115 workspace tests, one doctest, strict
+  Clippy, formatting and build. Eleven new wire tests cover projected values,
+  batching, exact transport bytes, invalid versions and frames, and cancellation.
+- `bash scripts/test/provider-native.sh` built separate OFF and USDA libraries
+  and passed both offline dynamic-library tests on Linux x86_64. A single client
+  verified source-specific quotas, OFF barcode lookup, USDA detail with an
+  explicit zero and raw provenance, USDA batch outcomes, and cancellation after
+  provider removal. `cargo check --locked -p openfood-provider-wire
+  -p openfood-provider-native --target wasm32-unknown-unknown --all-targets`
+  passed the portable wire build. `cargo audit --no-fetch` passed.
+- Independent review informed stronger handle cleanup after malformed frames,
+  replay rejection, cancellation ordering and closing a handle whose manifest
+  is incompatible. Dart package delivery, browser provider delivery and the
+  platform matrix remain open.
 
 ## Next eligible work
 

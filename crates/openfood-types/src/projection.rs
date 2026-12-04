@@ -36,7 +36,7 @@ pub enum FoodField {
 }
 
 /// Resolved projection that can be shared by the SDK and providers with upstream field selection.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FoodProjection {
     profile: DataProfile,
     fields: Option<BTreeSet<FoodField>>,

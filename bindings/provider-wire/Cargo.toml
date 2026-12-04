@@ -1,0 +1,19 @@
+[package]
+name = "openfood-provider-wire"
+description = "Serialized boundary for independently compiled OpenFood providers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+base64 = "0.23.1"
+http.workspace = true
+openfood-provider.workspace = true
+openfood-types.workspace = true
+serde.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+serde_json.workspace = true

@@ -1,4 +1,4 @@
-use std::{fmt, num::NonZeroUsize, time::Duration};
+use std::{borrow::Cow, fmt, num::NonZeroUsize, time::Duration};
 
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header::CONTENT_TYPE};
 use openfood_types::{ErrorCode, ErrorDetails, SdkError};
@@ -36,7 +36,7 @@ pub struct HttpRequest {
     headers: HeaderMap,
     body: Option<Vec<u8>>,
     max_response_bytes: NonZeroUsize,
-    quota_scope: Option<&'static str>,
+    quota_scope: Option<Cow<'static, str>>,
     retry_safe: bool,
 }
 
@@ -83,8 +83,17 @@ impl HttpRequest {
         self
     }
 
-    pub fn with_quota_scope(mut self, scope: &'static str) -> Self {
-        self.quota_scope = Some(scope);
+    /// Restores the exact body bytes of a validated request.
+    pub fn with_body(mut self, body: Vec<u8>) -> Result<Self, SdkError> {
+        if self.method == Method::GET || self.method == Method::HEAD {
+            return Err(SdkError::new(ErrorCode::InvalidRequest));
+        }
+        self.body = Some(body);
+        Ok(self)
+    }
+
+    pub fn with_quota_scope(mut self, scope: impl Into<Cow<'static, str>>) -> Self {
+        self.quota_scope = Some(scope.into());
         self
     }
 
@@ -94,8 +103,8 @@ impl HttpRequest {
         self
     }
 
-    pub fn quota_scope(&self) -> Option<&'static str> {
-        self.quota_scope
+    pub fn quota_scope(&self) -> Option<&str> {
+        self.quota_scope.as_deref()
     }
 
     pub fn is_retry_safe(&self) -> bool {

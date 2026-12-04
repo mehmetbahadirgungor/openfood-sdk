@@ -915,6 +915,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "libloading"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+dependencies = [
+ "cfg-if",
+ "windows-link",
+]
+
+[[package]]
 name = "libm"
 version = "0.2.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1156,6 +1166,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "openfood-off-native"
+version = "0.1.0"
+dependencies = [
+ "openfood-off",
+ "openfood-provider",
+ "openfood-provider-native",
+ "openfood-types",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "openfood-provider"
 version = "0.1.0"
 dependencies = [
@@ -1185,6 +1207,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "openfood-provider-native"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "http",
+ "libloading",
+ "openfood",
+ "openfood-provider",
+ "openfood-provider-wire",
+ "openfood-types",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "openfood-provider-wire"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "futures",
+ "http",
+ "openfood-provider",
+ "openfood-types",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "openfood-types"
 version = "0.1.0"
 dependencies = [
@@ -1206,6 +1257,18 @@ dependencies = [
  "serde_json",
  "url",
  "web-time",
+]
+
+[[package]]
+name = "openfood-usda-native"
+version = "0.1.0"
+dependencies = [
+ "openfood-provider",
+ "openfood-provider-native",
+ "openfood-types",
+ "openfood-usda",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

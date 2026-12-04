@@ -1,0 +1,20 @@
+[package]
+name = "openfood-provider-native"
+description = "Native provider ABI for independently built OpenFood adapters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures.workspace = true
+libloading = "=0.8.9"
+openfood-provider.workspace = true
+openfood-provider-wire = { path = "../provider-wire" }
+openfood-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+http.workspace = true
+openfood.workspace = true
