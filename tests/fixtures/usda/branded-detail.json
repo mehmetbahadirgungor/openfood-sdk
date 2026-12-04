@@ -1,0 +1,34 @@
+{
+  "fdcId": 90002,
+  "dataType": "Branded",
+  "description": "Synthetic oat drink",
+  "gtinUpc": "036000291452",
+  "brandOwner": "Example Holdings",
+  "brandName": "Example Oats",
+  "brandedFoodCategory": "Plant beverages",
+  "ingredients": "Water, oats",
+  "marketCountry": "United States",
+  "modifiedDate": "10/25/2026",
+  "servingSize": 250,
+  "servingSizeUnit": "MLT",
+  "preparationStateCode": "UNPREPARED",
+  "householdServingFullText": "1 glass",
+  "foodNutrients": [
+    {"nutrient": {"id": 1008, "unitName": "KCAL"}, "amount": 30},
+    {"nutrient": {"id": 1005, "unitName": "G"}, "amount": 8},
+    {"nutrient": {"id": 1093, "unitName": "MG"}, "amount": 3,
+      "foodNutrientDerivation": {"code": "LCCD", "description": "Calculated from a daily value percentage"}},
+    {"nutrient": {"id": 1092, "unitName": "MG"}, "amount": 19},
+    {"nutrient": {"id": 1089, "unitName": "MG"}, "amount": 0}
+  ],
+  "labelNutrients": {
+    "calories": {"value": 75},
+    "carbohydrates": {"value": 20},
+    "cholesterol": {"value": 2},
+    "iron": {"value": null},
+    "protein": {"value": 4},
+    "sodium": {"value": 8},
+    "transFat": {"value": 0},
+    "futureValue": {"value": 3}
+  }
+}

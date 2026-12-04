@@ -1,0 +1,19 @@
+[package]
+name = "openfood-provider-live-checks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[test]]
+name = "live"
+path = "live.rs"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+http.workspace = true
+openfood-core = { version = "0.1.0", path = "../../../crates/openfood-core" }
+openfood-off = { version = "0.1.0", path = "../../../crates/providers/openfood-off" }
+openfood-provider.workspace = true
+openfood-types.workspace = true
+openfood-usda = { version = "0.1.0", path = "../../../crates/providers/openfood-usda" }
+tokio = { version = "=1.54.1", default-features = false, features = ["net", "rt", "time"] }

@@ -137,16 +137,24 @@ macro_rules! standard_nutrients {
 standard_nutrients! {
     EnergyKcal, energy_kcal, "energy_kcal", KILOCALORIE;
     EnergyKj, energy_kj, "energy_kj", KILOJOULE;
+    EnergyAtwaterGeneral, energy_atwater_general, "energy_atwater_general", KILOCALORIE;
+    EnergyAtwaterSpecific, energy_atwater_specific, "energy_atwater_specific", KILOCALORIE;
     Protein, protein, "protein", GRAM;
     Fat, fat, "fat", GRAM;
     SaturatedFat, saturated_fat, "saturated_fat", GRAM;
+    Cholesterol, cholesterol, "cholesterol", MILLIGRAM;
     Carbohydrates, carbohydrates, "carbohydrates", GRAM;
+    CarbohydrateByDifference, carbohydrate_by_difference, "carbohydrate_by_difference", GRAM;
     Sugars, sugars, "sugars", GRAM;
     Fiber, fiber, "fiber", GRAM;
     Salt, salt, "salt", GRAM;
     Sodium, sodium, "sodium", MILLIGRAM;
     Alcohol, alcohol, "alcohol", GRAM;
     Calcium, calcium, "calcium", MILLIGRAM;
+    Iron, iron, "iron", MILLIGRAM;
+    Magnesium, magnesium, "magnesium", MILLIGRAM;
+    Phosphorus, phosphorus, "phosphorus", MILLIGRAM;
+    Potassium, potassium, "potassium", MILLIGRAM;
     VitaminB12, vitamin_b12, "vitamin_b12", MICROGRAM;
     VitaminC, vitamin_c, "vitamin_c", MILLIGRAM;
 }
@@ -711,19 +719,27 @@ mod tests {
         )
         .unwrap();
 
-        let getters: [Option<&NutrientAmount>; 14] = [
+        let getters = [
             set.energy_kcal(),
             set.energy_kj(),
+            set.energy_atwater_general(),
+            set.energy_atwater_specific(),
             set.protein(),
             set.fat(),
             set.saturated_fat(),
+            set.cholesterol(),
             set.carbohydrates(),
+            set.carbohydrate_by_difference(),
             set.sugars(),
             set.fiber(),
             set.salt(),
             set.sodium(),
             set.alcohol(),
             set.calcium(),
+            set.iron(),
+            set.magnesium(),
+            set.phosphorus(),
+            set.potassium(),
             set.vitamin_b12(),
             set.vitamin_c(),
         ];
@@ -739,6 +755,14 @@ mod tests {
         }
         assert_eq!(set.energy_kcal().unwrap().value(), 0.0);
         assert_ne!(StandardNutrient::Salt.id(), StandardNutrient::Sodium.id());
+        assert_ne!(
+            StandardNutrient::Carbohydrates.id(),
+            StandardNutrient::CarbohydrateByDifference.id()
+        );
+        assert_ne!(
+            StandardNutrient::EnergyAtwaterGeneral.id(),
+            StandardNutrient::EnergyAtwaterSpecific.id()
+        );
         assert_eq!(set.get("off:future"), None);
     }
 

@@ -1,0 +1,18 @@
+{
+  "foods": [
+    {"fdcId": 90003, "description": "Synthetic SR food", "dataType": "SR Legacy",
+      "foodCategory": "Cereal Grains and Pasta", "foodNutrients": [
+        {"nutrientId": 1178, "nutrientName": "Vitamin B-12", "unitName": "UG", "value": 2.5, "derivationCode": "Z"},
+        {"nutrientId": 1018, "unitName": "G", "value": 0},
+        {"nutrientId": 1258, "unitName": "G", "value": 0.6},
+        {"nutrientId": 1079, "unitName": "G", "value": 2.1},
+        {"nutrientNumber": 301, "unitName": "MG", "amount": 2.4},
+        {"number": "997.3", "unitName": "kJ", "amount": 24}
+      ]},
+    {"fdcId": "malformed", "description": "Invalid source identity"}
+  ],
+  "currentPage": 1,
+  "totalPages": 2,
+  "totalHits": 3,
+  "futureSearchField": {"present": true}
+}

@@ -1,7 +1,7 @@
-use std::{fmt, num::NonZeroUsize};
+use std::{fmt, num::NonZeroUsize, time::Duration};
 
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header::CONTENT_TYPE};
-use openfood_types::{ErrorCode, SdkError};
+use openfood_types::{ErrorCode, ErrorDetails, SdkError};
 use serde::{Serialize, de::DeserializeOwned};
 use url::Url;
 
@@ -153,6 +153,36 @@ impl HttpResponse {
         self.status
     }
 
+    /// Maps a non-success status to sanitized diagnostics. Adapters can handle endpoint-specific
+    /// statuses such as a successful not-found lookup before using this method.
+    pub fn status_error(&self) -> Option<SdkError> {
+        let status = self.status.as_u16();
+        let code = match status {
+            200..=299 => return None,
+            300..=399 | 501 | 505 => ErrorCode::UnsupportedOperation,
+            401 | 403 => ErrorCode::Authentication,
+            408 | 504 => ErrorCode::Timeout,
+            429 => ErrorCode::RateLimit,
+            400..=499 => ErrorCode::InvalidRequest,
+            500..=599 => ErrorCode::ProviderUnavailable,
+            _ => ErrorCode::Parse,
+        };
+        let retry_after_millis = self
+            .headers
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_retry_after)
+            .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX));
+        Some(SdkError::with_details(
+            code,
+            ErrorDetails {
+                http_status: Some(status),
+                retry_after_millis,
+                ..ErrorDetails::default()
+            },
+        ))
+    }
+
     pub fn headers(&self) -> &HeaderMap {
         &self.headers
     }
@@ -168,6 +198,21 @@ impl HttpResponse {
     pub fn json<T: DeserializeOwned>(&self) -> Result<T, SdkError> {
         serde_json::from_slice(&self.body).map_err(|_| SdkError::new(ErrorCode::Parse))
     }
+}
+
+fn parse_retry_after(value: &str) -> Option<Duration> {
+    let value = value.trim();
+    if let Ok(seconds) = value.parse() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let target = httpdate::parse_http_date(value)
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let now = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .ok()?;
+    Some(target.saturating_sub(now))
 }
 
 impl fmt::Debug for HttpResponse {
@@ -248,5 +293,39 @@ mod tests {
         let error = malformed.json::<Value>().unwrap_err();
         assert_eq!(error.code(), ErrorCode::Parse);
         assert!(!format!("{error:?}").contains("fixture-"));
+    }
+
+    #[test]
+    fn maps_status_and_retry_after_without_copying_response_data() {
+        for (status, code) in [
+            (200, None),
+            (303, Some(ErrorCode::UnsupportedOperation)),
+            (401, Some(ErrorCode::Authentication)),
+            (404, Some(ErrorCode::InvalidRequest)),
+            (408, Some(ErrorCode::Timeout)),
+            (429, Some(ErrorCode::RateLimit)),
+            (503, Some(ErrorCode::ProviderUnavailable)),
+            (504, Some(ErrorCode::Timeout)),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert("retry-after", HeaderValue::from_static("7"));
+            let response = HttpResponse::new(
+                StatusCode::from_u16(status).unwrap(),
+                headers,
+                b"fixture-private-data".to_vec(),
+            );
+            let result = response.status_error();
+            assert_eq!(result.as_ref().map(SdkError::code), code);
+            if let Some(failure) = result {
+                assert_eq!(failure.details().http_status, Some(status));
+                assert_eq!(failure.details().retry_after_millis, Some(7_000));
+                assert!(!format!("{failure:?}").contains("fixture-private-data"));
+            }
+        }
+        assert_eq!(
+            parse_retry_after(" Thu, 01 Jan 1970 00:00:00 GMT "),
+            Some(Duration::ZERO)
+        );
+        assert_eq!(parse_retry_after("invalid"), None);
     }
 }

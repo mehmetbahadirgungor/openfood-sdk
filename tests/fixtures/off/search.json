@@ -1,0 +1,29 @@
+{
+  "page": 1,
+  "page_size": 4,
+  "page_count": 2,
+  "count": 5,
+  "is_count_exact": true,
+  "timed_out": false,
+  "hits": [
+    {
+      "code": "0036000291452",
+      "product_name": {"main": "Indexed fixture", "en": "Indexed fixture", "fr": "Exemple"},
+      "lc": "en",
+      "brands": ["xx:fixture-brand"],
+      "categories": ["en:oat-milks"],
+      "labels": ["en:plant-based"],
+      "ingredients": [{"id": "en:oats"}],
+      "ingredients_text": {"main": "Oats", "en": "Oats"},
+      "allergens": [{"id": "en:gluten"}],
+      "traces": ["en:milk"],
+      "image_front_url": "https://images.openfoodfacts.org/images/products/fixture/front.400.jpg",
+      "last_modified_t": "2025-02-12T12:00:00Z"
+    },
+    {
+      "code": "fixture-2",
+      "product_name": "Second fixture",
+      "brands": ["xx:fixture-brand"]
+    }
+  ]
+}

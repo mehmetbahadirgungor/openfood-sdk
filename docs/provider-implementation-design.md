@@ -179,6 +179,27 @@ HTTPS requests, requires bounded responses and safe cancellation, disables
 automatic redirects, and keeps credentials, URLs and payload contents out of
 debug output.
 
+### Official Rust adapters
+
+The separately packaged `openfood-off` and `openfood-usda` crates use the same
+core registry and HTTPS transport. For supported operations, see the
+[OFF](../crates/providers/openfood-off/README.md) and
+[USDA](../crates/providers/openfood-usda/README.md) guides.
+
+OFF uses Search-a-licious POST and Product Opener v3.6 lookup. OFF search
+applies explicit country filters. The country preference applies to the
+compatible product detail parameter. Search enrichment is capped at four
+detail requests per page, and the provisional search quota is separate from
+the documented product quota. [OFF API documentation](https://openfoodfacts.github.io/openfoodfacts-server/api/) · [Search-a-licious API](https://openfoodfacts.github.io/search-a-licious/users/ref-openapi/)
+
+USDA uses FoodData Central search, detail and native batches. The adapter
+verifies barcode equality against checked GTINs in Branded Foods results and
+limits pagination for that lookup. The shared transport observes the source's
+rate-limit responses, including a report of zero remaining requests. The
+registry preserves distinct Atwater energy methods and only uses the
+carbohydrate-by-difference identity where the dataset documents that method.
+[USDA API contract](https://fdc.nal.usda.gov/api-guide/) · [Foundation Foods nutrient methods](https://fdc.nal.usda.gov/Foundation_Foods_Documentation/)
+
 ## Completion and outstanding validation
 
 All nine phase 6 design decisions are approved. Documented API contracts guide the architecture even during upstream outages. The following remain explicitly open, not failed design decisions or claimed implementation successes:

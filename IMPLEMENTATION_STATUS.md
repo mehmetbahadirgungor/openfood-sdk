@@ -8,8 +8,8 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M01 Project Foundation | Workspace and initial development infrastructure complete | Linux local checks passed. Hosted smoke run pending a platform-specific need. |
 | M02 Common Data Model | Shared Rust model and typed requests/results complete | Linux tests, coverage, audit and WASM compile passed. Provider mapping and language parity remain open. |
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
-| M04 Official Providers | Next | Contract fixtures and limited live validation pending |
-| M05 Rust SDK | Pending M04 | Pending |
+| M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
+| M05 Rust SDK | Next | Standalone consumer and package compatibility pending |
 | M06 Dart and Flutter | Pending M05 | Pending |
 | M07 Python | Pending M06 | Pending |
 | M08 JavaScript and TypeScript | Pending M06 | Pending |
@@ -113,17 +113,43 @@ remain separate acceptance gates.
   Clippy and RustSec audit passed. Real CORS, provider behavior and other
   production browsers remain M08/M12 gates.
 
+## M04 checkpoint
+
+`Implement the Open Food Facts and USDA provider adapters` covers
+[M04-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/7) and
+[M04-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/8).
+It addresses FR-001–012, FR-020–021, FR-031 and NFR-012/NFR-014–018/NFR-024
+for the official sources. Both crates are independent. Reviews led to fixes
+for incomplete USDA serving metadata, ambiguous carbohydrate methods and
+unexpected batch IDs, and for OFF localized images, locale handling and
+empty failed searches. Native client futures now have a `Send` regression
+test alongside the existing WASM-local provider evidence.
+
+- `bash scripts/test/rust.sh` passed 94 offline tests, including 15 official
+  provider fixture tests and one cross-provider core integration test.
+- `cargo llvm-cov --locked -p <crate> --summary-only --fail-under-lines <gate>`
+  passed the 85% official provider and 90% core/model line-coverage gates.
+  Reported line coverage was OFF 93.06%, USDA 97.37%, core 95.87% and model 95.36%.
+- Workspace WASM compile, WASM Clippy and `cargo audit --deny warnings` passed.
+  `cargo package --locked --workspace --exclude openfood-provider-live-checks
+  --allow-dirty` built and verified five crate archives. Fixture tests stay in
+  the workspace and are excluded from the individual archives.
+- Three ignored native checks ran through the production core and adapters.
+  OFF search and Nutella barcode lookup passed. USDA text search, detail,
+  native batch and exact GTIN lookup passed. The USDA credential stayed in
+  the local test process and sanitized failures expose only status and code.
+  Real browser transport against the provider endpoints and final release
+  platform checks remain open.
+
 ## Next eligible work
 
-M04-T01, USDA FoodData Central adapter, and M04-T02, Open Food Facts adapter.
-Both require independent packages, fixture-based request and normalization
-tests, precise provenance, and provider-dependent quotas. M04 also validates
-the nutrient registry and scientific mappings against source datasets.
-The Chromium Fetch fixture is available for later browser validation.
+M05-T01, the public Rust facade and standalone consumer validation. Preserve
+the native async signatures and independent provider crates. Validate the
+facade and providers from actual crate archives before M06 Dart/Flutter.
 
 ## Hosted validation and recovery
 
-This run has consumed zero hosted CI minutes and has made no live provider
-requests. Current hosted allowances must be rechecked immediately before any
-dispatch. Resume by inspecting Git status and history and reading `AGENTS.md`
-and this ledger.
+This run has consumed zero hosted CI minutes. The bounded native provider
+checks are recorded under M04. Current hosted allowances must be rechecked
+immediately before any dispatch. Resume by inspecting Git status and history
+and reading `AGENTS.md` and this ledger.

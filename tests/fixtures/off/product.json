@@ -1,0 +1,91 @@
+{
+  "status": "success",
+  "product": {
+    "code": "0036000291452",
+    "product_name": "Fixture oat drink",
+    "product_name_fr": "Boisson d’avoine exemple",
+    "lc": "en",
+    "last_modified_t": 1763123456,
+    "brands": "Fixture Brand, Example Foods",
+    "generic_name": "Oat drink",
+    "categories_tags": ["en:beverages", "en:oat-milks"],
+    "labels_tags": ["en:plant-based"],
+    "allergens_tags": ["en:gluten"],
+    "traces_tags": ["en:milk"],
+    "additives_tags": ["en:e170"],
+    "ingredients_text": "Water, oats",
+    "ingredients": [{"id": "en:water", "text": "Water"}, {"id": "en:oats", "text": "oats"}],
+    "image_front_url": "https://images.openfoodfacts.org/images/products/fixture/front.400.jpg",
+    "image_packaging_url": "http://example.invalid/unsafe.jpg",
+    "selected_images": {
+      "front": {"display": {"en": "https://images.openfoodfacts.org/images/products/fixture/front.400.jpg"}},
+      "nutrition": {
+        "fr": {"200": "https://images.openfoodfacts.org/images/products/fixture/nutrition.200.jpg", "400": "https://images.openfoodfacts.org/images/products/fixture/nutrition.400.jpg"},
+        "best": {"400": "https://images.openfoodfacts.org/images/products/fixture/nutrition.400.jpg"}
+      }
+    },
+    "serving_size": null,
+    "packagings": [{"shape": {"id": "en:carton"}, "material": {"id": "en:cardboard"}, "quantity_per_unit": "1 L"}],
+    "tags_sources": {"manufacturers": {"categories": ["en:oat-milks"]}},
+    "nutriscore_grade": "b",
+    "nutrition": {
+      "aggregated_set": {
+        "per": "100g",
+        "preparation": "as_sold",
+        "nutrients": {
+          "proteins": {"value": 0, "unit": "g", "source": "packaging", "source_index": 0, "source_per": "100ml", "modifier": "<"},
+          "vitamin-c": {"value": 0.03, "unit": "g", "source": "manufacturer"},
+          "calcium": {"value": "0.12", "unit": "g"},
+          "iron": {"value": 0.002, "unit": "g"},
+          "magnesium": {"value": 21, "unit": "mg"},
+          "phosphorus": {"value": 11, "unit": "mg"},
+          "potassium": {"value": 17, "unit": "mg"},
+          "vitamin-b12": {"value": 0.00023, "unit": "g"},
+          "energy-kcal": {"value": 41, "value_computed": 40, "unit": "kcal"},
+          "energy-kj": {"value": 171, "unit": "kJ"},
+          "alcohol": {"value": 0.1, "unit": "% vol"},
+          "unmapped": {"value": 0, "unit": "IU"},
+          "missing": {"value": null, "unit": "g"},
+          "no-unit": {"value": 2}
+        }
+      },
+      "input_sets": [
+        {
+          "per": "100ml",
+          "per_quantity": 100,
+          "per_unit": "ml",
+          "preparation": "as_sold",
+          "source": "packaging",
+          "nutrients": {
+            "proteins": {"value": 0, "unit": "g"},
+            "sugars": {"value": 4, "unit": "g", "modifier": "~"},
+            "energy-kcal": {"value_computed": 40, "unit": "kcal"},
+            "salt": {"value": 0.1, "unit": "g"},
+            "sodium": {"value_computed": 0.04, "unit": "g"}
+          }
+        },
+        {
+          "per": "serving",
+          "per_quantity": 330,
+          "per_unit": "ml",
+          "preparation": "as_sold",
+          "source": "manufacturer",
+          "nutrients": {"sugars": {"value": 11, "unit": "g"}}
+        },
+        {
+          "per": "serving",
+          "per_quantity": 20,
+          "per_unit": "g",
+          "preparation": "_prepared",
+          "source": "estimate",
+          "nutrients": {"fat": {"value": 6, "unit": "g", "modifier": ">="}}
+        },
+        {
+          "per": "declared packet",
+          "source": "manufacturer",
+          "nutrients": {"x-compound": {"value": 3, "unit": "provider:fl oz", "modifier": "vendor bound"}}
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "fdcId": 90001,
+  "dataType": "Foundation",
+  "description": "Synthetic foundation oats",
+  "scientificName": "Avena sativa",
+  "foodCategory": {"description": "Cereal Grains and Pasta", "futureCategoryField": true},
+  "publicationDate": "4/1/2019",
+  "foodPortions": [
+    {"id": 42, "amount": 0.5, "gramWeight": 40, "measureUnit": {"name": "cup"}},
+    {"amount": 0, "gramWeight": 30, "measureUnit": {"name": "slice"}, "portionDescription": "Small portion"},
+    {"amount": 0}
+  ],
+  "foodNutrients": [
+    {"id": 500, "nutrient": {"id": 1003, "number": "203", "name": "Protein", "unitName": "G"}, "amount": 0.00},
+    {"nutrient": {"id": 1004, "unitName": "G"}, "amount": null},
+    {"nutrient": {"id": 1005, "unitName": "G"}, "amount": 15.2},
+    {"nutrient": {"id": 2047, "name": "Energy (Atwater General Factors)", "unitName": "KCAL"}, "amount": 90},
+    {"nutrient": {"id": 2048, "name": "Energy (Atwater Specific Factors)", "unitName": "KCAL"}, "amount": 92},
+    {"nutrient": {"id": 1008, "unitName": "KCAL"}, "amount": 91},
+    {"nutrient": {"id": 1162, "unitName": "G"}, "amount": 0, "loq": 0.03,
+      "foodNutrientDerivation": {"code": "A", "description": "Analytical data",
+        "foodNutrientSource": {"id": 1, "description": "Illustrative analytical source"}}},
+    {"nutrient": {"id": 99991, "name": "Fixture nutrient", "unitName": "source units"}, "amount": 7},
+    {"nutrient": {"id": 1178, "unitName": "IU"}, "amount": 25},
+    {"nutrient": {"id": 1063, "unitName": "g"}, "amount": 2},
+    {"nutrient": {"id": 2000, "unitName": "g"}, "amount": 3},
+    {"nutrient": {"id": 1090, "unitName": "mg"}, "amount": 1.5},
+    {"nutrient": {"id": 1091, "unitName": "mg"}, "amount": 2.5},
+    {"nutrient": {"id": 99992, "unitName": "ug"}, "amount": 4},
+    {"irrelevant": "malformed optional nutrient"}
+  ],
+  "futureDatasetField": true
+}

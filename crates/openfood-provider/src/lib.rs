@@ -88,6 +88,8 @@ pub struct ProviderLimits {
     pub max_cache_ttl: Option<Duration>,
     pub quota: Option<RequestQuota>,
     pub endpoint_quotas: BTreeMap<&'static str, RequestQuota>,
+    /// Hold off physical attempts when the source reports zero `X-RateLimit-Remaining`.
+    pub remaining_quota_window: Option<Duration>,
     /// Calls using the shared transport are counted and retried at the actual HTTP attempt level.
     pub shared_http: bool,
 }

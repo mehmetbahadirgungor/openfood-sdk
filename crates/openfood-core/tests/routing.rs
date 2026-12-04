@@ -204,6 +204,31 @@ fn lookup(provider_id: &str, external_id: &str) -> IdRequest {
 }
 
 #[test]
+fn native_client_operations_can_run_in_a_thread_safe_executor() {
+    fn assert_send<T: Send>(_: T) {}
+    let client = OpenFoodClient::new(ClientConfig::default()).unwrap();
+    let cancel = CancellationToken::new();
+    assert_send(client.search(search(QueryOptions::default()), &cancel));
+    assert_send(client.get_by_id(lookup("fixture", "1"), &cancel));
+    assert_send(client.get_by_barcode(
+        BarcodeRequest {
+            gtin: gtin(),
+            options: QueryOptions::default(),
+        },
+        &cancel,
+    ));
+    assert_send(client.get_batch(
+        BatchRequest {
+            provider_id: "fixture".into(),
+            external_ids: vec!["1".into()],
+            options: QueryOptions::default(),
+        },
+        &cancel,
+    ));
+    assert_send(client.close());
+}
+
+#[test]
 fn registry_settings_are_scoped_to_each_client() {
     let client = OpenFoodClient::new(ClientConfig {
         defaults: QueryOptions {

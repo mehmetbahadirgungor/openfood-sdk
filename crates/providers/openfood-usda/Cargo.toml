@@ -1,0 +1,19 @@
+[package]
+name = "openfood-usda"
+description = "USDA FoodData Central provider for the OpenFood SDK"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+exclude = ["/tests"]
+
+[dependencies]
+http.workspace = true
+openfood-provider.workspace = true
+openfood-types.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+url.workspace = true
+web-time = "1.1.0"
+
+[dev-dependencies]
+futures.workspace = true

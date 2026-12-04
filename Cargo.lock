@@ -801,7 +801,6 @@ dependencies = [
  "futures",
  "futures-timer",
  "http",
- "httpdate",
  "js-sys",
  "lru",
  "openfood-provider",
@@ -821,17 +820,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "openfood-off"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "http",
+ "js-sys",
+ "openfood-provider",
+ "openfood-types",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "openfood-provider"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures",
  "http",
+ "httpdate",
  "openfood-types",
  "serde",
  "serde_json",
  "tokio-util",
  "url",
+ "web-time",
+]
+
+[[package]]
+name = "openfood-provider-live-checks"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "openfood-core",
+ "openfood-off",
+ "openfood-provider",
+ "openfood-types",
+ "openfood-usda",
+ "tokio",
 ]
 
 [[package]]
@@ -842,6 +870,20 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "openfood-usda"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "http",
+ "openfood-provider",
+ "openfood-types",
+ "serde",
+ "serde_json",
+ "url",
+ "web-time",
 ]
 
 [[package]]

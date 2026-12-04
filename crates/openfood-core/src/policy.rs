@@ -52,6 +52,7 @@ pub(crate) struct ProviderPolicy {
     quotas: Mutex<Quotas>,
     status: Mutex<ProviderStatus>,
     started: Instant,
+    remaining_quota_window: Option<Duration>,
 }
 
 struct Quotas {
@@ -81,6 +82,7 @@ impl ProviderPolicy {
             }),
             status: Mutex::new(ProviderStatus::Unknown),
             started: Instant::now(),
+            remaining_quota_window: limits.remaining_quota_window,
         })
     }
 
@@ -187,6 +189,29 @@ impl ProviderPolicy {
             } else {
                 quotas.provider.defer_for(now, delay);
             }
+        }
+    }
+
+    fn observe_remaining_quota(&self, response: &HttpResponse) {
+        if let Some(window) = self.remaining_quota_window
+            && response
+                .headers()
+                .get("x-ratelimit-remaining")
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                == Some(0)
+        {
+            let now = self.now();
+            let delay = response
+                .status_error()
+                .as_ref()
+                .and_then(upstream_retry_after)
+                .unwrap_or(window);
+            self.quotas
+                .lock()
+                .expect("quota lock poisoned")
+                .provider
+                .defer_for(now, delay);
         }
     }
 }
@@ -300,7 +325,10 @@ impl HttpTransport for PolicyTransport {
                 self.attempted.store(true, Ordering::Relaxed);
                 let response = self.inner.send(request.clone(), cancellation).await;
                 let retryable = match &response {
-                    Ok(response) => transient_status(response),
+                    Ok(response) => {
+                        self.policy.observe_remaining_quota(response);
+                        transient_status(response)
+                    }
                     Err(error) => Some(*error),
                 };
                 if let Some(failure) = retryable {
@@ -325,40 +353,10 @@ impl HttpTransport for PolicyTransport {
 }
 
 fn transient_status(response: &HttpResponse) -> Option<SdkError> {
-    let status = response.status().as_u16();
-    let code = match status {
-        429 => ErrorCode::RateLimit,
-        502..=504 => ErrorCode::ProviderUnavailable,
-        _ => return None,
-    };
-    let retry_after = response
-        .headers()
-        .get("retry-after")
-        .and_then(|value| value.to_str().ok())
-        .and_then(parse_retry_after);
-    Some(SdkError::with_details(
-        code,
-        ErrorDetails {
-            http_status: Some(status),
-            retry_after_millis: retry_after.map(millis),
-            ..ErrorDetails::default()
-        },
-    ))
-}
-
-fn parse_retry_after(value: &str) -> Option<Duration> {
-    let value = value.trim();
-    if let Ok(seconds) = value.parse() {
-        return Some(Duration::from_secs(seconds));
+    match response.status().as_u16() {
+        408 | 429 | 500 | 502..=504 => response.status_error(),
+        _ => None,
     }
-    let target = httpdate::parse_http_date(value)
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?;
-    let now = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .ok()?;
-    Some(target.saturating_sub(now))
 }
 
 fn millis(duration: Duration) -> u64 {
@@ -367,19 +365,4 @@ fn millis(duration: Duration) -> u64 {
 
 fn error(code: ErrorCode) -> SdkError {
     SdkError::new(code)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn retry_after_accepts_http_dates_and_delta_seconds() {
-        assert_eq!(parse_retry_after(" 7 "), Some(Duration::from_secs(7)));
-        assert_eq!(
-            parse_retry_after(" Thu, 01 Jan 1970 00:00:00 GMT "),
-            Some(Duration::ZERO)
-        );
-        assert_eq!(parse_retry_after("invalid"), None);
-    }
 }

@@ -1,0 +1,8 @@
+[
+  {"fdcId": 90004, "description": "Synthetic survey food", "datatype": "Survey (FNDDS)",
+    "wweiaFoodCategory": {"wweiaFoodCategoryDescription": "Mixed dishes"},
+    "foodNutrients": [{"nutrient": {"id": 1003, "unitName": "G"}, "amount": 2}]},
+  {"fdcId": 90005, "description": " "},
+  {"fdcId": 90006, "description": "Untrusted duplicate A"},
+  {"fdcId": 90006, "description": "Untrusted duplicate B"}
+]

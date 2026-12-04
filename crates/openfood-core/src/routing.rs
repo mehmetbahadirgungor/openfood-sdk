@@ -9,7 +9,7 @@ use std::rc::Rc as Shared;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc as Shared;
 
-use futures::{FutureExt, StreamExt, pin_mut, select_biased, stream};
+use futures::{FutureExt, StreamExt, pin_mut, select_biased, stream::FuturesUnordered};
 use openfood_provider::{
     BatchSupport, CancellationToken, ProviderCursor, ProviderOptions, ProviderSearchPage,
     ProviderSearchRequest,
@@ -120,13 +120,20 @@ impl OpenFoodClient {
         let token = cancellation.child_token();
         let _cancel_on_drop = token.clone().drop_guard();
         let results = cancellable(&operation, &token, async {
-            let work = routes.into_iter().map(|route| {
+            let mut work = OrderedWork::new(config);
+            for (index, route) in routes.into_iter().enumerate() {
                 let filters = filters(&route.provider);
                 let token = &token;
                 let operation = &operation;
-                async move { run_search(operation, request, route, filters, token).await }
-            });
-            Ok(in_route_order(work, config).await)
+                work.push(async move {
+                    (
+                        index,
+                        run_search(operation, request, route, filters, token).await,
+                    )
+                })
+                .await;
+            }
+            Ok(work.finish().await)
         })
         .await?;
         let (foods, outcomes, next) = combine(results, rejected, &aggregation, &request.query);
@@ -162,21 +169,24 @@ impl OpenFoodClient {
         )?;
         let token = cancellation.child_token();
         let _cancel_on_drop = token.clone().drop_guard();
-        let results = cancellable(&operation, &token, async {
-            let work = routes.into_iter().map(|route| {
-                let options = provider_options(
-                    operation.config(),
-                    &route.provider,
-                    &request.options,
-                    &token,
-                );
-                let gtin = &request.gtin;
-                let query = &request.options;
-                let operation = &operation;
-                async move {
+        let results =
+            cancellable(&operation, &token, async {
+                let mut work = OrderedWork::new(operation.config());
+                for (index, route) in routes.into_iter().enumerate() {
+                    let options = provider_options(
+                        operation.config(),
+                        &route.provider,
+                        &request.options,
+                        &token,
+                    );
+                    let gtin = &request.gtin;
+                    let query = &request.options;
+                    let operation = &operation;
+                    work.push(async move {
                     let fetch = async {
-                        provider_call(operation, &route.provider, &options, async |attempt| {
-                            route.provider.provider.get_by_barcode(gtin, attempt).await
+                        let backend = &route.provider.provider;
+                        provider_call(operation, &route.provider, &options, |attempt| async move {
+                            backend.get_by_barcode(gtin, &attempt).await
                         })
                         .await
                         .map(|result| ProviderSearchPage {
@@ -194,19 +204,19 @@ impl OpenFoodClient {
                         fetch,
                     )
                     .await;
-                    routed_result(
+                    (index, routed_result(
                         operation.config(),
                         query,
                         route,
                         options.projection,
                         outcome,
                         |food| food.gtin() == Some(gtin),
-                    )
+                    ))
+                }).await;
                 }
-            });
-            Ok(in_route_order(work, operation.config()).await)
-        })
-        .await?;
+                Ok(work.finish().await)
+            })
+            .await?;
         let (foods, outcomes, _) = combine(results, rejected, &aggregation, "");
         Ok(LookupResult::new(foods, outcomes))
     }
@@ -226,11 +236,10 @@ impl OpenFoodClient {
         let options = provider_options(operation.config(), &provider, &request.options, &token);
         let outcome = cancellable(&operation, &token, async {
             let fetch = async {
-                provider_call(&operation, &provider, &options, async |attempt| {
-                    provider
-                        .provider
-                        .get_by_id(&request.external_id, attempt)
-                        .await
+                let backend = &provider.provider;
+                let external_id = request.external_id.as_str();
+                provider_call(&operation, &provider, &options, |attempt| async move {
+                    backend.get_by_id(external_id, &attempt).await
                 })
                 .await
                 .map(lookup_page)
@@ -545,26 +554,45 @@ async fn cancellable<T>(
     }
 }
 
-async fn in_route_order<F: Future>(
-    work: impl Iterator<Item = F>,
-    config: &ClientConfig,
-) -> Vec<F::Output> {
-    let indexed = work
-        .enumerate()
-        .map(|(index, operation)| async move { (index, operation.await) });
-    let mut finished: Vec<_> = stream::iter(indexed)
-        .buffer_unordered(config.max_concurrent_providers.get())
-        .collect()
-        .await;
-    finished.sort_unstable_by_key(|(index, _)| *index);
-    finished.into_iter().map(|(_, outcome)| outcome).collect()
+struct OrderedWork<F, T> {
+    pending: FuturesUnordered<F>,
+    finished: Vec<(usize, T)>,
+    limit: usize,
 }
 
-async fn provider_call<T>(
+impl<F: Future<Output = (usize, T)>, T> OrderedWork<F, T> {
+    fn new(config: &ClientConfig) -> Self {
+        Self {
+            pending: FuturesUnordered::new(),
+            finished: Vec::new(),
+            limit: config.max_concurrent_providers.get(),
+        }
+    }
+
+    async fn push(&mut self, future: F) {
+        if self.pending.len() == self.limit {
+            self.finished.extend(self.pending.next().await);
+        }
+        self.pending.push(future);
+    }
+
+    async fn finish(mut self) -> Vec<T> {
+        while let Some(finished) = self.pending.next().await {
+            self.finished.push(finished);
+        }
+        self.finished.sort_unstable_by_key(|(index, _)| *index);
+        self.finished
+            .into_iter()
+            .map(|(_, outcome)| outcome)
+            .collect()
+    }
+}
+
+async fn provider_call<T, F: Future<Output = Result<T, SdkError>>>(
     operation: &Operation,
     provider: &RegisteredProvider,
     options: &ProviderOptions,
-    call: impl AsyncFn(&ProviderOptions) -> Result<T, SdkError>,
+    call: impl Fn(ProviderOptions) -> F,
 ) -> Result<T, SdkError> {
     operation.admit(provider)?;
     let cancellation = &options.cancellation;
@@ -604,9 +632,9 @@ async fn provider_call<T>(
                         lifetime: attempt.cancellation.clone(),
                     }));
                 }
-                let result = attempt
-                    .cancellation
-                    .run_until_cancelled(call(&attempt))
+                let attempt_cancel = attempt.cancellation.clone();
+                let result = attempt_cancel
+                    .run_until_cancelled(call(attempt))
                     .await
                     .ok_or_else(|| SdkError::new(ErrorCode::Cancelled))?;
                 if let Err(error) = &result
@@ -660,8 +688,10 @@ async fn run_search(
         cursor: route.cursor.clone(),
         filters,
     };
-    let fetch = provider_call(operation, provider, &options, async |attempt| {
-        provider.provider.search(&upstream, attempt).await
+    let backend = &provider.provider;
+    let request_ref = &upstream;
+    let fetch = provider_call(operation, provider, &options, |attempt| async move {
+        backend.search(request_ref, &attempt).await
     });
     let outcome = cache_or_fetch(
         operation,
@@ -892,6 +922,7 @@ async fn run_batch(
         cancellation: options.cancellation.child_token(),
         ..options.clone()
     };
+    let backend = &provider.provider;
 
     let valid = |id: &str, outcome: BatchItemOutcome| {
         if let BatchItemOutcome::Found { ref food } = outcome
@@ -908,62 +939,69 @@ async fn run_batch(
             .capabilities
             .max_batch_size
             .unwrap_or(DEFAULT_PAGE_SIZE);
-        let chunks = ids.chunks(max_size.get() as usize).map(|chunk| async {
+        let mut work = OrderedWork::new(operation.config());
+        for (index, chunk) in ids.chunks(max_size.get() as usize).enumerate() {
+            work.push(async move {
+                let options = child_options();
+                let outcomes =
+                    match provider_call(operation, provider, &options, |attempt| async move {
+                        backend.get_batch(chunk, &attempt).await
+                    })
+                    .await
+                    {
+                        Ok(items) => {
+                            let expected: BTreeSet<_> = chunk.iter().map(String::as_str).collect();
+                            let mut by_id = BTreeMap::new();
+                            for item in items {
+                                let (id, outcome) = item.into_parts();
+                                if expected.contains(id.as_str()) {
+                                    by_id
+                                        .entry(id)
+                                        .and_modify(|outcome| {
+                                            *outcome = failed(SdkError::new(ErrorCode::Parse))
+                                        })
+                                        .or_insert(outcome);
+                                }
+                            }
+                            chunk
+                                .iter()
+                                .map(|id| {
+                                    by_id.remove(id).map_or_else(
+                                        || failed(SdkError::new(ErrorCode::Parse)),
+                                        |outcome| valid(id, outcome),
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                        }
+                        Err(error) => vec![failed(error); chunk.len()],
+                    };
+                (index, outcomes)
+            })
+            .await;
+        }
+        return work.finish().await.into_iter().flatten().collect();
+    }
+    let mut work = OrderedWork::new(operation.config());
+    for (index, id) in ids.iter().enumerate() {
+        work.push(async move {
             let options = child_options();
-            match provider_call(operation, provider, &options, async |attempt| {
-                provider.provider.get_batch(chunk, attempt).await
+            let result = match provider_call(operation, provider, &options, |attempt| async move {
+                backend.get_by_id(id, &attempt).await
             })
             .await
             {
-                Ok(items) => {
-                    let expected: BTreeSet<_> = chunk.iter().map(String::as_str).collect();
-                    let mut by_id = BTreeMap::new();
-                    for item in items {
-                        let (id, outcome) = item.into_parts();
-                        if expected.contains(id.as_str()) {
-                            by_id
-                                .entry(id)
-                                .and_modify(|outcome| {
-                                    *outcome = failed(SdkError::new(ErrorCode::Parse))
-                                })
-                                .or_insert(outcome);
-                        }
-                    }
-                    chunk
-                        .iter()
-                        .map(|id| {
-                            by_id.remove(id).map_or_else(
-                                || failed(SdkError::new(ErrorCode::Parse)),
-                                |outcome| valid(id, outcome),
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                }
-                Err(error) => vec![failed(error); chunk.len()],
-            }
-        });
-        return in_route_order(chunks, operation.config())
-            .await
-            .into_iter()
-            .flatten()
-            .collect();
-    }
-    let calls = ids.iter().map(|id| async {
-        let options = child_options();
-        match provider_call(operation, provider, &options, async |attempt| {
-            provider.provider.get_by_id(id, attempt).await
+                Ok(Some(food)) => valid(
+                    id,
+                    BatchItemOutcome::Found {
+                        food: Box::new(food),
+                    },
+                ),
+                Ok(None) => BatchItemOutcome::NotFound,
+                Err(error) => failed(error),
+            };
+            (index, result)
         })
-        .await
-        {
-            Ok(Some(food)) => valid(
-                id,
-                BatchItemOutcome::Found {
-                    food: Box::new(food),
-                },
-            ),
-            Ok(None) => BatchItemOutcome::NotFound,
-            Err(error) => failed(error),
-        }
-    });
-    in_route_order(calls, operation.config()).await
+        .await;
+    }
+    work.finish().await
 }

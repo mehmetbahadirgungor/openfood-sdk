@@ -1,0 +1,29 @@
+{
+  "status": "success",
+  "product": {
+    "code": "2000000000008",
+    "product_name": "Fixture legacy drink",
+    "product_quantity_unit": "ml",
+    "nutrition_data_per": "100g",
+    "nutrition_data_prepared_per": "serving",
+    "serving_size": "1 cup",
+    "serving_quantity": "210",
+    "serving_quantity_unit": "ml",
+    "nutriments": {
+      "fat_value": "0",
+      "fat_unit": "g",
+      "salt_value": 200,
+      "salt_unit": "mg",
+      "vitamin-c_value": 25,
+      "vitamin-c_unit": "mg",
+      "vitamin-c_modifier": "≤",
+      "sodium_value": 0,
+      "sodium_unit": "mg",
+      "sodium_modifier": "-",
+      "sugars_prepared_value": 8,
+      "sugars_prepared_unit": "g",
+      "unknown_value": 2,
+      "unknown_unit": "vendor-units"
+    }
+  }
+}

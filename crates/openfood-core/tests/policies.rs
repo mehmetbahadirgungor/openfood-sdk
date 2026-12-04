@@ -105,6 +105,7 @@ impl FoodProvider for Fixture {
         ProviderLimits {
             shared_http,
             max_cache_ttl: self.source_ttl,
+            remaining_quota_window: shared_http.then_some(Duration::from_secs(10)),
             endpoint_quotas: if shared_http {
                 BTreeMap::from([(
                     "lookup",
@@ -163,6 +164,7 @@ struct FixtureTransport {
     calls: Arc<AtomicUsize>,
     statuses: Vec<StatusCode>,
     retry_after: Option<&'static str>,
+    remaining: Option<&'static str>,
 }
 
 #[async_trait]
@@ -176,6 +178,9 @@ impl HttpTransport for FixtureTransport {
         let mut headers = HeaderMap::new();
         if let Some(value) = self.retry_after {
             headers.insert("retry-after", value.parse().unwrap());
+        }
+        if let Some(value) = self.remaining {
+            headers.insert("x-ratelimit-remaining", value.parse().unwrap());
         }
         Ok(HttpResponse::new(self.statuses[index], headers, Vec::new()))
     }
@@ -292,7 +297,16 @@ fn mandatory_zero_ttl_and_ordered_local_fallback_are_respected() {
         ..localized
     };
     assert!(lookup(&client, "1", strict).items().is_empty());
-    assert_eq!(calls.load(Ordering::Relaxed), 2);
+    let regional = QueryOptions {
+        language: Some("FR-CA".into()),
+        language_fallback: Some(LanguageFallback::None),
+        ..QueryOptions::default()
+    };
+    assert_eq!(
+        lookup(&client, "1", regional).items()[0].primary().name(),
+        "Avoine"
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 3);
 }
 
 #[test]
@@ -362,6 +376,7 @@ fn shared_http_applies_retries_and_quotas_to_physical_attempts() {
         calls: attempts.clone(),
         statuses: vec![StatusCode::SERVICE_UNAVAILABLE, StatusCode::OK],
         retry_after: None,
+        remaining: None,
     });
     let (client, calls) = client(
         ClientConfig {
@@ -411,6 +426,7 @@ fn shared_http_neither_retries_unmarked_posts_nor_overruns_retry_after() {
             calls: attempts.clone(),
             statuses,
             retry_after,
+            remaining: None,
         });
         let (client, _) = client(
             ClientConfig {
@@ -443,4 +459,38 @@ fn shared_http_neither_retries_unmarked_posts_nor_overruns_retry_after() {
         }
         assert_eq!(attempts.load(Ordering::Relaxed), 1);
     }
+}
+
+#[test]
+fn shared_http_respects_upstreams_report_of_exhausted_quota() {
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let transport = Arc::new(FixtureTransport {
+        calls: attempts.clone(),
+        statuses: vec![StatusCode::OK],
+        retry_after: None,
+        remaining: Some("0"),
+    });
+    let (client, _) = client(
+        ClientConfig {
+            transport: Some(transport),
+            resilience: quality(Duration::from_secs(1), 2, 5),
+            ..ClientConfig::default()
+        },
+        Mode::HttpRead,
+        None,
+    );
+    assert_eq!(
+        lookup(&client, "1", QueryOptions::default()).items().len(),
+        1
+    );
+    let blocked = lookup(&client, "2", QueryOptions::default());
+    assert_eq!(
+        blocked.provider_results()[0]
+            .outcome()
+            .error()
+            .unwrap()
+            .code(),
+        ErrorCode::RateLimit
+    );
+    assert_eq!(attempts.load(Ordering::Relaxed), 1);
 }

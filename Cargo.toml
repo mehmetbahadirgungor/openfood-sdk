@@ -4,6 +4,9 @@ members = [
     "crates/openfood-core",
     "crates/openfood-provider",
     "crates/openfood-types",
+    "crates/providers/openfood-off",
+    "crates/providers/openfood-usda",
+    "tests/integration/providers",
 ]
 exclude = [
     "experiments",

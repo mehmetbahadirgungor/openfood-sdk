@@ -86,7 +86,12 @@ impl Food {
         let Some(localized) = &mut self.details.localization else {
             return fallback != LanguageFallback::None;
         };
-        for language in std::iter::once(preferred).chain(alternatives.iter().map(String::as_str)) {
+        let languages = std::iter::once(preferred)
+            .chain(alternatives.iter().map(String::as_str))
+            .flat_map(|tag| {
+                std::iter::once(tag).chain(tag.split_once('-').map(|(primary, _)| primary))
+            });
+        for language in languages {
             if localized
                 .language
                 .as_deref()

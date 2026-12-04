@@ -7,7 +7,6 @@ license.workspace = true
 
 [dependencies]
 futures.workspace = true
-httpdate = "1.0.3"
 lru = "0.18.1"
 openfood-provider.workspace = true
 openfood-types.workspace = true
