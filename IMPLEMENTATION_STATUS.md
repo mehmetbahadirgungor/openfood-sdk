@@ -11,7 +11,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
-| M07 Python | Next | Pending |
+| M07 Python | Production PyO3 bridge and typed asyncio API implemented | Installed CPython 3.14 Linux x86_64 wheel passed. Official provider wheels, configuration, ranking and the release matrix remain open. |
 | M08 JavaScript and TypeScript | Pending | Pending |
 | M09 Swift | Pending | Pending |
 | M10 Kotlin and Java | Pending | Pending |
@@ -363,11 +363,43 @@ prebuilt Rust libraries selected outside the Flutter build.
   Android ARM64/iOS checks. The Linux Flutter release binary was built with
   installed libraries. The native Flutter runtime evidence is the test embedder.
 
+## M07 production Python bridge
+
+`Build the PyO3 core and asyncio provider bridge` implements the model,
+retrieval and custom provider slice of [M07-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/13)
+for FR-001–014, FR-016–025, FR-030 and NFR-010–025. It preserves shared Rust
+validation and exact integer counts, supports independent native provider
+libraries, and runs each Python callback on the initiating asyncio event loop.
+
+- `PYTHON=python3 MATURIN=target/openfood-tools/python-packaging/bin/maturin
+  bash scripts/test/python.sh` installed the prebuilt CPython 3.14 x86_64
+  `manylinux_2_34` wheel offline in a fresh environment with Rust tooling
+  absent from PATH. All 17 tests passed, including native library registration,
+  custom provider dispatch, pagination, context propagation, cancellation and
+  callback retention and collection. Both license files are in the wheel.
+- An independent bridge review reproduced a pagination reference cycle,
+  a cancellation race before provider dispatch and process-level exceptions
+  escaping Python tasks. All three were corrected and regression-tested in
+  the installed wheel.
+- `bash scripts/test/rust.sh` passed formatting, strict Clippy, 115 tests,
+  one doctest and the native workspace build. Ruff check and format check
+  passed. `cargo audit --no-fetch` passed after updating PyO3 to 0.30.1 and
+  its asyncio adapter to 0.30.0 to address findings in the earlier PoC pins.
+- `coverage run --source=openfood -m unittest discover -s packages/python/openfood/tests`
+  measured 95% Python statement coverage. The same tests against an
+  instrumented wheel measured 84.10% Rust bridge line coverage using
+  `llvm-profdata merge` and `llvm-cov report` over both binding source files.
+- The local bridge checkpoint passed. Full M07 validation still requires
+  separately installable official provider wheels, typed client/provider
+  policy configuration and the custom ranker. Other platform and minimum
+  interpreter checks remain open for the production matrix.
+
 ## Next eligible work
 
-M07-T01, the production PyO3 core and asyncio custom-provider contract. Reuse
-the proven Rust provider boundary for independent Python provider wheels and
-verify real production behavior with deterministic fixtures.
+[M07-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/14), the
+independent OFF and USDA Python wheels. Reuse the production provider
+libraries and verify offline installation and dispatch. Continue M07-T01
+with client/provider configuration and custom ranking.
 
 ## Hosted validation and recovery
 

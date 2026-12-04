@@ -1,0 +1,20 @@
+[package]
+name = "openfood-python"
+description = "PyO3 binding for the provider-independent OpenFood SDK"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+openfood.workspace = true
+openfood-provider-native = { path = "../provider-native" }
+openfood-provider-wire = { path = "../provider-wire" }
+pyo3 = { version = "=0.30.1", features = ["extension-module"] }
+pyo3-async-runtimes = { version = "=0.30.0", features = ["tokio-runtime"] }
+serde.workspace = true
+serde_json.workspace = true

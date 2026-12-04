@@ -1,0 +1,267 @@
+"""Deterministic checks of the public Python models against the shared schema."""
+
+from dataclasses import FrozenInstanceError
+import asyncio
+import json
+from pathlib import Path
+import unittest
+
+from openfood._models import (
+    BatchItemStatus,
+    BatchResult,
+    BatchSupport,
+    DataProfile,
+    ErrorCode,
+    ErrorDetails,
+    Food,
+    FoodField,
+    Gtin,
+    LookupResult,
+    Nutrient,
+    NutrientAmount,
+    NutritionSet,
+    NutritionSource,
+    ProviderCapabilities,
+    ProviderInfo,
+    ProviderOutcomeStatus,
+    ProviderStatus,
+    QueryOptions,
+    SdkError,
+    SearchResult,
+    Unit,
+)
+
+
+_FIXTURE = Path(__file__).resolve().parents[4] / "tests/fixtures/common/food.json"
+_U64_MAX = (1 << 64) - 1
+
+
+def _food() -> dict:
+    return json.loads(_FIXTURE.read_text(encoding="utf-8"))
+
+
+class ModelTests(unittest.TestCase):
+    def test_food_roundtrip_preserves_wire_values_and_hides_source_payload(
+        self,
+    ) -> None:
+        data = _food()
+        data["provenance"]["retrieved_at"] = "2026-01-02T03:04:05.125123456Z"
+        data["extensions"]["fixture"]["metadata"] = {"values": [0, None, "µg"]}
+        food = Food.from_dict(data)
+        self.assertEqual(food.gtin, "00036000291452")
+        self.assertEqual(food.provenance.retrieved_at, "2026-01-02T03:04:05.125123456Z")
+        self.assertEqual(food.nutrition.per_100g.protein.value, 0)
+        self.assertIsNone(food.nutrition.per_100g.fat)
+        self.assertEqual(food.nutrition.per_100ml.protein.value, 51.248178375505404)
+        self.assertEqual(
+            food.nutrition.serving("glass").get("fixture:unmapped").unit,
+            Unit.INTERNATIONAL_UNIT,
+        )
+        self.assertEqual(food.allergens.traces, ())
+        self.assertIsNone(food.allergens.__class__().traces)
+        self.assertEqual(food.localization.variants["fr"].name, "Boisson à l’avoine")
+        self.assertEqual(food.raw_data, data["raw_data"])
+        self.assertNotIn("upstream", repr(food))
+        self.assertNotIn("source_grade", repr(food))
+        self.assertNotIn("future_field", food.to_dict())
+        self.assertEqual(Food.from_dict(json.loads(json.dumps(food.to_dict()))), food)
+
+        data["extensions"]["fixture"]["metadata"]["values"][0] = 9
+        encoded = food.to_dict()
+        self.assertEqual(encoded["extensions"]["fixture"]["metadata"]["values"][0], 0)
+        encoded["extensions"]["fixture"]["metadata"]["values"][0] = 8
+        self.assertEqual(food.extensions["fixture"]["metadata"]["values"][0], 0)
+        with self.assertRaises(TypeError):
+            food.extensions["fixture"]["metadata"]["values"][0] = 9
+        with self.assertRaises(FrozenInstanceError):
+            food.name = "changed"
+
+    def test_gtin_unit_and_food_validation(self) -> None:
+        self.assertEqual(Gtin("036000291452"), "00036000291452")
+        self.assertEqual(Unit("provider:fl oz").code, "provider:fl oz")
+        self.assertEqual(Unit("\ufeffg"), "\ufeffg")
+        for value in ("036000291453", "00000000", "０３６０００２９１４５２"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                Gtin(value)
+        for value in ("", "\u00a0g", "g\x85", "g\x00"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                Unit(value)
+        data = _food()
+        data["servings"].append(data["servings"][0])
+        with self.assertRaisesRegex(ValueError, "unique"):
+            Food.from_dict(data)
+
+    def test_nutrition_tags_granular_sources_and_full_unsigned_range(self) -> None:
+        data = {
+            "amount": 0,
+            "basis": "custom",
+            "preparation": {"other": "soaked"},
+            "source": {"index": _U64_MAX},
+            "nutrients": {
+                "fixture:compound": {
+                    "value": 0,
+                    "unit": "fixture:unit",
+                    "kind": "sdk_calculated",
+                    "original_kind": "estimated",
+                    "source": {"index": _U64_MAX},
+                    "qualifier": {"other": "trace"},
+                },
+                "fiber": None,
+            },
+        }
+        nutrition = NutritionSet.from_dict(data)
+        self.assertEqual(nutrition.source.index, _U64_MAX)
+        self.assertEqual(nutrition.amount, 0)
+        self.assertIsNone(nutrition.fiber)
+        output = json.loads(json.dumps(nutrition.to_dict()))
+        self.assertEqual(output["preparation"], {"other": "soaked"})
+        self.assertEqual(
+            output["nutrients"]["fixture:compound"],
+            data["nutrients"]["fixture:compound"],
+        )
+        self.assertNotIn("fiber", output["nutrients"])
+        for value in (-1, _U64_MAX + 1, True, 1.0, "1"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                NutritionSource.from_dict({"index": value})
+        with self.assertRaises(ValueError):
+            NutrientAmount(float("inf"), Unit.GRAM)
+
+    def test_standard_getters_and_preferred_reference_follow_registry(self) -> None:
+        values = {
+            nutrient.value: NutrientAmount(idx, Unit.GRAM)
+            for idx, nutrient in enumerate(Nutrient)
+        }
+        nutrition = NutritionSet(values)
+        for nutrient in Nutrient:
+            with self.subTest(nutrient=nutrient):
+                self.assertIs(
+                    getattr(nutrition, nutrient.value), values[nutrient.value]
+                )
+        data = _food()
+        alternate = dict(data["nutrition"]["sets"][0], provider_recommended=False)
+        alternate["nutrients"] = {"protein": {"value": 99, "unit": "g"}}
+        data["nutrition"]["sets"].insert(0, alternate)
+        self.assertEqual(Food.from_dict(data).nutrition.per_100g.protein.value, 0)
+
+    def test_query_settings_retain_explicit_empty_false_and_priority(self) -> None:
+        data = {
+            "providers": ["fixture"],
+            "profile": "nutrition",
+            "fields": ["nutrition"],
+            "nutrients": ["protein", "fixture:special"],
+            "include_extensions": False,
+            "filters": {"brand": "Example"},
+            "fallback_languages": [],
+            "provider_priorities": {"fixture": -1},
+            "deduplicate": False,
+        }
+        options = QueryOptions.from_dict(data)
+        self.assertIs(options.profile, DataProfile.NUTRITION)
+        self.assertEqual(options.fields, (FoodField.NUTRITION,))
+        self.assertEqual(options.to_dict(), data)
+        data["providers"].append("other")
+        data["provider_priorities"]["fixture"] = 4
+        self.assertEqual(options.providers, ("fixture",))
+        self.assertEqual(options.provider_priorities["fixture"], -1)
+        self.assertEqual(QueryOptions().to_dict(), {})
+
+    def test_provider_and_batch_descriptors_keep_typed_errors(self) -> None:
+        failure = SdkError(
+            ErrorCode.RATE_LIMIT,
+            ErrorDetails(http_status=429, retry_after_millis=_U64_MAX),
+        )
+        error = failure.to_dict()
+        self.assertEqual(SdkError.from_dict(error).details.retry_after_millis, _U64_MAX)
+        self.assertEqual(str(failure), "rate_limit")
+        descriptor = {
+            "provider_id": "fixture",
+            "outcome": {"status": "failed", "error": error},
+        }
+        success = {
+            "provider_id": "empty",
+            "outcome": {"status": "success", "retrieved_count": 0},
+        }
+        failed = LookupResult.from_dict({"items": [], "provider_results": [descriptor]})
+        self.assertFalse(failed.is_partial)
+        mixed = LookupResult.from_dict(
+            {"items": [], "provider_results": [success, descriptor]}
+        )
+        self.assertTrue(mixed.is_partial)
+        self.assertEqual(mixed.provider_results[0].outcome.retrieved_count, 0)
+        self.assertIs(
+            mixed.provider_results[0].outcome.status, ProviderOutcomeStatus.SUCCESS
+        )
+        self.assertEqual(
+            json.loads(json.dumps(mixed.to_dict()))["provider_results"][1], descriptor
+        )
+        batch = BatchResult.from_dict(
+            {
+                "provider_id": "fixture",
+                "items": [
+                    {"external_id": "001", "outcome": {"status": "not_found"}},
+                    {
+                        "external_id": "002",
+                        "outcome": {"status": "failed", "error": error},
+                    },
+                    {"external_id": "001", "outcome": {"status": "not_found"}},
+                ],
+            }
+        )
+        self.assertTrue(batch.is_partial)
+        self.assertEqual(
+            [item.external_id for item in batch.items], ["001", "002", "001"]
+        )
+        self.assertIs(batch.items[0].outcome.status, BatchItemStatus.NOT_FOUND)
+        self.assertIs(failure.code, batch.items[1].outcome.error.code)
+        self.assertEqual(batch.items[1].to_dict()["outcome"]["error"], error)
+
+    def test_provider_info_parses_wire_capabilities(self) -> None:
+        info = ProviderInfo.from_dict(
+            {
+                "id": "fixture",
+                "enabled": True,
+                "priority": -3,
+                "capabilities": {"id_lookup": True, "filters": {"brand": True}},
+                "status": "rate_limited",
+            }
+        )
+        self.assertIs(info.status, ProviderStatus.RATE_LIMITED)
+        self.assertTrue(info.capabilities.filters.brand)
+        self.assertIs(info.capabilities.batch_support, BatchSupport.SDK_EMULATED)
+        self.assertIs(
+            ProviderCapabilities(batch_lookup=True).batch_support, BatchSupport.NATIVE
+        )
+        self.assertEqual(info.to_dict()["priority"], -3)
+
+    def test_search_page_carries_a_single_continuation_and_exact_total(self) -> None:
+        calls = 0
+        terminal = SearchResult.from_dict(
+            {
+                "items": [],
+                "total_count": None,
+                "has_next_page": False,
+                "provider_results": [],
+            }
+        )
+
+        async def next_page() -> SearchResult:
+            nonlocal calls
+            calls += 1
+            return terminal
+
+        initial = SearchResult.from_dict(
+            {
+                "items": [],
+                "total_count": _U64_MAX,
+                "has_next_page": True,
+                "provider_results": [],
+            },
+            next_page=next_page,
+        )
+        self.assertEqual(
+            json.loads(json.dumps(initial.to_dict()))["total_count"], _U64_MAX
+        )
+        self.assertIs(asyncio.run(initial.next_page()), terminal)
+        self.assertEqual(calls, 1)
+        self.assertIsNone(asyncio.run(terminal.next_page()))
+        self.assertNotIn("_next_page", initial.to_dict())
