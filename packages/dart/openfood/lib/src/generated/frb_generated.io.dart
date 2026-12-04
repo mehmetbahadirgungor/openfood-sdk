@@ -79,6 +79,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  FutureOr<BridgeRankerResponse> Function(
+    BridgeRankerRequest,
+    BridgeCancellation,
+  )
+  dco_decode_DartFn_Inputs_bridge_ranker_request_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeCancellation_Output_bridge_ranker_response_AnyhowException(
+    dynamic raw,
+  );
+
+  @protected
   Object dco_decode_DartOpaque(dynamic raw);
 
   @protected
@@ -188,6 +197,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeProviderStatus dco_decode_bridge_provider_status(dynamic raw);
 
   @protected
+  BridgeRankerRequest dco_decode_bridge_ranker_request(dynamic raw);
+
+  @protected
+  BridgeRankerResponse dco_decode_bridge_ranker_response(dynamic raw);
+
+  @protected
   BridgeRateLimit dco_decode_bridge_rate_limit(dynamic raw);
 
   @protected
@@ -260,6 +275,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  List<String>? dco_decode_opt_list_String(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -452,6 +470,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeRankerRequest sse_decode_bridge_ranker_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeRankerResponse sse_decode_bridge_ranker_response(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeRateLimit sse_decode_bridge_rate_limit(SseDeserializer deserializer);
 
   @protected
@@ -538,6 +566,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
@@ -608,6 +639,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   sse_encode_DartFn_Inputs_bridge_provider_request_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeCancellation_Output_bridge_provider_response_AnyhowException(
     FutureOr<BridgeProviderResponse> Function(
       BridgeProviderRequest,
+      BridgeCancellation,
+    )
+    self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_DartFn_Inputs_bridge_ranker_request_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeCancellation_Output_bridge_ranker_response_AnyhowException(
+    FutureOr<BridgeRankerResponse> Function(
+      BridgeRankerRequest,
       BridgeCancellation,
     )
     self,
@@ -783,6 +825,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_ranker_request(
+    BridgeRankerRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_ranker_response(
+    BridgeRankerResponse self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_rate_limit(
     BridgeRateLimit self,
     SseSerializer serializer,
@@ -883,6 +937,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

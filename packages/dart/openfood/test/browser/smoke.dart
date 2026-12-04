@@ -53,8 +53,15 @@ Future<void> main() async {
   try {
     final provider = _Pantry('pantry');
     final client = await OpenFoodClient.create(providers: [provider]);
+    var rankings = 0;
     final independent = await OpenFoodClient.create(
       providers: [_Pantry('other')],
+      config: ClientConfig(
+        ranker: (request) async {
+          rankings++;
+          return [BigInt.parse('9223372036854775807')];
+        },
+      ),
     );
     final pages = await Future.wait(
       List.generate(
@@ -91,11 +98,15 @@ Future<void> main() async {
       await client.lifecycle == ClientLifecycle.closed,
       'closed lifecycle',
     );
-    final isolated = await independent.search('oats');
+    final isolated = await independent.search(
+      'oats',
+      options: QueryOptions(ranking: RankingStrategy.custom),
+    );
     _check(
       isolated.items.single.primary.identity.providerId == 'other',
       'instance isolation',
     );
+    _check(rankings == 1, 'async Dart ranking');
     await independent.close();
     _report('PASS OpenFood Dart browser bridge'.toJS);
   } catch (error) {

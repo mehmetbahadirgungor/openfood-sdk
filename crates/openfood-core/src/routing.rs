@@ -1,4 +1,5 @@
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
     future::Future,
     sync::atomic::{AtomicBool, Ordering},
@@ -22,8 +23,8 @@ use openfood_types::{
 };
 
 use crate::{
-    ClientConfig, OpenFoodClient, RankerRef,
-    aggregation::{Aggregation, RankedFood, aggregate},
+    ClientConfig, OpenFoodClient, RankerRef, RankingCandidate,
+    aggregation::{Aggregation, aggregate},
     client::{Operation, RegisteredProvider, unknown_provider},
     policy::{Budget, PolicyTransport, circuit_error},
     response_cache::{CacheAccess, CacheLookup, CachedRequest, cache_or_fetch, lookup_page},
@@ -70,7 +71,7 @@ struct Route {
 }
 
 struct RoutedResult {
-    records: Vec<RankedFood>,
+    records: Vec<RankingCandidate>,
     projection: FoodProjection,
     outcome: ProviderResult,
     next: Option<Continuation>,
@@ -94,7 +95,7 @@ impl OpenFoodClient {
     ) -> Result<SearchPage, SdkError> {
         let (operation, registrations) = self.begin()?;
         let config = operation.config();
-        let aggregation = aggregation(config, &request.options)?;
+        let aggregation = aggregation(&operation, &request.options)?;
         let filters = |provider: &RegisteredProvider| {
             selected(
                 &request.options.filters,
@@ -136,7 +137,15 @@ impl OpenFoodClient {
             Ok(work.finish().await)
         })
         .await?;
-        let (foods, outcomes, next) = combine(results, rejected, &aggregation, &request.query);
+        let (foods, outcomes, next) = combine(
+            results,
+            rejected,
+            &aggregation,
+            &request.query,
+            &operation,
+            &token,
+        )
+        .await?;
         // A source count need not count exact SDK groups when deduplication is enabled.
         let total_count = match outcomes.as_slice() {
             [only] if !aggregation.deduplicate => match only.outcome() {
@@ -160,7 +169,7 @@ impl OpenFoodClient {
     ) -> Result<LookupResult, SdkError> {
         request.validate()?;
         let (operation, registrations) = self.begin()?;
-        let aggregation = aggregation(operation.config(), &request.options)?;
+        let aggregation = aggregation(&operation, &request.options)?;
         let (routes, rejected) = routes(
             registrations,
             selected_providers(operation.config(), &request.options),
@@ -217,7 +226,8 @@ impl OpenFoodClient {
                 Ok(work.finish().await)
             })
             .await?;
-        let (foods, outcomes, _) = combine(results, rejected, &aggregation, "");
+        let (foods, outcomes, _) =
+            combine(results, rejected, &aggregation, "", &operation, &token).await?;
         Ok(LookupResult::new(foods, outcomes))
     }
 
@@ -345,12 +355,16 @@ fn selected<'a, T>(
     request.as_ref().or(provider.as_ref()).or(defaults.as_ref())
 }
 
-fn aggregation(config: &ClientConfig, request: &QueryOptions) -> Result<Aggregation, SdkError> {
+fn aggregation(operation: &Operation, request: &QueryOptions) -> Result<Aggregation, SdkError> {
+    let config = operation.config();
     let ranking = request
         .ranking
         .or(config.defaults.ranking)
         .unwrap_or_default();
-    if ranking == RankingStrategy::Custom && config.custom_ranker.is_none() {
+    if ranking == RankingStrategy::Custom
+        && config.custom_ranker.is_none()
+        && operation.runtime().async_ranker.is_none()
+    {
         return Err(SdkError::invalid_request(
             InvalidRequestReason::MissingCustomRanker,
         ));
@@ -789,7 +803,7 @@ fn routed_result(
         records: page
             .foods
             .into_iter()
-            .map(|food| RankedFood { food, priority })
+            .map(|food| RankingCandidate { food, priority })
             .collect(),
         projection,
         outcome: ProviderResult::new(id, outcome),
@@ -797,12 +811,14 @@ fn routed_result(
     }
 }
 
-fn combine(
+async fn combine(
     results: Vec<RoutedResult>,
     mut outcomes: Vec<ProviderResult>,
     aggregation: &Aggregation,
     query: &str,
-) -> (Vec<FoodGroup>, Vec<ProviderResult>, Vec<Continuation>) {
+    operation: &Operation,
+    token: &CancellationToken,
+) -> Result<(Vec<FoodGroup>, Vec<ProviderResult>, Vec<Continuation>), SdkError> {
     let mut projections = BTreeMap::new();
     let mut next = Vec::new();
     let mut foods = Vec::new();
@@ -822,10 +838,33 @@ fn combine(
         projections[food.identity().provider_id()].apply(&mut food);
         food
     };
+    let async_ranker = operation.runtime().async_ranker.as_ref();
+    if aggregation.ranking == RankingStrategy::Custom
+        && let Some(ranker) = async_ranker
+        && !foods.is_empty()
+    {
+        let scores = cancellable(operation, token, async {
+            let candidates: Vec<_> = foods
+                .iter()
+                .map(|record| RankingCandidate {
+                    food: project(record.food.clone()),
+                    priority: record.priority,
+                })
+                .collect();
+            ranker.score(&candidates, query, token).await
+        })
+        .await?;
+        if scores.len() != foods.len() {
+            return Err(SdkError::new(ErrorCode::Parse));
+        }
+        let mut scored: Vec<_> = foods.into_iter().zip(scores).collect();
+        scored.sort_by_key(|(_, score)| Reverse(*score));
+        foods = scored.into_iter().map(|(food, _)| food).collect();
+    }
     let local_ranking = Aggregation {
         ranking: aggregation.ranking,
         deduplicate: aggregation.deduplicate,
-        custom_ranker: if aggregation.ranking == RankingStrategy::Custom {
+        custom_ranker: if aggregation.ranking == RankingStrategy::Custom && async_ranker.is_none() {
             aggregation.custom_ranker.as_ref().map(|ranker| {
                 let projections = projections.clone();
                 let ranker = ranker.clone();
@@ -851,7 +890,7 @@ fn combine(
             )
         })
         .collect();
-    (groups, outcomes, next)
+    Ok((groups, outcomes, next))
 }
 
 async fn run_cached_batch(

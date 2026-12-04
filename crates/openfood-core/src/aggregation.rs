@@ -3,7 +3,8 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
-use openfood_types::{Food, FoodGroup, Gtin, RankingStrategy};
+use openfood_provider::{CancellationToken, ProviderPlatform, async_trait};
+use openfood_types::{Food, FoodGroup, Gtin, RankingStrategy, SdkError};
 
 /// Scores a source record using the search query and the provider's priority.
 /// Higher scores appear first.
@@ -15,10 +16,34 @@ pub type RankerRef = std::sync::Arc<dyn Fn(&Food, &str, i32) -> i64 + Send + Syn
 #[cfg(target_arch = "wasm32")]
 pub type RankerRef = std::rc::Rc<dyn Fn(&Food, &str, i32) -> i64>;
 
-pub(crate) struct RankedFood {
+/// A candidate record with its resolved data projection and provider priority.
+#[derive(Clone, Debug)]
+pub struct RankingCandidate {
     pub food: Food,
     pub priority: i32,
 }
+
+/// Scores a batch of records before grouping. Return one score per candidate in input order.
+/// Higher scores appear first, and ties preserve input order.
+/// Implement with `#[async_trait]` on native targets or `#[async_trait(?Send)]` on WebAssembly.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+pub trait AsyncRanker: ProviderPlatform {
+    async fn score(
+        &self,
+        candidates: &[RankingCandidate],
+        query: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<i64>, SdkError>;
+}
+
+/// A shared async ranker on native targets.
+#[cfg(not(target_arch = "wasm32"))]
+pub type AsyncRankerRef = std::sync::Arc<dyn AsyncRanker>;
+
+/// A local async ranker on browser WebAssembly.
+#[cfg(target_arch = "wasm32")]
+pub type AsyncRankerRef = std::rc::Rc<dyn AsyncRanker>;
 
 pub(crate) struct Aggregation {
     pub ranking: RankingStrategy,
@@ -27,7 +52,7 @@ pub(crate) struct Aggregation {
 }
 
 pub(crate) fn aggregate(
-    mut foods: Vec<RankedFood>,
+    mut foods: Vec<RankingCandidate>,
     query: &str,
     settings: &Aggregation,
 ) -> Vec<FoodGroup> {
@@ -61,7 +86,7 @@ fn source_key(food: &Food) -> (&str, &str) {
     (identity.provider_id(), identity.external_id())
 }
 
-fn group_assignments(foods: &[RankedFood]) -> Vec<Option<usize>> {
+fn group_assignments(foods: &[RankingCandidate]) -> Vec<Option<usize>> {
     let conflicts = conflicting_gtins(foods);
     let mut seen_sources = HashSet::new();
     let mut gtin_groups = HashMap::new();
@@ -144,7 +169,7 @@ fn normalize_label(value: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_lowercase())
 }
 
-fn conflicting_gtins(foods: &[RankedFood]) -> HashSet<&Gtin> {
+fn conflicting_gtins(foods: &[RankingCandidate]) -> HashSet<&Gtin> {
     let mut evidence = HashMap::<&Gtin, GtinEvidence<'_>>::new();
     let mut by_source = HashMap::new();
     let mut conflicts = HashSet::new();
@@ -166,7 +191,7 @@ fn conflicting_gtins(foods: &[RankedFood]) -> HashSet<&Gtin> {
     conflicts
 }
 
-fn rank(foods: &mut [RankedFood], query: &str, settings: &Aggregation) {
+fn rank(foods: &mut [RankingCandidate], query: &str, settings: &Aggregation) {
     // Stable sorts preserve provider order among tied records.
     match settings.ranking {
         RankingStrategy::Default => {
@@ -303,10 +328,10 @@ mod tests {
         name: &str,
         priority: i32,
         details: FoodDetails,
-    ) -> RankedFood {
+    ) -> RankingCandidate {
         let gtin = gtin.map(|code| code.parse().unwrap());
         let identity = FoodIdentity::new(provider, id, gtin).unwrap();
-        RankedFood {
+        RankingCandidate {
             food: Food::new(
                 identity,
                 name,
@@ -318,7 +343,7 @@ mod tests {
         }
     }
 
-    fn bare_record(provider: &str, id: &str, gtin: Option<&str>) -> RankedFood {
+    fn bare_record(provider: &str, id: &str, gtin: Option<&str>) -> RankingCandidate {
         record(provider, id, gtin, "Oats", 0, FoodDetails::default())
     }
 

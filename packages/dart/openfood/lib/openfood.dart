@@ -1,6 +1,7 @@
 /// The OpenFood SDK for Dart and Flutter.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'src/generated/api.dart' as wire;
@@ -14,3 +15,4 @@ export 'src/models.dart' hide ModelCodec;
 part 'src/client.dart';
 part 'src/configuration.dart';
 part 'src/providers.dart';
+part 'src/ranking.dart';

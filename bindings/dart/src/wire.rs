@@ -1,8 +1,30 @@
+use flutter_rust_bridge::{BaseAsyncRuntime, DartFnFuture};
+use futures::channel::oneshot;
 use openfood::{ErrorCode, ErrorDetails, SdkError};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use crate::api::{BridgeError, BridgeErrorCode};
+use crate::{
+    api::{BridgeError, BridgeErrorCode},
+    frb_generated::FLUTTER_RUST_BRIDGE_HANDLER,
+};
+
+pub(crate) async fn receive_dart_reply<T: Send + 'static>(
+    response: DartFnFuture<T>,
+) -> Result<T, SdkError> {
+    let (deliver, result) = oneshot::channel();
+    let drain = async move {
+        // FRB logs a late reply if its receiver is dropped. Drain the reply
+        // even when the SDK cancels the operation that originally needed it.
+        let _ = deliver.send(response.await);
+    };
+    let runtime = FLUTTER_RUST_BRIDGE_HANDLER.async_runtime();
+    #[cfg(not(target_arch = "wasm32"))]
+    drop(runtime.spawn(drain));
+    #[cfg(target_arch = "wasm32")]
+    runtime.spawn(drain);
+    result.await.map_err(parse_error)
+}
 
 pub(crate) fn parse_error(_: impl Sized) -> SdkError {
     SdkError::new(ErrorCode::Parse)

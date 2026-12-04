@@ -5,8 +5,7 @@ use std::rc::Rc as Shared;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc as Shared;
 
-use flutter_rust_bridge::{BaseAsyncRuntime, DartFnFuture};
-use futures::channel::oneshot;
+use flutter_rust_bridge::DartFnFuture;
 use openfood::{
     BatchItem, Food, FoodField, FoodProvider, Gtin, LanguageFallback, ProviderCapabilities,
     ProviderInfo, ProviderRef, ProviderStatus, SdkError, SearchFilters, async_trait,
@@ -23,8 +22,7 @@ use crate::{
         BridgeCancellation, BridgeProviderInfo, BridgeProviderOperation, BridgeProviderRequest,
         BridgeProviderResponse, BridgeProviderStatus,
     },
-    frb_generated::FLUTTER_RUST_BRIDGE_HANDLER,
-    wire::{decode, encode, invalid_request, parse_error},
+    wire::{decode, encode, invalid_request, parse_error, receive_dart_reply},
 };
 
 const STANDARD_FIELDS: [FoodField; 14] = [
@@ -259,18 +257,7 @@ impl DartProvider {
                 token: options.cancellation.child_token(),
             },
         );
-        let (deliver, result) = oneshot::channel();
-        let drain = async move {
-            // FRB logs the raw reply if its receiver has been dropped. Keep that receiver live
-            // until Dart replies, and silently discard it if the SDK operation has ended.
-            let _ = deliver.send(response.await);
-        };
-        let runtime = FLUTTER_RUST_BRIDGE_HANDLER.async_runtime();
-        #[cfg(not(target_arch = "wasm32"))]
-        drop(runtime.spawn(drain));
-        #[cfg(target_arch = "wasm32")]
-        runtime.spawn(drain);
-        let response = result.await.map_err(parse_error)?;
+        let response = receive_dart_reply(response).await?;
         match (response.payload_json, response.error) {
             (Some(payload), None) => decode(&payload),
             (None, Some(error)) => Err(error.into()),

@@ -116,15 +116,24 @@ Future<wire.BridgeProviderResponse> _invokeProvider(
   wire.BridgeProviderRequest request,
   wire.BridgeCancellation cancellation,
 ) {
-  final signal = _ProviderCancellation(cancellation);
+  final signal = _AttemptCancellation(cancellation);
   const cancelled = wire.BridgeProviderResponse(
     error: wire.BridgeError(code: wire.BridgeErrorCode.cancelled),
   );
+  return _runHostCallback(
+    signal,
+    cancelled,
+    () => _completeProvider(provider, request, signal),
+  );
+}
+
+Future<T> _runHostCallback<T>(
+  CancellationSignal signal,
+  T cancelled,
+  Future<T> Function() work,
+) {
   if (signal.isCancelled) return Future.value(cancelled);
-  return Future.any([
-    signal.whenCancelled.then((_) => cancelled),
-    _completeProvider(provider, request, signal),
-  ]);
+  return Future.any([signal.whenCancelled.then((_) => cancelled), work()]);
 }
 
 Future<wire.BridgeProviderResponse> _completeProvider(
@@ -164,32 +173,32 @@ Future<wire.BridgeProviderResponse> _completeProvider(
       )).map(ModelCodec.encodeBatchItem).toList(growable: false),
     };
     return wire.BridgeProviderResponse(payloadJson: jsonEncode(payload));
-  } on SdkError catch (error) {
-    final details = error.details;
-    final status = details.httpStatus;
-    final retryMillis = details.retryAfterMillis;
-    return wire.BridgeProviderResponse(
-      error: wire.BridgeError(
-        code: wire.BridgeErrorCode.values.byName(error.code.name),
-        httpStatus: status != null && status >= 100 && status <= 599
-            ? status
-            : null,
-        retryAfterMillis:
-            retryMillis != null &&
-                !retryMillis.isNegative &&
-                retryMillis.bitLength <= 64
-            ? retryMillis
-            : null,
-        invalidRequest: switch (details.invalidRequest) {
-          final reason? => _snakeCase(reason.name),
-          null => null,
-        },
-      ),
-    );
-  } catch (_) {
-    // A Dart exception must always complete the FRB callback and may carry secrets.
-    return wire.BridgeProviderResponse(
-      error: wire.BridgeError(code: wire.BridgeErrorCode.parse),
-    );
+  } catch (error) {
+    return wire.BridgeProviderResponse(error: _hostFailure(error));
   }
+}
+
+wire.BridgeError _hostFailure(Object error) {
+  if (error is! SdkError) {
+    // Always complete the callback without serializing a Dart exception.
+    return const wire.BridgeError(code: wire.BridgeErrorCode.parse);
+  }
+  final details = error.details;
+  final status = details.httpStatus;
+  final retryMillis = details.retryAfterMillis;
+  return wire.BridgeError(
+    code: wire.BridgeErrorCode.values.byName(error.code.name),
+    httpStatus: status != null && status >= 100 && status <= 599
+        ? status
+        : null,
+    retryAfterMillis:
+        retryMillis != null &&
+            !retryMillis.isNegative &&
+            retryMillis.bitLength <= 64
+        ? retryMillis
+        : null,
+    invalidRequest: details.invalidRequest == null
+        ? null
+        : _snakeCase(details.invalidRequest!.name),
+  );
 }

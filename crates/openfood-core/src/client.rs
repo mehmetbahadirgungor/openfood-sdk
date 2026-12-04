@@ -15,7 +15,7 @@ use openfood_types::{
 };
 
 use crate::{
-    CacheConfig, LogLevel, ProviderStatus, ResilienceConfig, aggregation::RankerRef,
+    AsyncRankerRef, CacheConfig, LogLevel, ProviderStatus, RankerRef, ResilienceConfig,
     policy::ProviderPolicy, response_cache::ClientCache, transport::default_transport,
 };
 
@@ -138,6 +138,7 @@ struct State {
 
 pub(crate) struct ClientRuntime {
     pub(crate) config: ClientConfig,
+    pub(crate) async_ranker: Option<AsyncRankerRef>,
     pub(crate) cache: ClientCache,
 }
 
@@ -212,10 +213,27 @@ pub struct OpenFoodClient {
 }
 
 impl OpenFoodClient {
-    pub fn new(mut config: ClientConfig) -> Result<Self, SdkError> {
+    pub fn new(config: ClientConfig) -> Result<Self, SdkError> {
+        Self::new_inner(config, None)
+    }
+
+    /// Uses the async ranker whenever a request selects custom ranking.
+    /// The async ranker takes precedence over `ClientConfig::custom_ranker`.
+    pub fn new_with_async_ranker(
+        config: ClientConfig,
+        ranker: AsyncRankerRef,
+    ) -> Result<Self, SdkError> {
+        Self::new_inner(config, Some(ranker))
+    }
+
+    fn new_inner(
+        mut config: ClientConfig,
+        async_ranker: Option<AsyncRankerRef>,
+    ) -> Result<Self, SdkError> {
         config.defaults.validate()?;
         if config.defaults.ranking == Some(RankingStrategy::Custom)
             && config.custom_ranker.is_none()
+            && async_ranker.is_none()
         {
             return Err(SdkError::invalid_request(
                 InvalidRequestReason::MissingCustomRanker,
@@ -234,6 +252,7 @@ impl OpenFoodClient {
                     runtime: Some(Shared::new(ClientRuntime {
                         cache: ClientCache::new(config.cache),
                         config,
+                        async_ranker,
                     })),
                 }),
                 stopping: CancellationToken::new(),

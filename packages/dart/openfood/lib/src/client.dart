@@ -30,8 +30,8 @@ Future<void> _loadBridge(String? path) async =>
 
 enum ClientLifecycle { created, active, closing, closed }
 
-/// A read-only cancellation signal. A provider's attempt signal also ends
-/// when the SDK finishes the attempt successfully.
+/// A read-only cancellation signal. Attempt signals also end when the SDK
+/// finishes a provider or ranking callback successfully.
 sealed class CancellationSignal {
   CancellationSignal._(this._bridge);
 
@@ -51,8 +51,8 @@ final class CancellationToken extends CancellationSignal {
   void cancel() => wire.bridgeCancellationCancel(cancellation: _bridge);
 }
 
-final class _ProviderCancellation extends CancellationSignal {
-  _ProviderCancellation(wire.BridgeCancellation bridge) : super._(bridge);
+final class _AttemptCancellation extends CancellationSignal {
+  _AttemptCancellation(wire.BridgeCancellation bridge) : super._(bridge);
 }
 
 /// An independent registry of food providers and their query settings.
@@ -69,8 +69,18 @@ final class OpenFoodClient {
     String? nativeLibraryPath,
   }) async {
     await _initializeBridge(nativeLibraryPath);
+    final wireConfig = config?._toWire();
+    final ranker = config?.ranker;
     final client = OpenFoodClient._(
-      _callSync(() => wire.bridgeClientCreate(config: config?._toWire())),
+      ranker == null
+          ? _callSync(() => wire.bridgeClientCreate(config: wireConfig))
+          : await _call(
+              () => wire.bridgeClientCreateWithRanker(
+                config: wireConfig,
+                callback: (request, cancellation) =>
+                    _invokeRanker(ranker, request, cancellation),
+              ),
+            ),
     );
     try {
       for (final provider in providers) {

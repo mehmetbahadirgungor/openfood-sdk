@@ -39,6 +39,13 @@ passed to the original search. Inspect `providerResults` on search and lookup
 results for source-specific errors and counts. Unsigned 64-bit counts and
 source indexes use `BigInt` to preserve precision on native and browser Dart.
 
+Set `ClientConfig.ranker` and choose `RankingStrategy.custom` to score pages.
+The callback receives projected food records and their provider priorities.
+Return one signed 64-bit `BigInt` score per candidate in request order. The
+SDK sorts higher scores first, preserves the order of ties, and still groups
+matching records using the shared Rust rules. Observe the ranking request's
+cancellation signal when awaiting work.
+
 ## Browser setup
 
 Build the release bridge for `wasm32-unknown-unknown`, then generate browser

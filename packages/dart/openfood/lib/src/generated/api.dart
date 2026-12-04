@@ -12,6 +12,18 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 BridgeClient bridgeClientCreate({BridgeClientConfig? config}) =>
     RustLib.instance.api.crateApiBridgeClientCreate(config: config);
 
+Future<BridgeClient> bridgeClientCreateWithRanker({
+  BridgeClientConfig? config,
+  required FutureOr<BridgeRankerResponse> Function(
+    BridgeRankerRequest,
+    BridgeCancellation,
+  )
+  callback,
+}) => RustLib.instance.api.crateApiBridgeClientCreateWithRanker(
+  config: config,
+  callback: callback,
+);
+
 BridgeCancellation bridgeCancellationCreate() =>
     RustLib.instance.api.crateApiBridgeCancellationCreate();
 
@@ -471,6 +483,45 @@ class BridgeProviderResponse {
 }
 
 enum BridgeProviderStatus { unknown, available, unavailable, rateLimited }
+
+class BridgeRankerRequest {
+  final String query;
+  final String candidatesJson;
+
+  const BridgeRankerRequest({
+    required this.query,
+    required this.candidatesJson,
+  });
+
+  @override
+  int get hashCode => query.hashCode ^ candidatesJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRankerRequest &&
+          runtimeType == other.runtimeType &&
+          query == other.query &&
+          candidatesJson == other.candidatesJson;
+}
+
+class BridgeRankerResponse {
+  final List<String>? scores;
+  final BridgeError? error;
+
+  const BridgeRankerResponse({this.scores, this.error});
+
+  @override
+  int get hashCode => scores.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRankerResponse &&
+          runtimeType == other.runtimeType &&
+          scores == other.scores &&
+          error == other.error;
+}
 
 class BridgeRateLimit {
   final int maxAttempts;

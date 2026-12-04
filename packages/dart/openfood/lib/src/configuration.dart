@@ -11,6 +11,7 @@ final class ClientConfig {
     this.cacheTtl,
     this.resilience,
     this.logLevel,
+    this.ranker,
   });
 
   final QueryOptions? defaults;
@@ -20,6 +21,7 @@ final class ClientConfig {
   final Duration? cacheTtl;
   final ResilienceConfig? resilience;
   final LogLevel? logLevel;
+  final FoodRanker? ranker;
 
   wire.BridgeClientConfig _toWire() => wire.BridgeClientConfig(
     defaultsJson: _optionsJson(defaults),

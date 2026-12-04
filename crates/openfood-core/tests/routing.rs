@@ -7,7 +7,9 @@ use std::{
 };
 
 use futures::{channel::oneshot, executor::block_on, poll};
-use openfood_core::{ClientConfig, ClientLifecycle, OpenFoodClient, ProviderConfig};
+use openfood_core::{
+    AsyncRanker, ClientConfig, ClientLifecycle, OpenFoodClient, ProviderConfig, RankingCandidate,
+};
 use openfood_provider::{
     CancellationToken, FilterCapabilities, FoodProvider, LocalizationCapabilities,
     ProviderBarcodeResult, ProviderCapabilities, ProviderCursor, ProviderOptions, ProviderRef,
@@ -586,4 +588,185 @@ fn custom_ranking_receives_only_requested_permitted_data() {
             .raw_data
             .is_none()
     );
+}
+
+#[derive(Default)]
+struct BatchRanker {
+    queries: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl AsyncRanker for BatchRanker {
+    async fn score(
+        &self,
+        candidates: &[RankingCandidate],
+        query: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<i64>, SdkError> {
+        assert!(!cancellation.is_cancelled());
+        assert_eq!(candidates.len(), 3);
+        assert!(candidates.iter().all(|candidate| {
+            candidate.food.details().raw_data.is_none()
+                && candidate.food.details().description.is_none()
+        }));
+        self.queries.lock().unwrap().push(query.to_owned());
+        match query {
+            "oats" | "" => Ok(candidates
+                .iter()
+                .map(|item| i64::from(item.priority))
+                .collect()),
+            "wrong count" => Ok(vec![1, 2]),
+            _ => Err(SdkError::new(ErrorCode::Authentication)),
+        }
+    }
+}
+
+#[test]
+fn async_ranking_batches_projected_candidates_and_keeps_ties_stable() {
+    block_on(async {
+        let ranker = Arc::new(BatchRanker::default());
+        let client = OpenFoodClient::new_with_async_ranker(
+            ClientConfig {
+                defaults: QueryOptions {
+                    ranking: Some(RankingStrategy::Custom),
+                    profile: Some(DataProfile::Basic),
+                    include_raw_data: Some(true),
+                    ..QueryOptions::default()
+                },
+                custom_ranker: Some(Arc::new(|_, _, _| panic!("async ranker takes precedence"))),
+                ..ClientConfig::default()
+            },
+            ranker.clone(),
+        )
+        .unwrap();
+        for (id, priority) in [("a", 2), ("b", 7), ("c", 7)] {
+            client
+                .register_provider(Fixture::new(id).share().0)
+                .unwrap();
+            client.set_provider_priority(id, priority).unwrap();
+        }
+        let token = CancellationToken::new();
+        let first = client
+            .search(search(QueryOptions::default()), &token)
+            .await
+            .unwrap();
+        let second = first.next_page(&token).await.unwrap().unwrap();
+        for page in [first, second] {
+            let [group] = page.result().items() else {
+                panic!("expected one GTIN group");
+            };
+            assert_eq!(group.primary().identity().provider_id(), "b");
+            assert_eq!(
+                group
+                    .alternatives()
+                    .iter()
+                    .map(|food| food.identity().provider_id())
+                    .collect::<Vec<_>>(),
+                ["c", "a"],
+            );
+            assert!(group.primary().details().raw_data.is_none());
+        }
+        let barcode = client
+            .get_by_barcode(
+                BarcodeRequest {
+                    gtin: gtin(),
+                    options: QueryOptions::default(),
+                },
+                &token,
+            )
+            .await
+            .unwrap();
+        assert_eq!(barcode.items()[0].primary().identity().provider_id(), "b");
+        assert!(barcode.is_partial());
+
+        client
+            .search(
+                search(QueryOptions {
+                    ranking: Some(RankingStrategy::None),
+                    ..QueryOptions::default()
+                }),
+                &token,
+            )
+            .await
+            .unwrap();
+        assert_eq!(*ranker.queries.lock().unwrap(), ["oats", "oats", ""]);
+        for (query, code) in [
+            ("wrong count", ErrorCode::Parse),
+            ("rejected", ErrorCode::Authentication),
+        ] {
+            let error = client
+                .search(
+                    SearchRequest {
+                        query: query.into(),
+                        options: QueryOptions::default(),
+                    },
+                    &token,
+                )
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(error.code(), code);
+        }
+    });
+}
+
+struct WaitingRanker(Mutex<Option<oneshot::Sender<CancellationToken>>>);
+
+#[async_trait]
+impl AsyncRanker for WaitingRanker {
+    async fn score(
+        &self,
+        _candidates: &[RankingCandidate],
+        _query: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<i64>, SdkError> {
+        self.0
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap()
+            .send(cancellation.clone())
+            .unwrap();
+        futures::future::pending().await
+    }
+}
+
+#[test]
+fn cancellation_and_close_interrupt_async_ranking_and_release_the_ranker() {
+    block_on(async {
+        for closing in [false, true] {
+            let (start, started) = oneshot::channel();
+            let ranker = Arc::new(WaitingRanker(Mutex::new(Some(start))));
+            let ranker_handle = Arc::downgrade(&ranker);
+            let client =
+                OpenFoodClient::new_with_async_ranker(ClientConfig::default(), ranker).unwrap();
+            client
+                .register_provider(Fixture::new("fixture").share().0)
+                .unwrap();
+            let token = CancellationToken::new();
+            let running = client.search(
+                search(QueryOptions {
+                    ranking: Some(RankingStrategy::Custom),
+                    ..QueryOptions::default()
+                }),
+                &token,
+            );
+            futures::pin_mut!(running);
+            assert!(poll!(&mut running).is_pending());
+            let ranker_token = started.await.unwrap();
+            let close = client.close();
+            futures::pin_mut!(close);
+            if closing {
+                assert!(poll!(&mut close).is_pending());
+            } else {
+                token.cancel();
+            }
+            assert_eq!(running.await.err().unwrap().code(), ErrorCode::Cancelled);
+            assert!(ranker_token.is_cancelled());
+            assert_eq!(token.is_cancelled(), !closing);
+            close.await;
+            assert!(ranker_handle.upgrade().is_none());
+            assert_eq!(client.lifecycle(), ClientLifecycle::Closed);
+        }
+    });
 }

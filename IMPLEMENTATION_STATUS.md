@@ -10,7 +10,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
-| M06 Dart and Flutter | In progress | Native Dart bridge passed on Linux x86_64 and browser bridge passed in Chromium. Custom ranking, provider packages and standalone Flutter checks are open. |
+| M06 Dart and Flutter | In progress | Core, custom callbacks and ranking passed on Linux x86_64 and Chromium. Provider packages and standalone Flutter checks are open. |
 | M07 Python | Pending M06 | Pending |
 | M08 JavaScript and TypeScript | Pending M06 | Pending |
 | M09 Swift | Pending M06 | Pending |
@@ -191,13 +191,12 @@ for model fields backed by Rust `u64`.
   validation, avoid starting already-cancelled callbacks, and retain only
   the Rust continuation on nonterminal search pages. The native callback
   test exercises `u64::MAX` in both counts and nutrient source indexes.
-- Official provider archives, a Rust-free consumer, full platform coverage,
-  and the standalone Flutter app remain open. The FR-015 Dart custom ranker is
-  pending. Built-in ranking uses the shared Rust implementation.
+- The native checkpoint included shared built-in ranking. The follow-up
+  ranking checkpoint covers the FR-015 custom callback.
 
 ## M06 browser checkpoint
 
-`Run the production Dart bridge in Chromium` covers the browser execution
+`51eed70` (`Run the production Dart bridge in Chromium`) covers the browser execution
 slice of M06-T01 and NFR-004–005 and NFR-019–022. It adds a static
 WebAssembly bootstrap using programmatic asynchronous Dart loading and keeps
 the Rust client and its futures on the originating browser context.
@@ -217,12 +216,33 @@ the Rust client and its futures on the originating browser context.
 - Firefox, Flutter Web, minimum supported runtime versions, and installed
   provider packages are separate validation gates.
 
+## M06 custom ranking checkpoint
+
+`Add async custom ranking to the Dart SDK` covers the FR-015 callback slice
+of M06-T01. The additive Rust ranker adapter accepts one batch of projected
+records per page and keeps ranking, stable ties and grouping in Rust. The public
+Dart callback returns exact signed 64-bit scores. Shared operation cancellation
+applies during ranking and the Dart bridge drains callback replies safely.
+
+- `bash scripts/test/rust.sh` passed 102 workspace tests, one doctest, formatting,
+  strict Clippy, and the build. Rust tests cover projected ranking inputs,
+  priority, sorted pages, stable ties, malformed score counts, cancellation and
+  ranker release on close. Focused native and WASM Clippy and WASM checks passed.
+- `bash scripts/test/dart-native.sh` passed analysis and 17 tests. New tests
+  verify exact signed score bounds, sorting against provider priority, score
+  count/overflow errors, callback exceptions, continuation and cancellation.
+- `bash scripts/test/dart-browser.sh` passed the production release bridge with
+  the new async ranking callback in Chromium, using pinned wasm-bindgen 0.2.130.
+- Independent review checked ordering, projection, ranker release and
+  cancellation across the shared Rust and Dart code. The Dart API documents
+  that barcode ranking receives empty query text and that source candidates
+  may outnumber final groups.
+
 ## Next eligible work
 
-Continue M06-T01 with FR-015. Follow with
-independently installable provider packages, Rust-free installation and the
-standalone Flutter application. Reuse the binding PoC's feasibility evidence
-and validate production behavior separately.
+Implement and validate independently installable Dart provider packages,
+Rust-free installation and the standalone Flutter application. Reuse the
+binding PoC's feasibility evidence and validate production behavior separately.
 
 ## Hosted validation and recovery
 

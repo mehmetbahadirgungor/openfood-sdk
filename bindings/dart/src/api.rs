@@ -12,6 +12,7 @@ use crate::{
     configuration::{client_config, provider_config, query_options},
     handle::BridgeValue,
     provider::{DartProvider, provider_capabilities, provider_info},
+    ranking::DartRanker,
     wire::{decode, encode, invalid_request, parse_error},
 };
 
@@ -144,6 +145,16 @@ pub struct BridgeProviderResponse {
     pub error: Option<BridgeError>,
 }
 
+pub struct BridgeRankerRequest {
+    pub query: String,
+    pub candidates_json: String,
+}
+
+pub struct BridgeRankerResponse {
+    pub scores: Option<Vec<String>>,
+    pub error: Option<BridgeError>,
+}
+
 pub struct BridgeDataResult {
     pub json: String,
     pub is_partial: bool,
@@ -179,6 +190,22 @@ pub fn bridge_client_create(
     config: Option<BridgeClientConfig>,
 ) -> Result<BridgeClient, BridgeError> {
     let inner = OpenFoodClient::new(client_config(config)?)?;
+    Ok(BridgeClient {
+        inner: BridgeValue::new(inner)?,
+    })
+}
+
+pub async fn bridge_client_create_with_ranker(
+    config: Option<BridgeClientConfig>,
+    callback: impl Fn(BridgeRankerRequest, BridgeCancellation) -> DartFnFuture<BridgeRankerResponse>
+    + Send
+    + Sync
+    + 'static,
+) -> Result<BridgeClient, BridgeError> {
+    let inner = OpenFoodClient::new_with_async_ranker(
+        client_config(config)?,
+        DartRanker::into_ranker(callback),
+    )?;
     Ok(BridgeClient {
         inner: BridgeValue::new(inner)?,
     })

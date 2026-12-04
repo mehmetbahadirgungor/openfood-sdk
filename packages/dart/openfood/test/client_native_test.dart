@@ -343,6 +343,103 @@ void main() {
   );
 
   test(
+    'custom ranking receives projected candidates and keeps exact scores',
+    () async {
+      final requests = <RankingRequest>[];
+      final sdk = await OpenFoodClient.create(
+        nativeLibraryPath: library,
+        providers: [_Pantry('alpha'), _Pantry('beta')],
+        config: ClientConfig(
+          ranker: (request) async {
+            requests.add(request);
+            await Future<void>.delayed(Duration.zero);
+            return [
+              for (final candidate in request.candidates)
+                if (candidate.food.identity.providerId == 'beta')
+                  BigInt.parse('9223372036854775807')
+                else
+                  BigInt.parse('-9223372036854775808'),
+            ];
+          },
+        ),
+      );
+      addTearDown(sdk.close);
+      await sdk.setProviderPriority('alpha', 7);
+      await sdk.setProviderPriority('beta', -3);
+      final result = await sdk.search(
+        'oats',
+        options: QueryOptions(
+          ranking: RankingStrategy.custom,
+          profile: DataProfile.basic,
+          deduplicate: false,
+        ),
+      );
+      expect(result.items.map((item) => item.primary.identity.providerId), [
+        'beta',
+        'alpha',
+      ]);
+      final request = requests.single;
+      expect(request.query, 'oats');
+      expect(
+        request.candidates
+            .firstWhere(
+              (candidate) => candidate.food.identity.providerId == 'beta',
+            )
+            .priority,
+        -3,
+      );
+      expect(
+        request.candidates.every(
+          (candidate) => candidate.food.nutrition == null,
+        ),
+        isTrue,
+      );
+      await request.cancellation.whenCancelled;
+      expect(await result.nextPage(), isNotNull);
+      expect(requests, hasLength(2));
+    },
+  );
+
+  test(
+    'reports invalid ranker replies and cancels an in-flight ranker',
+    () async {
+      final entered = Completer<CancellationSignal>();
+      final sdk = await OpenFoodClient.create(
+        nativeLibraryPath: library,
+        providers: [_Pantry('pantry')],
+        config: ClientConfig(
+          defaults: QueryOptions(ranking: RankingStrategy.custom),
+          ranker: (request) async {
+            if (request.query == 'invalid') return [];
+            if (request.query == 'overflow') return [BigInt.one << 63];
+            if (request.query == 'error')
+              throw StateError('ranking fixture secret');
+            entered.complete(request.cancellation);
+            await request.cancellation.whenCancelled;
+            throw const SdkError(ErrorCode.cancelled);
+          },
+        ),
+      );
+      addTearDown(sdk.close);
+      for (final query in ['invalid', 'overflow', 'error']) {
+        await expectLater(
+          sdk.search(query),
+          throwsA(_sdkError(ErrorCode.parse)),
+        );
+      }
+      final token = sdk.cancellationToken();
+      final failure = expectLater(
+        sdk.search('oats', cancellation: token),
+        throwsA(_sdkError(ErrorCode.cancelled)),
+      );
+      final signal = await entered.future;
+      token.cancel();
+      await failure;
+      expect(signal.isCancelled, isTrue);
+    },
+  );
+
+  test(
     'cancels a query while a provider is still awaiting unrelated work',
     () async {
       final entered = Completer<void>();
