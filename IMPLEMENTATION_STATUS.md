@@ -10,7 +10,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
-| M06 Dart and Flutter | In progress | Core, custom callbacks and ranking passed on Linux x86_64 and Chromium. Provider packages and standalone Flutter checks are open. |
+| M06 Dart and Flutter | In progress | Dart core passed on Linux x86_64 and Chromium. The standalone Linux Flutter app passed with an offline Dart provider. Independent provider distribution remains open. |
 | M07 Python | Pending M06 | Pending |
 | M08 JavaScript and TypeScript | Pending M06 | Pending |
 | M09 Swift | Pending M06 | Pending |
@@ -218,7 +218,7 @@ the Rust client and its futures on the originating browser context.
 
 ## M06 custom ranking checkpoint
 
-`Add async custom ranking to the Dart SDK` covers the FR-015 callback slice
+`46f8b69` (`Add async custom ranking to the Dart SDK`) covers the FR-015 callback slice
 of M06-T01. The additive Rust ranker adapter accepts one batch of projected
 records per page and keeps ranking, stable ties and grouping in Rust. The public
 Dart callback returns exact signed 64-bit scores. Shared operation cancellation
@@ -237,6 +237,22 @@ applies during ranking and the Dart bridge drains callback replies safely.
   cancellation across the shared Rust and Dart code. The Dart API documents
   that barcode ranking receives empty query text and that source candidates
   may outnumber final groups.
+
+## M06 standalone Linux Flutter checkpoint
+
+`Add the standalone Flutter pantry example` adds a separate Flutter app under
+`examples/flutter`. It uses the production Dart package by path, loads the
+compiled Linux bridge, and registers an offline Dart provider. It shows
+typed search, nutrition and provider outcomes, follows pagination, handles
+found and missing ID lookups, cancels requests and closes its client.
+
+- On Flutter 3.50.0-0.3.pre, `flutter analyze`, `flutter test` with
+  `OPENFOOD_DART_LIBRARY` set, and `flutter build linux --debug` with the
+  native library path passed. All three widget tests ran against the
+  production bridge or the controlled loader-failure fixture.
+- Verified for Linux x86_64 with a checkout dependency. A clean installed
+  consumer with packaged official providers, Firefox and Flutter Web
+  validation, and mobile validation remain open.
 
 ## Next eligible work
 

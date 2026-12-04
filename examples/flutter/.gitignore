@@ -1,0 +1,5 @@
+/build/
+/coverage/
+.flutter-plugins-dependencies
+.widget_preview/
+*.iml
