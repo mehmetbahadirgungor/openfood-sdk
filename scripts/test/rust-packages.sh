@@ -14,7 +14,8 @@ if [[ "$dependency_tree" == *'openfood-off '* || "$dependency_tree" == *'openfoo
 fi
 
 export CARGO_TARGET_DIR="$root/target"
-cargo package --locked --workspace --exclude openfood-provider-live-checks --allow-dirty
+cargo package --locked --workspace --exclude openfood-provider-live-checks \
+    --exclude openfood-dart-bridge --allow-dirty
 
 package_test=$(mktemp -d)
 trap 'rm -rf -- "$package_test"' EXIT

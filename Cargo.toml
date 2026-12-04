@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "bindings/dart",
     "crates/openfood",
     "crates/openfood-core",
     "crates/openfood-provider",
@@ -24,6 +25,7 @@ async-trait = "0.1.89"
 futures = "0.3.33"
 http = "1.4.0"
 jiff = { version = "0.2.18", default-features = false, features = ["std", "serde"] }
+openfood = { version = "0.1.0", path = "crates/openfood" }
 openfood-core = { version = "0.1.0", path = "crates/openfood-core" }
 openfood-provider = { version = "0.1.0", path = "crates/openfood-provider" }
 openfood-types = { version = "0.1.0", path = "crates/openfood-types" }

@@ -10,7 +10,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
-| M06 Dart and Flutter | Next | Bridge, package and standalone Flutter checks pending |
+| M06 Dart and Flutter | In progress | Native Dart bridge passed on Linux x86_64. Browser runtime, custom ranking, provider packages and standalone Flutter checks are open. |
 | M07 Python | Pending M06 | Pending |
 | M08 JavaScript and TypeScript | Pending M06 | Pending |
 | M09 Swift | Pending M06 | Pending |
@@ -162,13 +162,46 @@ preserves the M02–M04 functional tests.
   remain release checks.
 - The standalone source example also printed `Oats [pantry]`.
 
+## M06 native Dart checkpoint
+
+`Build the native Dart SDK and custom-provider bridge` covers the Linux native
+slice of M06-T01. It adds the provider-independent Rust bridge, generated FRB
+bindings and Dart `openfood` package, including typed food and nutrition,
+query configuration, four async retrieval operations, pagination, lifecycle,
+cancellation and Dart provider callbacks. It covers the native binding portions
+of FR-001–014, FR-016–034 and NFR-019–022. The public Dart API uses `BigInt`
+for model fields backed by Rust `u64`.
+
+- `bash scripts/test/rust.sh` passed formatting, strict Clippy, 100 workspace
+  tests, one doctest and the workspace build. Six bridge tests cover typed
+  retrieval, lifecycle and cancellation, sanitized failures, nutrition and
+  unsigned counters. `cargo audit --no-fetch` found no advisory in the
+  locally cached database. `bash scripts/test/rust-packages.sh` still verifies
+  the six Rust archives and their isolated consumer.
+- `bash scripts/test/dart-native.sh` passed static analysis and 15 Dart VM
+  tests, including six through compiled Rust FFI. `dart test -p vm,chrome
+  test/models_test.dart` passed all nine model tests in both runtimes.
+- Native line coverage excluding generated bindings was 82.16% for the Rust
+  bridge (`cargo llvm-cov --locked -p openfood-dart-bridge
+  --ignore-filename-regex 'frb_generated\.rs' --summary-only`) and 87.81%
+  across executed Dart library files (`dart test --coverage`, followed by
+  `coverage:format_coverage`; browser-only code requires browser execution).
+- Independent reviews by the two contributing agents covered each other's
+  areas. Fixes preserve 64-bit counts, align whitespace and timestamp
+  validation, avoid starting already-cancelled callbacks, and retain only
+  the Rust continuation on nonterminal search pages. The native callback
+  test exercises `u64::MAX` in both counts and nutrient source indexes.
+- Rust WASM compilation passed. Full browser execution of the binding,
+  official provider archives, a Rust-free consumer, full platform coverage,
+  and the standalone Flutter app remain open. The FR-015 Dart custom ranker
+  is pending. Built-in ranking uses the shared Rust implementation.
+
 ## Next eligible work
 
-M06-T01, the production Flutter Rust Bridge core and Dart custom-provider
-contract on native and browser configurations. Follow with independently
-installable provider packages, Rust-free installation and the standalone
-Flutter application. Reuse the binding PoC's feasibility evidence and
-validate production behavior separately.
+Continue M06-T01 with production browser execution and FR-015. Follow with
+independently installable provider packages, Rust-free installation and the
+standalone Flutter application. Reuse the binding PoC's feasibility evidence
+and validate production behavior separately.
 
 ## Hosted validation and recovery
 

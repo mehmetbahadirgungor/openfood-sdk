@@ -1,0 +1,9 @@
+name: openfood
+description: Provider-independent Dart and Flutter SDK for food and nutrition data.
+version: 0.1.0
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter_rust_bridge: 2.13.0
+dev_dependencies:
+  test: 1.31.1

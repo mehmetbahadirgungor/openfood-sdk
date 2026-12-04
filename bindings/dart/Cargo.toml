@@ -1,0 +1,20 @@
+[package]
+name = "openfood-dart-bridge"
+description = "Flutter Rust Bridge adapter for the OpenFood SDK"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+futures.workspace = true
+openfood = { path = "../../crates/openfood" }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
