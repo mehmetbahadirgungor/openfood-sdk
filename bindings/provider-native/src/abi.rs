@@ -16,6 +16,7 @@ pub(crate) enum Command {
     Start = 3,
     Advance = 4,
     Cancel = 5,
+    Identify = 6,
 }
 
 impl TryFrom<u32> for Command {
@@ -28,6 +29,7 @@ impl TryFrom<u32> for Command {
             3 => Ok(Self::Start),
             4 => Ok(Self::Advance),
             5 => Ok(Self::Cancel),
+            6 => Ok(Self::Identify),
             _ => Err(SdkError::new(ErrorCode::UnsupportedOperation)),
         }
     }

@@ -1,0 +1,24 @@
+# Open Food Facts for Dart and Flutter
+
+Register `OpenFoodFactsProvider` with an OpenFood client on a native target.
+Identify your application with its name, version, and a contact address or URL.
+
+```dart
+import 'package:openfood/openfood.dart';
+import 'package:openfood_off/openfood_off.dart';
+
+final provider = await OpenFoodFactsProvider.fromPackage(
+  userAgent: 'ExamplePantry/1.0 (pantry@example.invalid)',
+);
+await client.registerProvider(provider);
+final result = await client.search(
+  'rolled oats',
+  options: QueryOptions(providers: ['off']),
+);
+```
+
+The default endpoints are Product Opener and Search-a-licious. To use
+compatible endpoints, pass both `productBase` and `searchBase` as HTTPS URIs.
+The provider uses the client's shared HTTP transport and quotas. Use
+`OpenFoodFactsProvider(libraryPath: ..., userAgent: ...)` when you deploy the
+trusted native library at an explicit path.

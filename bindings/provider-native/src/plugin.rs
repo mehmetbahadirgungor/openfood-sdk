@@ -15,6 +15,7 @@ use openfood_types::{ErrorCode, SdkError};
 use crate::abi::{Command, Opened, Reply, decode, encode, packet};
 
 pub struct Plugin {
+    id: &'static str,
     open: fn(&[u8]) -> Result<ProviderRef, SdkError>,
     registry: Mutex<Registry>,
 }
@@ -39,8 +40,9 @@ impl Registry {
 }
 
 impl Plugin {
-    pub fn new(open: fn(&[u8]) -> Result<ProviderRef, SdkError>) -> Self {
+    pub fn new(id: &'static str, open: fn(&[u8]) -> Result<ProviderRef, SdkError>) -> Self {
         Self {
+            id,
             open,
             registry: Mutex::default(),
         }
@@ -89,6 +91,7 @@ impl Plugin {
 
     fn execute(&self, command: Command, handle: u64, bytes: &[u8]) -> Result<Vec<u8>, SdkError> {
         match command {
+            Command::Identify => encode(&self.id),
             Command::Open => {
                 if handle != 0 {
                     return Err(invalid_handle());
@@ -157,7 +160,7 @@ fn invalid_handle() -> SdkError {
 /// Define the version-one entry points in an independently built provider library.
 #[macro_export]
 macro_rules! export_provider {
-    ($open:path) => {
+    ($id:literal, $open:path) => {
         #[unsafe(no_mangle)]
         /// # Safety
         /// A nonempty input must be valid for the call. Free the returned reply in this library.
@@ -168,7 +171,7 @@ macro_rules! export_provider {
             len: usize,
         ) -> $crate::abi::Reply {
             static PLUGIN: ::std::sync::LazyLock<$crate::plugin::Plugin> =
-                ::std::sync::LazyLock::new(|| $crate::plugin::Plugin::new($open));
+                ::std::sync::LazyLock::new(|| $crate::plugin::Plugin::new($id, $open));
             // SAFETY: the exported function requires the same input contract as invoke.
             unsafe { PLUGIN.invoke(command, handle, data, len) }
         }
@@ -216,7 +219,7 @@ mod tests {
 
     #[test]
     fn malformed_frames_retire_operations_and_release_guest_handles() {
-        let plugin = Plugin::new(|_| Ok(Arc::new(Fixture)));
+        let plugin = Plugin::new("fixture", |_| Ok(Arc::new(Fixture)));
         let (status, opened) = invoke(&plugin, Command::Open, 0, &[]);
         assert_eq!(status, SUCCESS);
         let opened: Opened = decode(&opened).unwrap();
@@ -243,7 +246,9 @@ mod tests {
 
     #[test]
     fn invalid_length_is_rejected_before_reading_the_packet() {
-        let plugin = Plugin::new(|_| panic!("invalid packet must never reach the factory"));
+        let plugin = Plugin::new("fixture", |_| {
+            panic!("invalid packet must never reach the factory")
+        });
         // SAFETY: the ABI rejects overlong lengths and null pointers before reading any bytes.
         let reply = unsafe {
             plugin.invoke(

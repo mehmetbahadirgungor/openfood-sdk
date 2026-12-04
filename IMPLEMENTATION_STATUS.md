@@ -10,7 +10,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
-| M06 Dart and Flutter | In progress | Dart core passed on Linux x86_64 and Chromium. The standalone Linux Flutter app passed with an offline Dart provider. Independent provider distribution remains open. |
+| M06 Dart and Flutter | In progress | Dart core passed on Linux x86_64 and Chromium. Independent Linux provider archives passed for Dart VM and standalone AOT. The Linux Flutter example passed with an offline Dart provider. Browser provider packages and the remaining platform checks are open. |
 | M07 Python | Pending M06 | Pending |
 | M08 JavaScript and TypeScript | Pending M06 | Pending |
 | M09 Swift | Pending M06 | Pending |
@@ -164,6 +164,9 @@ preserves the M02–M04 functional tests.
 
 ## M06 native Dart checkpoint
 
+Tracked in [M06-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/10)
+under the [Dart SDK milestone](https://github.com/mehmetbahadirgungor/openfood-sdk/milestone/6).
+
 `f322498` (`Build the native Dart SDK and custom-provider bridge`) covers the Linux native
 slice of M06-T01. It adds the provider-independent Rust bridge, generated FRB
 bindings and Dart `openfood` package, including typed food and nutrition,
@@ -240,6 +243,8 @@ applies during ranking and the Dart bridge drains callback replies safely.
 
 ## M06 standalone Linux Flutter checkpoint
 
+Tracked in [M06-T03](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/12).
+
 `b42ccae` (`Add the standalone Flutter pantry example`) adds a separate Flutter app under
 `examples/flutter`. It uses the production Dart package by path, loads the
 compiled Linux bridge, and registers an offline Dart provider. It shows
@@ -256,7 +261,9 @@ found and missing ID lookups, cancels requests and closes its client.
 
 ## M06 independent native provider libraries
 
-`Load independent native OFF and USDA provider libraries` adds a versioned
+Tracked in [M06-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/11).
+
+`bbae83d` (`Load independent native OFF and USDA provider libraries`) adds a versioned
 provider boundary for FR-018–024 and NFR-019–022. Each provider library owns its
 handles, marshals canonical records and typed errors, and has no dependency on
 the host core or the other provider. The existing host transport remains
@@ -279,11 +286,38 @@ serialized source limits can be loaded without leaking storage.
   is incompatible. Dart package delivery, browser provider delivery and the
   platform matrix remain open.
 
+## M06 prebuilt native Dart packages
+
+`Install independent Dart provider archives on Linux` adds `openfood_off`
+and `openfood_usda` as separate packages and loads their versioned native
+libraries into one Dart client. The Linux x86_64 prebuilt core is available
+without either provider. In a compiled Dart application, the runtime loads
+the selected SDK libraries staged beside its executable. Flutter's packaged
+native release path still requires separate validation.
+
+- `bash scripts/test/dart-packages.sh` built all three release archives and
+  served them and their cached dependencies from a loopback Pub registry.
+  Two isolated Dart consumers used the declared dependency constraints and
+  an empty package cache at the start of the test. Core-only, combined provider
+  registration and dispatch, and a standalone AOT bundle all passed. Cargo,
+  rustc and rustup were absent from the consumer PATH.
+- `bash scripts/test/provider-native.sh` passed three native integration tests.
+  `bash scripts/test/rust.sh`, `bash scripts/test/dart-native.sh` with 17 tests,
+  and the Chromium Dart bridge smoke test passed.
+- Review led to an identity check before sending provider configuration,
+  preflight rejection of duplicate or closed registrations before opening a
+  library, verified standalone AOT asset lookup, and normal Pub version solving
+  against the archive catalog.
+- The archive smoke uses provider-rejected record IDs and loopback endpoints.
+  The native library integration verifies successful data against the mocked
+  shared HTTP transport. Firefox, Flutter Web, release Flutter package
+  integration, mobile devices, and the remaining native target matrix are open.
+
 ## Next eligible work
 
-Implement and validate independently installable Dart provider packages,
-Rust-free installation and the standalone Flutter application. Reuse the
-binding PoC's feasibility evidence and validate production behavior separately.
+Continue with separately loaded browser provider packages, then validate the
+standalone Flutter app using the prebuilt packages. Reuse the binding PoC's
+feasibility evidence and validate production behavior separately.
 
 ## Hosted validation and recovery
 

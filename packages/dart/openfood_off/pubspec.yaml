@@ -1,0 +1,7 @@
+name: openfood_off
+description: Open Food Facts provider for the OpenFood SDK on native Dart and Flutter.
+version: 0.1.0
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  openfood: ^0.1.0

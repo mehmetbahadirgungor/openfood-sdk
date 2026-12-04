@@ -1147,6 +1147,7 @@ dependencies = [
  "flutter_rust_bridge",
  "futures",
  "openfood",
+ "openfood-provider-native",
  "serde",
  "serde_json",
 ]

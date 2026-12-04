@@ -36,4 +36,4 @@ fn open(config: &[u8]) -> Result<ProviderRef, SdkError> {
     Ok(Arc::new(provider))
 }
 
-export_provider!(open);
+export_provider!("off", open);

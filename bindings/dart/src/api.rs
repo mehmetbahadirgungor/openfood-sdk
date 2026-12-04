@@ -268,6 +268,52 @@ pub async fn bridge_client_register_provider(
     Ok(())
 }
 
+pub async fn bridge_client_register_native_provider(
+    client: &BridgeClient,
+    id: String,
+    library_path: String,
+    configuration_json: String,
+    config: Option<BridgeProviderConfig>,
+) -> Result<(), BridgeError> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use openfood::{FoodIdentity, InvalidRequestReason};
+
+        let client = client.inner.get()?;
+        if matches!(
+            client.lifecycle(),
+            ClientLifecycle::Closing | ClientLifecycle::Closed
+        ) {
+            return Err(SdkError::new(ErrorCode::ClientClosed).into());
+        }
+        FoodIdentity::validate_provider_id(&id)
+            .map_err(|_| SdkError::invalid_request(InvalidRequestReason::InvalidProviderId))?;
+        if client.get_provider(&id).is_some() {
+            return Err(SdkError::invalid_request(InvalidRequestReason::DuplicateProvider).into());
+        }
+        let (config, limits) = provider_config(config)?;
+        if limits.max_cache_ttl.is_some() || limits.quota.is_some() {
+            return Err(invalid_request(()).into());
+        }
+        // SAFETY: consumers explicitly select an installed provider library according to
+        // the native provider API contract. The SDK never discovers or downloads binaries.
+        let provider = unsafe {
+            openfood_provider_native::load_provider(
+                std::path::Path::new(&library_path),
+                &id,
+                configuration_json.as_bytes(),
+            )
+        }?;
+        client.register_provider_with_config(provider, config)?;
+        Ok(())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (client, id, library_path, configuration_json, config);
+        Err(SdkError::new(ErrorCode::UnsupportedOperation).into())
+    }
+}
+
 pub async fn bridge_client_remove_provider(
     client: &BridgeClient,
     id: String,

@@ -68,6 +68,20 @@ Future<void> bridgeClientRegisterProvider({
   callback: callback,
 );
 
+Future<void> bridgeClientRegisterNativeProvider({
+  required BridgeClient client,
+  required String id,
+  required String libraryPath,
+  required String configurationJson,
+  BridgeProviderConfig? config,
+}) => RustLib.instance.api.crateApiBridgeClientRegisterNativeProvider(
+  client: client,
+  id: id,
+  libraryPath: libraryPath,
+  configurationJson: configurationJson,
+  config: config,
+);
+
 Future<void> bridgeClientRemoveProvider({
   required BridgeClient client,
   required String id,

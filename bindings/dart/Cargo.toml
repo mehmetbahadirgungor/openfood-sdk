@@ -16,5 +16,8 @@ openfood = { path = "../../crates/openfood" }
 serde.workspace = true
 serde_json.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+openfood-provider-native = { path = "../provider-native" }
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

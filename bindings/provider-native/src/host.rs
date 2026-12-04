@@ -128,6 +128,10 @@ pub unsafe fn load_provider(
         free,
         _library: library,
     });
+    let identity: String = library.invoke(Command::Identify, 0, &[])?.decode()?;
+    if identity != expected_id {
+        return Err(SdkError::new(ErrorCode::InvalidRequest));
+    }
     let reply = library.invoke(Command::Open, 0, config)?;
     let OpenedHandle { handle: id } = reply.decode()?;
     // Guard the open handle before decoding the versioned manifest.

@@ -6,6 +6,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart'
 @JS('openfoodDartBridgeReady')
 external JSPromise<JSAny?>? get _wasmReady;
 
+Future<String?> bundledNativeLibraryPath(String package, String stem) async =>
+    null;
+
 Future<ExternalLibrary> loadOpenFoodLibrary(String? nativePath) async {
   if (nativePath != null) {
     throw UnsupportedError('A native library path requires a native Dart VM.');

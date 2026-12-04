@@ -37,6 +37,23 @@ fn official_providers() -> [ProviderRef; 2] {
     }
 }
 
+#[test]
+#[ignore = "requires the independently compiled USDA library"]
+fn challenges_provider_identity_before_sending_configuration() {
+    let path = library("OPENFOOD_USDA_LIBRARY");
+    let config = br#"{"access":"api_key","api_key":""}"#;
+    // SAFETY: the independent library was built from this workspace by the fixture script.
+    let wrong_id = unsafe { load_provider(&path, "off", config) }
+        .err()
+        .unwrap();
+    assert_eq!(wrong_id.code(), ErrorCode::InvalidRequest);
+    // SAFETY: same fixture library with the correct ID to reach configuration validation.
+    let correct_id = unsafe { load_provider(&path, "usda", config) }
+        .err()
+        .unwrap();
+    assert_eq!(correct_id.code(), ErrorCode::Authentication);
+}
+
 #[derive(Default)]
 struct Fixtures {
     requests: Mutex<Vec<HttpRequest>>,

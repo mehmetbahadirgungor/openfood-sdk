@@ -46,6 +46,18 @@ SDK sorts higher scores first, preserves the order of ties, and still groups
 matching records using the shared Rust rules. Observe the ranking request's
 cancellation signal when awaiting work.
 
+## Prebuilt Linux packages
+
+The Linux x86_64 archive places the core library in the package's ABI
+directory. `OpenFoodClient.create()` finds it in an installed Dart package.
+Install `openfood_off` and `openfood_usda` separately to add their providers.
+For a standalone AOT executable, place the selected prebuilt libraries in
+`lib/openfood/linux_x64/` next to the executable so it can find them at runtime.
+
+Run `bash scripts/test/dart-packages.sh` to test local archives against a Dart
+consumer with an isolated package cache and without Rust tools on its PATH.
+The test requires Python with PyYAML and cached Dart runtime dependencies.
+
 ## Browser setup
 
 Build the release bridge for `wasm32-unknown-unknown`, then generate browser

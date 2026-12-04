@@ -77,14 +77,49 @@ final class ProviderBarcodeResult {
   };
 }
 
+/// A provider that can be installed in a client registry.
+sealed class ProviderRegistration {
+  const ProviderRegistration();
+
+  String get id;
+}
+
+/// Registration for a trusted, separately installed native provider library.
+/// The library path is absolute and its capabilities are read during registration.
+base class NativeFoodProvider extends ProviderRegistration {
+  NativeFoodProvider({
+    required this.id,
+    required String libraryPath,
+    required Map<String, Object?> configuration,
+  }) : _libraryPath = libraryPath,
+       _configurationJson = jsonEncode(configuration);
+
+  @override
+  final String id;
+  final String _libraryPath;
+  final String _configurationJson;
+
+  /// Resolves the prebuilt library included in a provider package for this ABI.
+  static Future<String> libraryInPackage({
+    required String package,
+    required String stem,
+  }) async {
+    final path = await bundledNativeLibraryPath(package, stem);
+    if (path == null)
+      throw UnsupportedError(
+        'No $package native library is bundled for this platform.',
+      );
+    return path;
+  }
+}
+
 /// Implement the operations declared in [capabilities].
 ///
 /// Async operations may overlap. Observe the supplied cancellation signal when
 /// waiting for I/O, and use [SdkError] to return a structured failure.
-abstract class FoodProvider {
+abstract class FoodProvider extends ProviderRegistration {
   const FoodProvider();
 
-  String get id;
   ProviderCapabilities get capabilities;
 
   Future<ProviderSearchPage> search(

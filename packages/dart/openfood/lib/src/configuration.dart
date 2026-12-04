@@ -60,7 +60,11 @@ final class ProviderConfig {
   final QueryOptions? defaults;
   final Duration? cacheTtl;
   final ResilienceConfig? resilience;
+
+  /// Source restriction for Dart-defined providers.
   final Duration? maxCacheTtl;
+
+  /// Source quota for Dart-defined providers. Use resilience for consumer limits.
   final RateLimit? quota;
 
   wire.BridgeProviderConfig _toWire() => wire.BridgeProviderConfig(

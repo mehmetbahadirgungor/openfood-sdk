@@ -65,7 +65,7 @@ final class OpenFoodClient {
   /// Provider registration performs no network operations.
   static Future<OpenFoodClient> create({
     ClientConfig? config,
-    Iterable<FoodProvider> providers = const [],
+    Iterable<ProviderRegistration> providers = const [],
     String? nativeLibraryPath,
   }) async {
     await _initializeBridge(nativeLibraryPath);
@@ -109,20 +109,30 @@ final class OpenFoodClient {
   Future<void> close() => _call(() => wire.bridgeClientClose(client: _bridge));
 
   Future<void> registerProvider(
-    FoodProvider provider, {
+    ProviderRegistration provider, {
     ProviderConfig? config,
-  }) => _call(
-    () => wire.bridgeClientRegisterProvider(
-      client: _bridge,
-      id: provider.id,
-      capabilitiesJson: jsonEncode(
-        ModelCodec.encodeProviderCapabilities(provider.capabilities),
+  }) => _call(() {
+    final wireConfig = config?._toWire();
+    return switch (provider) {
+      FoodProvider() => wire.bridgeClientRegisterProvider(
+        client: _bridge,
+        id: provider.id,
+        capabilitiesJson: jsonEncode(
+          ModelCodec.encodeProviderCapabilities(provider.capabilities),
+        ),
+        config: wireConfig,
+        callback: (request, cancellation) =>
+            _invokeProvider(provider, request, cancellation),
       ),
-      config: config?._toWire(),
-      callback: (request, cancellation) =>
-          _invokeProvider(provider, request, cancellation),
-    ),
-  );
+      NativeFoodProvider() => wire.bridgeClientRegisterNativeProvider(
+        client: _bridge,
+        id: provider.id,
+        libraryPath: provider._libraryPath,
+        configurationJson: provider._configurationJson,
+        config: wireConfig,
+      ),
+    };
+  });
 
   Future<void> removeProvider(String id) =>
       _call(() => wire.bridgeClientRemoveProvider(client: _bridge, id: id));
