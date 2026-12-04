@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openfood-usda"
+version = "0.1.0"
+description = "USDA FoodData Central provider for the OpenFood SDK"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["openfood>=0.1,<0.2"]
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
+
+[tool.setuptools]
+packages = ["openfood_usda"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+openfood_usda = [
+    "py.typed",
+    "_native/libopenfood_usda_native.so",
+    "_native/libopenfood_usda_native.dylib",
+    "_native/openfood_usda_native.dll",
+]

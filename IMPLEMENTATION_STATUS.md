@@ -11,7 +11,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
-| M07 Python | Production PyO3 bridge and typed asyncio API implemented | Installed CPython 3.14 Linux x86_64 wheel passed. Official provider wheels, configuration, ranking and the release matrix remain open. |
+| M07 Python | Production PyO3 bridge, typed asyncio API and independent provider wheels implemented | Installed CPython 3.14 core and both provider wheels passed on Linux x86_64. Configuration, ranking and the release matrix remain open. |
 | M08 JavaScript and TypeScript | Pending | Pending |
 | M09 Swift | Pending | Pending |
 | M10 Kotlin and Java | Pending | Pending |
@@ -365,7 +365,7 @@ prebuilt Rust libraries selected outside the Flutter build.
 
 ## M07 production Python bridge
 
-`Build the PyO3 core and asyncio provider bridge` implements the model,
+`f4b921c` (`Build the PyO3 core and asyncio provider bridge`) implements the model,
 retrieval and custom provider slice of [M07-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/13)
 for FR-001–014, FR-016–025, FR-030 and NFR-010–025. It preserves shared Rust
 validation and exact integer counts, supports independent native provider
@@ -394,12 +394,39 @@ libraries, and runs each Python callback on the initiating asyncio event loop.
   policy configuration and the custom ranker. Other platform and minimum
   interpreter checks remain open for the production matrix.
 
+## M07 independent Python provider wheels
+
+`Install independent OFF and USDA Python wheels` implements
+[M07-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/14) for
+FR-018–025 and NFR-014–025. Each provider wheel holds its own prebuilt native
+library, resolves only the compatible core package and leaves HTTP to the
+shared Rust client. The USDA package supports local credentials and HTTPS
+proxies. Both packages document provider-specific attribution and usage.
+
+- `bash scripts/test/python.sh --providers` reinstalled the core wheel and
+  passed 17 SDK tests. With setuptools 80.9.0 and auditwheel 6.8.2 the two
+  provider wheels passed inspection as `py3-none-manylinux_2_34_x86_64`,
+  including separate payloads, expected dependency metadata and both licenses.
+- Fresh CPython 3.14 environments installed each provider independently
+  through its declared core dependency and then installed both together.
+  All three modes passed registration, dispatch and removal checks with
+  Cargo, rustc and rustup absent from PATH. The USDA constructor also passed
+  direct registration, invalid-key rejection and repr redaction checks.
+- The three native provider integration tests used the exact libraries from
+  the installed wheels. Both providers returned checked-in fixture foods
+  through the mocked shared HTTP transport, and the tests passed source,
+  zero-nutrient, batch and cancellation checks. The Python installation
+  smoke used rejected record IDs and loopback endpoints.
+- An independent contributor built and installed both wheels. The
+  integrated script and staged sources were reviewed and verified locally.
+  The Linux x86_64 M07-T02 checkpoint passed. The remaining platform and
+  minimum Python release matrix stays open.
+
 ## Next eligible work
 
-[M07-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/14), the
-independent OFF and USDA Python wheels. Reuse the production provider
-libraries and verify offline installation and dispatch. Continue M07-T01
-with client/provider configuration and custom ranking.
+Finish [M07-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/13)
+with client/provider configuration and custom ranking. Verify the completed
+Python API with an isolated consumer, then continue M08.
 
 ## Hosted validation and recovery
 
