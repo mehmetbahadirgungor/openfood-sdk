@@ -10,12 +10,12 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M03 Core Engine | Provider contract, lifecycle, routing, HTTPS, cache, resilience and localization implemented | Linux tests, Android ARM64 compile, WASM compile/lint and Chromium Fetch fixture passed. Real browser endpoints and release benchmarks remain open. |
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
-| M06 Dart and Flutter | In progress | Independent provider archives passed in Linux Dart VM and AOT and in Chromium and Firefox. The Linux Flutter checkout example passed. Flutter prebuilt package integration and the remaining platform checks are open. |
-| M07 Python | Pending M06 | Pending |
-| M08 JavaScript and TypeScript | Pending M06 | Pending |
-| M09 Swift | Pending M06 | Pending |
-| M10 Kotlin and Java | Pending M06 | Pending |
-| M11 C# | Pending M06 | Pending |
+| M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
+| M07 Python | Next | Pending |
+| M08 JavaScript and TypeScript | Pending | Pending |
+| M09 Swift | Pending | Pending |
+| M10 Kotlin and Java | Pending | Pending |
+| M11 C# | Pending | Pending |
 | M12 Release Readiness | Pending M01–M11 | Full production matrix, physical Android ARM64/iOS and maintainer approval pending |
 
 ## M01 checkpoints
@@ -315,7 +315,7 @@ native release path still requires separate validation.
 
 ## M06 independent Dart Web provider packages
 
-`Install independent Dart provider modules in browsers` adds compiled WebAssembly
+`963f5a1` (`Install independent Dart provider modules in browsers`) adds compiled WebAssembly
 modules and a separate static bootstrap to each official provider package. The
 native loader and browser bridge now use the same bounded, versioned provider
 frames and host HTTP policies. USDA Web registration requires a consumer-operated
@@ -337,10 +337,37 @@ HTTPS endpoint that supplies its own upstream credentials.
   CSP. Real browser endpoint CORS, Flutter archive integration, other native
   targets and mobile devices remain separate gates.
 
+## M06 standalone Flutter prebuilt consumer
+
+`Verify prebuilt Dart archives in standalone Flutter` completes the local M06
+acceptance slice for FR-001–006, FR-018–025 and NFR-019–022. The app uses the
+three downloaded package archives in a separate Flutter consumer, with the
+prebuilt Rust libraries selected outside the Flutter build.
+
+- `bash scripts/test/dart-packages.sh --flutter` ran on Flutter 3.50.0-0.3.pre
+  with Cargo, rustc and rustup absent from the Flutter consumer PATH. Analysis,
+  all four Flutter tests and the Linux x86_64 release build passed. Flutter's
+  test embedder requires explicit library paths. Installed standalone binaries
+  also have the documented adjacent-library lookup path.
+- Flutter Web release compiled without a CDN and reached its first frame with
+  all three archive packages in Chromium and Firefox. It ran a fixture search
+  and dispatched a validation case to each official provider before rendering.
+  The same run repeated the Dart VM, AOT and Web archive checks.
+- `bash scripts/test/dart-android-build.sh <NDK LLVM bin>` with NDK r28c linked
+  three API 24 AArch64 Android shared libraries and checked their ELF headers.
+  This host had zero ready Android targets, so no APK or physical runtime
+  result is claimed. iOS and the remaining native target matrix are open.
+- M06 meets the local roadmap check for binding, independent packaging and
+  standalone Flutter integration. Release validation still requires the rest
+  of the platform matrix, minimum supported versions, benchmarks and physical
+  Android ARM64/iOS checks. The Linux Flutter release binary was built with
+  installed libraries. The native Flutter runtime evidence is the test embedder.
+
 ## Next eligible work
 
-Validate the standalone Flutter app using the prebuilt packages. Reuse the
-binding PoC's feasibility evidence and validate production behavior separately.
+M07-T01, the production PyO3 core and asyncio custom-provider contract. Reuse
+the proven Rust provider boundary for independent Python provider wheels and
+verify real production behavior with deterministic fixtures.
 
 ## Hosted validation and recovery
 

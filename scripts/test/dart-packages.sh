@@ -4,10 +4,12 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 web=false
+flutter=false
 case "${1:-}" in
     '') ;;
     --web) web=true ;;
-    *) printf '%s\n' 'Usage: dart-packages.sh [--web]' >&2; exit 2 ;;
+    --flutter) web=true; flutter=true ;;
+    *) printf '%s\n' 'Usage: dart-packages.sh [--web|--flutter]' >&2; exit 2 ;;
 esac
 if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     printf '%s\n' 'The Dart archive smoke test currently builds Linux x86_64 packages.' >&2
@@ -186,4 +188,8 @@ PY
         python3 "$root/tests/integration/dart-packages/browser.py" "$site" "$FIREFOX_BIN" \
             'PASS independent OFF and USDA Dart Web archives' firefox
     fi
+fi
+
+if [[ $flutter == true ]]; then
+    bash "$root/scripts/test/flutter-archives.sh" "$work"
 fi

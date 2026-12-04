@@ -24,6 +24,13 @@ The app depends on `../../packages/dart/openfood` through its own pubspec.
 The local checkout builds the bridge with Cargo. Prebuilt distribution and
 physical Android and iOS runs are separate validation steps.
 
+## Run on Web
+
+Build the browser core assets described in the [Dart SDK guide](../../packages/dart/openfood/README.md)
+and stage them in `web/pkg/` beside the core bootstrap. Run
+`flutter build web --release --no-web-resources-cdn` and serve `build/web/`.
+The same pantry screen uses its offline provider in the browser.
+
 ## Verify
 
 With the library path set as above, run these commands from `examples/flutter`.
@@ -38,3 +45,8 @@ The widget tests use the production bridge for search, pagination, ID lookup,
 request cancellation, and client disposal. Without the library environment
 variable, they run the startup-error test and skip the native cases. Use
 `flutter pub get --offline` when the Flutter and Dart dependencies are cached.
+
+From the repository root, `bash scripts/test/dart-packages.sh --flutter`
+uses the downloaded prebuilt SDK and provider archives in a disposable copy of
+this app. It runs the widget tests, builds the Linux and Web releases, and
+opens the Web app in Chromium. Set `FIREFOX_BIN` to exercise Firefox as well.

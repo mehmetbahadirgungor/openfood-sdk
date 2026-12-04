@@ -22,7 +22,7 @@ Future<String?> bundledNativeLibraryPath(String package, String stem) async {
   if (fileName == null) return null;
   final relative = '${Abi.current()}/$fileName';
   final asset = Uri.parse('package:$package/src/native/$relative');
-  final resolved = await Isolate.resolvePackageUri(asset);
+  final resolved = await _resolvePackageUri(asset);
   if (resolved != null &&
       resolved.scheme == 'file' &&
       await File.fromUri(resolved).exists()) {
@@ -32,4 +32,13 @@ Future<String?> bundledNativeLibraryPath(String package, String stem) async {
   final executable = File(Platform.resolvedExecutable).parent.uri;
   final bundled = executable.resolve('lib/openfood/$relative');
   return await File.fromUri(bundled).exists() ? bundled.toFilePath() : null;
+}
+
+Future<Uri?> _resolvePackageUri(Uri asset) async {
+  try {
+    return await Isolate.resolvePackageUri(asset);
+  } on UnsupportedError {
+    // Flutter's embedder may omit the Dart VM's package resolver.
+    return null;
+  }
 }

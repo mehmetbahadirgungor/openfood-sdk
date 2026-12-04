@@ -1,23 +1,43 @@
+import 'dart:io';
+
 import 'package:openfood/openfood.dart';
 import 'package:openfood_off/openfood_off.dart';
 import 'package:openfood_usda/openfood_usda.dart';
 
-Future<void> main() async {
+Future<void> main() => verifyArchiveProviders();
+
+Future<void> verifyArchiveProviders({
+  String? coreLibraryPath,
+  String? offLibraryPath,
+  String? usdaLibraryPath,
+}) async {
+  const userAgent = 'OpenFood Fixture/0.1 (contact@example.invalid)';
   final loopback = Uri.parse('https://127.0.0.1:9');
-  final off = await OpenFoodFactsProvider.fromPackage(
-    userAgent: 'OpenFood Fixture/0.1 (contact@example.invalid)',
-    productBase: loopback,
-    searchBase: loopback,
-  );
-  final usda = await UsdaProvider.proxyFromPackage(
-    baseUrl: loopback.replace(path: '/fdc/v1'),
-  );
+  final proxy = loopback.replace(path: '/fdc/v1');
+  final off = offLibraryPath == null
+      ? await OpenFoodFactsProvider.fromPackage(
+          userAgent: userAgent,
+          productBase: loopback,
+          searchBase: loopback,
+        )
+      : OpenFoodFactsProvider(
+          libraryPath: offLibraryPath,
+          userAgent: userAgent,
+          productBase: loopback,
+          searchBase: loopback,
+        );
+  final usda = usdaLibraryPath == null
+      ? await UsdaProvider.proxyFromPackage(baseUrl: proxy)
+      : UsdaProvider.withProxy(libraryPath: usdaLibraryPath, baseUrl: proxy);
   final invalidLibrary = NativeFoodProvider(
     id: 'off',
     libraryPath: '/nonexistent-openfood-fixture-provider.so',
     configuration: const {},
   );
-  final client = await OpenFoodClient.create(providers: [off, usda]);
+  final client = await OpenFoodClient.create(
+    nativeLibraryPath: coreLibraryPath,
+    providers: [off, usda],
+  );
   try {
     final registry = {
       for (final provider in await client.providers) provider.id: provider,
@@ -50,7 +70,7 @@ Future<void> main() async {
     if ((await client.providers).single.id != 'usda') {
       throw StateError('Removing OFF changed another provider registration.');
     }
-    print('PASS independent OFF and USDA Dart archives');
+    stdout.writeln('PASS independent OFF and USDA Dart archives');
   } finally {
     await client.close();
   }
