@@ -11,7 +11,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M04 Official Providers | Independent OFF and USDA adapters implemented | Offline contracts, live native reads, WASM compile/lint and local crate packaging passed. Browser provider deployment remains open. |
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
-| M07 Python | Production PyO3 bridge, typed asyncio API and independent provider wheels implemented | Installed CPython 3.14 core and both provider wheels passed on Linux x86_64. Configuration, ranking and the release matrix remain open. |
+| M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
 | M08 JavaScript and TypeScript | Pending | Pending |
 | M09 Swift | Pending | Pending |
 | M10 Kotlin and Java | Pending | Pending |
@@ -396,7 +396,7 @@ libraries, and runs each Python callback on the initiating asyncio event loop.
 
 ## M07 independent Python provider wheels
 
-`Install independent OFF and USDA Python wheels` implements
+`ae57d4c` (`Install independent OFF and USDA Python wheels`) implements
 [M07-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/14) for
 FR-018–025 and NFR-014–025. Each provider wheel holds its own prebuilt native
 library, resolves only the compatible core package and leaves HTTP to the
@@ -422,11 +422,47 @@ proxies. Both packages document provider-specific attribution and usage.
   The Linux x86_64 M07-T02 checkpoint passed. The remaining platform and
   minimum Python release matrix stays open.
 
+## M07 Python policies, custom ranking and standalone example
+
+`Complete Python policies, ranking and diagnostics` finishes the production
+API portion of [M07-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/13).
+It covers FR-015, FR-020–022, FR-026–034, FR-037–043 and NFR-008–025. The
+Python API exposes per-client and provider settings using `timedelta`, shares the
+Rust policy engine, and logs its redacted diagnostics to standard error. The
+asyncio ranker scores projected candidates before grouping. Cache allocation
+now grows with inserts instead of eagerly allocating the configured capacity.
+
+- `bash scripts/test/python.sh --providers` passed 31 installed-wheel tests
+  on both CPython 3.14 and CPython 3.10.22, with the core-only pantry example,
+  independent and combined provider installs, `pip check` and three native
+  library integration tests per interpreter. All Python consumers ran with
+  no Rust tooling on PATH. Both core wheel tags target Linux x86_64 glibc
+  2.34 or later. The Python 3.10.22 source build used verified upstream source
+  and the host's OpenSSL 3 compatibility installation.
+- Tests cover settings precedence, cache limits and invalidation, mandatory
+  source quotas, timeout, retry and circuit behavior, per-client diagnostic
+  levels and redaction, and cancellation and collection of stored rankers.
+  An independent review reproduced a process-exit escape via an error
+  subclass and found the missing output for local diagnostics. Both were
+  corrected and regression-tested in the installed wheels.
+- `bash scripts/test/rust.sh` passed formatting, strict Clippy, 116 Rust
+  tests, one doctest and the workspace build. `bash scripts/test/dart-native.sh`
+  passed 17 cache and bridge regression tests. Ruff check and format check,
+  `cargo audit --no-fetch` and `git diff --check` passed.
+- Installed core wheel coverage was 96% Python statements and 87.63% Rust
+  bridge lines using Coverage.py and an LLVM-instrumented build. Local M07
+  roadmap acceptance passed. The production OS/architecture and interpreter
+  matrix, performance benchmarks and release artifacts remain M12 gates.
+- The current metadata retains technical compatibility with Python 3.10.
+  [Upstream support for that series ended October 1, 2026](https://www.python.org/downloads/release/python-31022/).
+  Confirm the minimum supported Python release when finalizing the M12 matrix.
+
 ## Next eligible work
 
-Finish [M07-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/13)
-with client/provider configuration and custom ranking. Verify the completed
-Python API with an isolated consumer, then continue M08.
+Continue [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15)
+with the production Node.js NAPI-RS bridge and shared TypeScript models. The
+browser entry point and independent npm provider packages follow the native
+core binding.
 
 ## Hosted validation and recovery
 

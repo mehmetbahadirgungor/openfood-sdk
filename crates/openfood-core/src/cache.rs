@@ -47,7 +47,7 @@ pub(crate) struct ResponseCache<K, V> {
 impl<K: Eq + Hash, V> ResponseCache<K, V> {
     pub(crate) fn new(config: CacheConfig) -> Self {
         Self {
-            entries: config.enabled.then(|| LruCache::new(config.max_entries)),
+            entries: config.enabled.then(|| LruCache::sparse(config.max_entries)),
             epoch: CacheEpoch(Arc::new(())),
             default_ttl: config.ttl,
         }
@@ -139,6 +139,16 @@ mod tests {
         assert_eq!(cache.get(&"a", now), Some(&"oldest"));
         assert_eq!(cache.get(&"c", now), Some(&"newest"));
         assert_eq!(cache.entries.as_ref().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn large_capacity_does_not_allocate_until_entries_arrive() {
+        let mut cache = ResponseCache::new(CacheConfig {
+            max_entries: NonZeroUsize::MAX,
+            ..CacheConfig::default()
+        });
+        assert!(cache.insert_if_current(&cache.epoch(), "a", "value", Duration::ZERO, None));
+        assert_eq!(cache.get(&"a", Duration::ZERO), Some(&"value"));
     }
 
     #[test]

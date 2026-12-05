@@ -62,6 +62,16 @@ from ._client import (
     convert_unit,
     normalize_food_json,
 )
+from ._config import (
+    CacheConfig,
+    CircuitBreakerConfig,
+    ClientConfig,
+    LogLevel,
+    ProviderConfig,
+    RateLimit,
+    ResilienceConfig,
+    RetryConfig,
+)
 from ._providers import (
     CancellationSignal,
     FoodProvider,
@@ -71,18 +81,30 @@ from ._providers import (
     ProviderSearchPage,
     ProviderSearchRequest,
 )
+from ._ranking import FoodRanker, RankingCandidate, RankingRequest
 
 __all__ = [
     *_models.__all__,
+    "CacheConfig",
     "CancellationSignal",
     "CancellationToken",
+    "CircuitBreakerConfig",
+    "ClientConfig",
     "FoodProvider",
+    "FoodRanker",
+    "LogLevel",
     "NativeProvider",
     "OpenFoodClient",
     "ProviderBarcodeResult",
+    "ProviderConfig",
     "ProviderRequestOptions",
     "ProviderSearchPage",
     "ProviderSearchRequest",
+    "RankingCandidate",
+    "RankingRequest",
+    "RateLimit",
+    "ResilienceConfig",
+    "RetryConfig",
     "calculate_nutrition",
     "convert_unit",
     "normalize_food_json",

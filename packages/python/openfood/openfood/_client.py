@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import replace
 from typing import Any, TypeVar
 
 from . import _native
+from ._config import ClientConfig, ProviderConfig, _config_json
 from ._models import (
     BatchResult,
     ClientLifecycle,
@@ -20,6 +22,7 @@ from ._models import (
     Unit,
 )
 from ._providers import CancellationSignal, FoodProvider, NativeProvider, _HostProvider
+from ._ranking import FoodRanker, _HostRanker
 
 _T = TypeVar("_T")
 
@@ -78,8 +81,13 @@ class OpenFoodClient:
         *,
         providers: Iterable[FoodProvider | NativeProvider] = (),
         default_options: QueryOptions | None = None,
+        config: ClientConfig | None = None,
+        ranker: FoodRanker | None = None,
     ) -> None:
-        self._client = _call_native(_native.Client, _options(default_options))
+        if default_options is not None:
+            config = replace(config or ClientConfig(), defaults=default_options)
+        host_ranker = None if ranker is None else _HostRanker(ranker)
+        self._client = _call_native(_native.Client, _config_json(config), host_ranker)
         for provider in providers:
             self.register_provider(provider)
 
@@ -98,13 +106,20 @@ class OpenFoodClient:
         info = _call_native(self._client.get_provider_json, id)
         return None if info is None else ProviderInfo.from_dict(json.loads(info))
 
-    def register_provider(self, provider: FoodProvider | NativeProvider) -> None:
+    def register_provider(
+        self,
+        provider: FoodProvider | NativeProvider,
+        *,
+        config: ProviderConfig | None = None,
+    ) -> None:
+        policy = _config_json(config)
         if isinstance(provider, NativeProvider):
             _call_native(
                 self._client.register_native,
                 provider.id,
                 provider.library_path,
                 provider._configuration,
+                policy,
             )
         else:
             _call_native(
@@ -112,6 +127,7 @@ class OpenFoodClient:
                 provider.id,
                 json.dumps(provider.capabilities.to_dict()),
                 _HostProvider(provider),
+                policy,
             )
 
     def remove_provider(self, id: str) -> None:

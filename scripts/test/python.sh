@@ -54,6 +54,11 @@ usda_library="$target/release/libopenfood_usda_native.so"
     "$consumer/python" -m pip install --no-index --find-links "$work/wheels" openfood
     OPENFOOD_OFF_LIBRARY="$off_library" OPENFOOD_USDA_LIBRARY="$usda_library" \
         "$consumer/python" -m unittest discover -s "$root/packages/python/openfood/tests" -v
+    pantry=$("$consumer/python" "$root/examples/python/pantry.py")
+    if [[ $pantry != 'Rolled oats (pantry)' ]]; then
+        printf 'Unexpected pantry search output: %s\n' "$pantry" >&2
+        exit 1
+    fi
 )
 
 if [[ ${1:-} != --providers ]]; then

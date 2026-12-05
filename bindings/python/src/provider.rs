@@ -1,7 +1,7 @@
 use openfood::{
-    BatchItem, ErrorCode, Food, FoodProvider, Gtin, ProviderCapabilities, SdkError, async_trait,
+    BatchItem, Food, FoodProvider, Gtin, ProviderCapabilities, SdkError, async_trait,
     provider::{
-        ProviderBarcodeResult, ProviderCursor, ProviderOptions, ProviderSearchPage,
+        ProviderBarcodeResult, ProviderCursor, ProviderLimits, ProviderOptions, ProviderSearchPage,
         ProviderSearchRequest,
     },
 };
@@ -9,13 +9,13 @@ use openfood_provider_wire::operation::{
     CallOptions, ProviderCall, ProviderCallPacket, ProviderReply, ProviderReplyPacket,
 };
 use pyo3::prelude::*;
-use pyo3_async_runtimes::{into_future_with_locals, tokio::get_current_locals};
 
-use crate::NativeCancellation;
+use crate::callback::{invoke, parse_error};
 
 pub(crate) struct PythonProvider {
     pub(crate) id: String,
     pub(crate) capabilities: ProviderCapabilities,
+    pub(crate) limits: ProviderLimits,
     pub(crate) callback: Py<PyAny>,
 }
 
@@ -27,18 +27,7 @@ impl PythonProvider {
     ) -> Result<ProviderReply, SdkError> {
         let packet = ProviderCallPacket::new(request, CallOptions::from(options));
         let packet = serde_json::to_string(&packet).map_err(|_| parse_error())?;
-        let token = options.cancellation.child_token();
-        let _cancel_on_drop = token.clone().drop_guard();
-        let reply = Python::attach(|py| {
-            let locals = get_current_locals(py)?;
-            let signal = Py::new(py, NativeCancellation(token))?;
-            let coroutine = self.callback.bind(py).call1((packet, signal))?;
-            into_future_with_locals(&locals, coroutine)
-        })
-        .map_err(|_| parse_error())?
-        .await
-        .map_err(|_| parse_error())?;
-        let text: String = Python::attach(|py| reply.extract(py)).map_err(|_| parse_error())?;
+        let text = invoke(&self.callback, packet, &options.cancellation).await?;
         let reply: ProviderReplyPacket = serde_json::from_str(&text).map_err(|_| parse_error())?;
         reply.into_result()
     }
@@ -52,6 +41,10 @@ impl FoodProvider for PythonProvider {
 
     fn capabilities(&self) -> ProviderCapabilities {
         self.capabilities
+    }
+
+    fn limits(&self) -> ProviderLimits {
+        self.limits.clone()
     }
 
     async fn search(
@@ -148,8 +141,4 @@ impl FoodProvider for PythonProvider {
         };
         Ok(items)
     }
-}
-
-fn parse_error() -> SdkError {
-    SdkError::new(ErrorCode::Parse)
 }

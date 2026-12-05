@@ -2,7 +2,11 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
+mod callback;
+mod config;
+mod diagnostics;
 mod provider;
+mod ranking;
 
 use std::{
     collections::BTreeMap,
@@ -11,9 +15,9 @@ use std::{
 };
 
 use openfood::{
-    BarcodeRequest, BatchRequest, CancellationToken, ClientConfig, ClientLifecycle, ErrorCode,
-    Food, FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Nutrition, NutritionError,
-    OpenFoodClient, ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, SdkError,
+    BarcodeRequest, BatchRequest, CancellationToken, ClientLifecycle, ErrorCode, Food,
+    FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Nutrition, NutritionError, OpenFoodClient,
+    ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, ResilienceConfig, SdkError,
     SearchPage, SearchRequest, Unit, UnitError,
 };
 use pyo3::{PyTraverseError, PyVisit, create_exception, exceptions::PyException, prelude::*};
@@ -21,7 +25,10 @@ use pyo3_async_runtimes::tokio::future_into_py;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use config::{client_config, provider_config};
+use diagnostics::local_diagnostics;
 use provider::PythonProvider;
+use ranking::PythonRanker;
 
 create_exception!(_native, NativeError, PyException);
 
@@ -87,8 +94,7 @@ impl NativeSearchPage {
         let token = operation_token(cancellation);
         future_into_py(py, async move {
             let _cancel_on_drop = token.clone().drop_guard();
-            Ok(page
-                .next_page(&token)
+            Ok(local_diagnostics(page.next_page(&token))
                 .await
                 .map_err(py_error)?
                 .map(|page| Self {
@@ -103,21 +109,28 @@ impl NativeSearchPage {
 struct NativeClient {
     client: OpenFoodClient,
     callbacks: Arc<Mutex<BTreeMap<String, Arc<PythonProvider>>>>,
+    ranker: Option<Arc<PythonRanker>>,
+    resilience: ResilienceConfig,
 }
 
 #[pymethods]
 impl NativeClient {
     #[new]
-    #[pyo3(signature = (defaults_json=None))]
-    fn new(defaults_json: Option<&str>) -> PyResult<Self> {
-        let config = ClientConfig {
-            defaults: options(defaults_json)?,
-            ..ClientConfig::default()
-        };
-        let client = OpenFoodClient::new(config).map_err(py_error)?;
+    #[pyo3(signature = (config_json=None, ranker=None))]
+    fn new(config_json: Option<&str>, ranker: Option<Py<PyAny>>) -> PyResult<Self> {
+        let config = client_config(config_json).map_err(py_error)?;
+        let resilience = config.resilience;
+        let ranker = ranker.map(|callback| Arc::new(PythonRanker::new(callback)));
+        let client = match &ranker {
+            Some(ranker) => OpenFoodClient::new_with_async_ranker(config, ranker.clone()),
+            None => OpenFoodClient::new(config),
+        }
+        .map_err(py_error)?;
         Ok(Self {
             client,
             callbacks: Arc::default(),
+            ranker,
+            resilience,
         })
     }
 
@@ -129,6 +142,9 @@ impl NativeClient {
             .values()
         {
             visit.call(&provider.callback)?;
+        }
+        if let Some(ranker) = &self.ranker {
+            ranker.traverse(&visit)?;
         }
         Ok(())
     }
@@ -142,6 +158,9 @@ impl NativeClient {
         );
         for id in callbacks.keys() {
             let _ = self.client.remove_provider(id);
+        }
+        if let Some(ranker) = &self.ranker {
+            ranker.clear();
         }
     }
 
@@ -158,21 +177,27 @@ impl NativeClient {
     fn close<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let client = self.client.clone();
         let callbacks = self.callbacks.clone();
+        let ranker = self.ranker.clone();
         future_into_py(py, async move {
             client.close().await;
             let callbacks =
                 std::mem::take(&mut *callbacks.lock().expect("callback registry lock poisoned"));
             drop(callbacks);
+            if let Some(ranker) = ranker {
+                ranker.clear();
+            }
             Ok(())
         })
     }
 
+    #[pyo3(signature = (id, path, configuration, policy_json=None))]
     fn register_native(
         &self,
         py: Python<'_>,
         id: &str,
         path: PathBuf,
         configuration: &str,
+        policy_json: Option<&str>,
     ) -> PyResult<()> {
         py.detach(|| {
             if matches!(
@@ -188,26 +213,34 @@ impl NativeClient {
                     InvalidRequestReason::DuplicateProvider,
                 ));
             }
+            let (config, limits) = provider_config(policy_json, self.resilience)?;
+            if limits.max_cache_ttl.is_some() || limits.quota.is_some() {
+                return Err(SdkError::new(ErrorCode::InvalidRequest));
+            }
             // SAFETY: the Python package selects a trusted library installed with the application.
             let provider = unsafe {
                 openfood_provider_native::load_provider(&path, id, configuration.as_bytes())?
             };
-            self.client.register_provider(provider)
+            self.client.register_provider_with_config(provider, config)
         })
         .map_err(py_error)
     }
 
+    #[pyo3(signature = (id, capabilities_json, callback, policy_json=None))]
     fn register_provider(
         &self,
         id: String,
         capabilities_json: &str,
         callback: Py<PyAny>,
+        policy_json: Option<&str>,
     ) -> PyResult<()> {
         let capabilities: ProviderCapabilities =
             serde_json::from_str(capabilities_json).map_err(invalid_input)?;
+        let (config, limits) = provider_config(policy_json, self.resilience).map_err(py_error)?;
         let provider = Arc::new(PythonProvider {
             id: id.clone(),
             capabilities,
+            limits,
             callback,
         });
         let mut callbacks = self
@@ -215,7 +248,7 @@ impl NativeClient {
             .lock()
             .expect("callback registry lock poisoned");
         self.client
-            .register_provider(provider.clone())
+            .register_provider_with_config(provider.clone(), config)
             .map_err(py_error)?;
         callbacks.insert(id, provider);
         Ok(())
@@ -289,8 +322,7 @@ impl NativeClient {
         };
         future_into_py(py, async move {
             let _cancel_on_drop = token.clone().drop_guard();
-            client
-                .search(request, &token)
+            local_diagnostics(client.search(request, &token))
                 .await
                 .map(|page| NativeSearchPage {
                     page: Arc::new(page),
@@ -317,8 +349,7 @@ impl NativeClient {
         future_into_py(py, async move {
             let _cancel_on_drop = token.clone().drop_guard();
             encode(
-                &client
-                    .get_by_barcode(request, &token)
+                &local_diagnostics(client.get_by_barcode(request, &token))
                     .await
                     .map_err(py_error)?,
             )
@@ -343,7 +374,11 @@ impl NativeClient {
         };
         future_into_py(py, async move {
             let _cancel_on_drop = token.clone().drop_guard();
-            encode(&client.get_by_id(request, &token).await.map_err(py_error)?)
+            encode(
+                &local_diagnostics(client.get_by_id(request, &token))
+                    .await
+                    .map_err(py_error)?,
+            )
         })
     }
 
@@ -365,7 +400,11 @@ impl NativeClient {
         };
         future_into_py(py, async move {
             let _cancel_on_drop = token.clone().drop_guard();
-            encode(&client.get_batch(request, &token).await.map_err(py_error)?)
+            encode(
+                &local_diagnostics(client.get_batch(request, &token))
+                    .await
+                    .map_err(py_error)?,
+            )
         })
     }
 }

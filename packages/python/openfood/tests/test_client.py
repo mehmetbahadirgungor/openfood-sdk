@@ -154,6 +154,22 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(error.code, ErrorCode.PARSE)
                 self.assertNotIn("fixture private value", str(error))
 
+    async def test_callback_error_details_cannot_raise_outside_the_bridge(self):
+        class PrivateError(SdkError):
+            @property
+            def details(self):
+                raise SystemExit("fixture private value")
+
+        class Failing(Pantry):
+            async def search(self, request, options):
+                raise PrivateError(ErrorCode.AUTHENTICATION)
+
+        async with OpenFoodClient(providers=[Failing()]) as client:
+            result = await client.search("oats")
+            error = result.provider_results[0].outcome.error
+            self.assertEqual(error.code, ErrorCode.PARSE)
+            self.assertNotIn("fixture private value", str(error))
+
     async def test_cancelled_dispatch_never_starts_provider_work(self):
         class ScheduledCancellation:
             is_cancelled = False

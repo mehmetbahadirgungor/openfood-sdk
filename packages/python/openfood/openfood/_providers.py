@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from . import _native
 from ._models import (
@@ -17,6 +18,8 @@ from ._models import (
     SearchFilters,
     SdkError,
 )
+
+_T = TypeVar("_T")
 
 
 class CancellationSignal:
@@ -114,47 +117,27 @@ class _HostProvider:
         self.provider = provider
 
     async def __call__(self, packet_json: str, token: _native.CancellationToken) -> str:
-        if token.is_cancelled:
-            return self._failure(SdkError(ErrorCode.CANCELLED))
-        cancelled = token.when_cancelled()
-        work = asyncio.create_task(
-            self._run_provider(packet_json, CancellationSignal(token))
-        )
-        try:
-            await asyncio.wait((work, cancelled), return_when=asyncio.FIRST_COMPLETED)
-            if token.is_cancelled:
-                return self._failure(SdkError(ErrorCode.CANCELLED))
+        async def dispatch(signal: CancellationSignal) -> str:
+            reply = await self._dispatch(packet_json, signal)
             return json.dumps(
-                {"version": 1, "outcome": {"status": "success", "reply": work.result()}}
+                {"version": 1, "outcome": {"status": "success", "reply": reply}}
             )
+
+        try:
+            return await _run_host_callback(token, dispatch)
         except SdkError as error:
             return self._failure(error)
-        except asyncio.CancelledError:
-            return self._failure(SdkError(ErrorCode.CANCELLED))
         except Exception:
             return self._failure(SdkError(ErrorCode.PARSE))
-        finally:
-            cancelled.cancel()
-            if not work.done():
-                work.cancel()
-            work.add_done_callback(_observe_completion)
 
     @staticmethod
     def _failure(error: SdkError) -> str:
         return json.dumps(
-            {"version": 1, "outcome": {"status": "failure", "error": error.to_dict()}}
+            {
+                "version": 1,
+                "outcome": {"status": "failure", "error": _callback_error(error)},
+            }
         )
-
-    async def _run_provider(
-        self, packet_json: str, signal: CancellationSignal
-    ) -> dict[str, Any]:
-        if signal.is_cancelled:
-            raise SdkError(ErrorCode.CANCELLED)
-        try:
-            return await self._dispatch(packet_json, signal)
-        except (SystemExit, KeyboardInterrupt):
-            # asyncio treats these as process signals when they escape a task.
-            raise SdkError(ErrorCode.PARSE) from None
 
     async def _dispatch(
         self, packet_json: str, signal: CancellationSignal
@@ -203,6 +186,45 @@ class _HostProvider:
         )
 
 
+async def _run_host_callback(
+    token: _native.CancellationToken,
+    callback: Callable[[CancellationSignal], Awaitable[_T]],
+) -> _T:
+    async def invoke() -> _T:
+        if token.is_cancelled:
+            raise SdkError(ErrorCode.CANCELLED)
+        try:
+            return await callback(CancellationSignal(token))
+        except (SystemExit, KeyboardInterrupt):
+            # asyncio treats these as process signals when they escape a task.
+            raise SdkError(ErrorCode.PARSE) from None
+
+    if token.is_cancelled:
+        raise SdkError(ErrorCode.CANCELLED)
+    cancelled = token.when_cancelled()
+    work = asyncio.create_task(invoke())
+    try:
+        await asyncio.wait((work, cancelled), return_when=asyncio.FIRST_COMPLETED)
+        if token.is_cancelled:
+            raise SdkError(ErrorCode.CANCELLED)
+        return work.result()
+    except asyncio.CancelledError:
+        raise SdkError(ErrorCode.CANCELLED) from None
+    finally:
+        cancelled.cancel()
+        if not work.done():
+            work.cancel()
+        work.add_done_callback(_observe_completion)
+
+
 def _observe_completion(task: asyncio.Task[Any]) -> None:
     if not task.cancelled():
         task.exception()
+
+
+def _callback_error(error: SdkError) -> dict[str, Any]:
+    try:
+        # Rebuild errors from their supported fields before passing them to Rust.
+        return SdkError.from_dict(SdkError.to_dict(error)).to_dict()
+    except (Exception, SystemExit, KeyboardInterrupt, asyncio.CancelledError):
+        return SdkError(ErrorCode.PARSE).to_dict()
