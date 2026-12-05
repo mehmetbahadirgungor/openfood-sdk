@@ -12,7 +12,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
-| M08 JavaScript and TypeScript | Shared models, native addon and prebuilt Node.js core package implemented | Linux x86_64 Node.js addon and offline npm checks passed. Independent provider packages, typed policies, browser and release targets remain open. |
+| M08 JavaScript and TypeScript | Shared models and independent Node.js core, OFF and USDA packages implemented | Linux x86_64 Node.js addon and offline npm checks passed. Typed policies, browser and release targets remain open. |
 | M09 Swift | Pending | Pending |
 | M10 Kotlin and Java | Pending | Pending |
 | M11 C# | Pending | Pending |
@@ -507,7 +507,7 @@ for known unsigned SDK fields without rewriting provider-owned data.
 
 ## M08 Node.js callbacks and prebuilt core package
 
-`Package the typed Node.js core with provider and ranking callbacks` advances
+`896f9e8` (`Package the typed Node.js core with provider and ranking callbacks`) advances
 [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15) for
 FR-015, FR-023, FR-025, FR-030 and NFR-008–013 and NFR-019–025. The TypeScript
 client uses public `AbortSignal` requests, holds application providers for
@@ -536,12 +536,41 @@ The npm entry point loads the addon lazily for the executing platform.
   along with the browser entry point, official provider npm packages and
   production platform and performance validation.
 
+`Retain admitted JavaScript callbacks across provider removal` protects
+registrations admitted after a pending operation starts. Independent review
+reproduced garbage collection of a provider before its native callback could
+dispatch. The new regression failed against the earlier installed package and
+passed with retention of removed providers until pending operations settle.
+`bash scripts/test/javascript-native.sh --providers` reran six addon tests,
+five installed core tests, the declaration check, and the standalone example.
+
+## M08 independent Node.js provider packages
+
+`Verify independent OFF and USDA npm installs` covers the Node portion of
+[M08-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/16) for
+FR-018–025 and NFR-014–025. Each provider has its own package and native
+library. Both declare the compatible core as a peer so registration uses a
+single shared core instance. USDA configuration is kept out of inspection.
+
+- `TSC=<TypeScript 5.9.3 executable> bash scripts/test/javascript-native.sh --providers`
+  passed the core checks and independent OFF, USDA, and combined installs on
+  Node.js 22.23.1 with npm 10.9.8. Each consumer resolved npm packages offline
+  with only Node and npm on PATH. The installed declaration check, peer
+  resolution, dual licenses, HTTPS override validation and credential
+  redaction passed. An independent contributor also built and installed the
+  archives on this platform.
+- The three native Rust provider checks passed against the exact installed
+  libraries. Successful food, source and nutrition values came from the
+  checked-in HTTP fixtures. The npm dispatch tests used rejected record IDs
+  and loopback endpoints.
+- The Node portion of M08-T02 passed on Linux x86_64. The browser modules and
+  remaining target matrix still require verification.
+
 ## Next eligible work
 
-Verify independent Node provider packages under
-[M08-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/16).
 Continue [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15)
-with policy settings, diagnostics and the direct browser entry point.
+with the direct browser entry point, shared typed policy settings and
+diagnostics. Finish M08-T02 with independent browser provider modules.
 
 ## Hosted validation and recovery
 

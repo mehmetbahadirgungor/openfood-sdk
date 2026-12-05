@@ -2,10 +2,9 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
-root=$PWD
 case "${1:-}" in
-    ''|--package) ;;
-    *) printf 'Usage: %s [--package]\n' "$0" >&2; exit 1 ;;
+    ''|--package|--providers) ;;
+    *) printf 'Usage: %s [--package|--providers]\n' "$0" >&2; exit 1 ;;
 esac
 case "$(uname -s)" in
     Linux) prefix=lib; suffix=so ;;
@@ -24,7 +23,7 @@ OPENFOOD_OFF_LIBRARY="$target/${prefix}openfood_off_native.$suffix" \
 OPENFOOD_USDA_LIBRARY="$target/${prefix}openfood_usda_native.$suffix" \
     node --test packages/javascript/openfood/tests/native.test.mjs
 
-if [[ ${1:-} != --package ]]; then
+if [[ -z ${1:-} ]]; then
     exit 0
 fi
 
@@ -70,3 +69,58 @@ ln -s "$(command -v npm)" "$work/bin/npm"
         exit 1
     fi
 )
+
+if [[ ${1:-} != --providers ]]; then
+    exit 0
+fi
+
+cargo build --locked --release -p openfood-off-native -p openfood-usda-native
+for provider in off usda; do
+    name="openfood-$provider"
+    library="${prefix}openfood_${provider}_native.$suffix"
+    package="$work/staging/$name"
+    fixture="$work/$provider"
+    mkdir -p "$package/native/$platform" "$fixture"
+    cp "packages/javascript/$name/"{package.json,node.mjs,node.d.mts,README.md} "$package/"
+    cp LICENSE-MIT LICENSE-APACHE "$package/"
+    cp "$target/$library" "$package/native/$platform/"
+    provider_archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")
+    tar -tf "$work/$provider_archive" > "$work/provider-files"
+    for file in "native/$platform/$library" node.d.mts LICENSE-MIT LICENSE-APACHE; do
+        rg --fixed-strings --line-regexp --quiet "package/$file" "$work/provider-files"
+    done
+    "$work/bin/node" --input-type=module - "$package/package.json" "$name" <<'JS'
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const metadata = JSON.parse(readFileSync(process.argv[2]));
+assert.equal(metadata.name, process.argv[3]);
+assert.equal(metadata.license, 'MIT OR Apache-2.0');
+assert.deepEqual(metadata.peerDependencies, { openfood: '>=0.1.0 <0.2.0' });
+assert.equal(metadata.dependencies, undefined);
+JS
+    cp packages/javascript/openfood/tests/installed-providers.mjs "$fixture/"
+    (
+        cd "$fixture"
+        export PATH="$work/bin"
+        npm install --offline --ignore-scripts --no-fund --no-audit "$work/$archive" "$work/$provider_archive"
+        node installed-providers.mjs "$provider"
+    )
+    if [[ $provider == off ]]; then
+        off_archive=$provider_archive
+    fi
+done
+
+cp packages/javascript/openfood/tests/installed-provider-types.mts "$work/usda/"
+(
+    cd "$work/usda"
+    export PATH="$work/bin"
+    npm install --offline --ignore-scripts --no-fund --no-audit "$work/$off_archive"
+    npm ls --all
+    "$tsc" --strict --exactOptionalPropertyTypes --module NodeNext --target ES2022 --noEmit installed-provider-types.mts
+    node installed-providers.mjs both
+)
+
+# Check successful fixture responses using the exact installed provider libraries.
+OPENFOOD_OFF_LIBRARY="$work/usda/node_modules/openfood-off/native/$platform/${prefix}openfood_off_native.$suffix" \
+OPENFOOD_USDA_LIBRARY="$work/usda/node_modules/openfood-usda/native/$platform/${prefix}openfood_usda_native.$suffix" \
+    cargo test --locked -p openfood-provider-native --test libraries -- --ignored

@@ -1,0 +1,16 @@
+{
+  "name": "openfood-off",
+  "version": "0.1.0",
+  "description": "Open Food Facts provider for the OpenFood SDK",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "peerDependencies": { "openfood": ">=0.1.0 <0.2.0" },
+  "exports": {
+    ".": {
+      "types": "./node.d.mts",
+      "node": "./node.mjs"
+    }
+  },
+  "files": ["native", "node.mjs", "node.d.mts", "LICENSE-MIT", "LICENSE-APACHE"]
+}
