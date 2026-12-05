@@ -12,7 +12,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
-| M08 JavaScript and TypeScript | Pending | Pending |
+| M08 JavaScript and TypeScript | Shared typed models implemented | Strict TypeScript build and five Node model fixtures passed. Production bindings and npm installs remain open. |
 | M09 Swift | Pending | Pending |
 | M10 Kotlin and Java | Pending | Pending |
 | M11 C# | Pending | Pending |
@@ -424,7 +424,7 @@ proxies. Both packages document provider-specific attribution and usage.
 
 ## M07 Python policies, custom ranking and standalone example
 
-`Complete Python policies, ranking and diagnostics` finishes the production
+`1affbda` (`Complete Python policies, ranking and diagnostics`) finishes the production
 API portion of [M07-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/13).
 It covers FR-015, FR-020–022, FR-026–034, FR-037–043 and NFR-008–025. The
 Python API exposes per-client and provider settings using `timedelta`, shares the
@@ -457,12 +457,30 @@ now grows with inserts instead of eagerly allocating the configured capacity.
   [Upstream support for that series ended October 1, 2026](https://www.python.org/downloads/release/python-31022/).
   Confirm the minimum supported Python release when finalizing the M12 matrix.
 
+## M08 shared TypeScript models
+
+`Add shared TypeScript food and result models` covers the model portion of
+[M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15) for
+FR-001, FR-009–012, FR-016–017, FR-021 and FR-025 and NFR-012, NFR-016 and
+NFR-019–022. The host models use camelCase, preserve source-specific keys and
+carry exact SDK counters and source indexes as `bigint`. The existing Rust
+models remain responsible for canonical validation and nutrition calculations.
+
+- `TSC=<TypeScript 5.9.3 executable> bash scripts/test/javascript-models.sh`
+  passed strict TypeScript compilation, declaration generation and five
+  fixture tests on Node.js 22.23.1. The fixtures cover provenance, optional
+  values, zero nutrients, full-width SDK integers, typed errors, result
+  ordering and provider restrictions. The staged changes passed self-review.
+- This checkpoint verifies the platform-neutral model codec. Rust-backed
+  validation, calculations and pagination, Node and browser runtime binding,
+  and prebuilt npm installations remain open.
+
 ## Next eligible work
 
 Continue [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15)
-with the production Node.js NAPI-RS bridge and shared TypeScript models. The
-browser entry point and independent npm provider packages follow the native
-core binding.
+with the production Node.js NAPI-RS bridge for the shared TypeScript models.
+The browser entry point and independent npm provider packages follow the
+native core binding.
 
 ## Hosted validation and recovery
 
