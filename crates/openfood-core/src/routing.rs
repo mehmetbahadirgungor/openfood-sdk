@@ -564,7 +564,15 @@ async fn cancellable<T>(
             Err(SdkError::new(ErrorCode::Cancelled))
         },
         () = cancelled => Err(SdkError::new(ErrorCode::Cancelled)),
-        result = work => result,
+        result = work => {
+            if operation.stopping().is_cancelled() {
+                token.cancel();
+            }
+            if token.is_cancelled() {
+                return Err(SdkError::new(ErrorCode::Cancelled));
+            }
+            result
+        },
     }
 }
 
@@ -1043,4 +1051,30 @@ async fn run_batch(
         .await;
     }
     work.finish().await
+}
+
+#[cfg(test)]
+mod cancellation_tests {
+    use futures::executor::block_on;
+
+    use super::*;
+
+    #[test]
+    fn cancellation_during_the_final_work_poll_wins() {
+        for closing in [false, true] {
+            let client = OpenFoodClient::new(ClientConfig::default()).unwrap();
+            let (operation, _) = client.begin().unwrap();
+            let token = CancellationToken::new();
+            let result = block_on(cancellable(&operation, &token, async {
+                if closing {
+                    operation.stopping().cancel();
+                } else {
+                    token.cancel();
+                }
+                Ok(())
+            }));
+            assert_eq!(result.unwrap_err().code(), ErrorCode::Cancelled);
+            assert!(token.is_cancelled());
+        }
+    }
 }

@@ -2,6 +2,11 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+root=$PWD
+case "${1:-}" in
+    ''|--package) ;;
+    *) printf 'Usage: %s [--package]\n' "$0" >&2; exit 1 ;;
+esac
 case "$(uname -s)" in
     Linux) prefix=lib; suffix=so ;;
     Darwin) prefix=lib; suffix=dylib ;;
@@ -18,3 +23,50 @@ OPENFOOD_NODE_ADDON="$work/openfood.node" \
 OPENFOOD_OFF_LIBRARY="$target/${prefix}openfood_off_native.$suffix" \
 OPENFOOD_USDA_LIBRARY="$target/${prefix}openfood_usda_native.$suffix" \
     node --test packages/javascript/openfood/tests/native.test.mjs
+
+if [[ ${1:-} != --package ]]; then
+    exit 0
+fi
+
+tsc=$(command -v -- "${TSC:-tsc}")
+if [[ $("$tsc" --version) != 'Version 5.9.3' ]]; then
+    printf '%s\n' 'The JavaScript package check uses TypeScript 5.9.3.' >&2
+    exit 1
+fi
+platform=$(node -p '`${process.platform}-${process.arch}`')
+cargo build --locked --release -p openfood-javascript
+target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)/release
+package="$work/staging/openfood"
+consumer="$work/consumer"
+mkdir -p "$package/native/$platform" "$consumer" "$work/bin"
+cp packages/javascript/openfood/{package.json,node.mjs,node.d.mts,README.md} "$package/"
+cp LICENSE-MIT LICENSE-APACHE "$package/"
+cp "$target/${prefix}openfood_javascript.$suffix" "$package/native/$platform/openfood.node"
+"$tsc" --project packages/javascript/openfood/tsconfig.json --outDir "$package/dist"
+archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")
+tar -tf "$work/$archive" > "$work/archive-files"
+for file in "native/$platform/openfood.node" dist/client.js dist/models.d.ts node.d.mts LICENSE-MIT LICENSE-APACHE; do
+    rg --fixed-strings --line-regexp --quiet "package/$file" "$work/archive-files"
+done
+
+cp packages/javascript/openfood/tests/installed.test.mjs "$consumer/"
+cp packages/javascript/openfood/tests/installed-types.mts "$consumer/"
+cp examples/javascript/pantry.mjs "$consumer/"
+ln -s "$(command -v node)" "$work/bin/node"
+ln -s "$(command -v npm)" "$work/bin/npm"
+(
+    cd "$consumer"
+    export PATH="$work/bin"
+    if command -v cargo >/dev/null || command -v rustc >/dev/null || command -v rustup >/dev/null; then
+        printf '%s\n' 'Rust tooling must be absent from the npm consumer PATH.' >&2
+        exit 1
+    fi
+    npm install --offline --ignore-scripts --no-fund --no-audit "$work/$archive"
+    "$tsc" --strict --exactOptionalPropertyTypes --module NodeNext --target ES2022 --noEmit installed-types.mts
+    node --expose-gc --test installed.test.mjs
+    pantry=$(node pantry.mjs)
+    if [[ $pantry != 'Rolled oats (pantry)' ]]; then
+        printf 'Unexpected pantry search output: %s\n' "$pantry" >&2
+        exit 1
+    fi
+)

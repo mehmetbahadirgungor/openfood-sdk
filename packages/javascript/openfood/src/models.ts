@@ -429,6 +429,28 @@ export type FilterCapabilities = Decoded<typeof filterCapabilities>;
 export type LocalizationCapabilities = Decoded<typeof localizationCapabilities>;
 export type ProviderRestrictions = Decoded<typeof restrictions>;
 
+export type ProviderFeatures = Partial<Omit<ProviderCapabilities, "filters" | "localization" | "restrictions">> & {
+  readonly filters?: Partial<FilterCapabilities>;
+  readonly localization?: Partial<LocalizationCapabilities>;
+  readonly restrictions?: Partial<ProviderRestrictions>;
+};
+
+export function providerCapabilities(features: ProviderFeatures = {}): ProviderCapabilities {
+  const { filters, localization, restrictions, ...operations } = features;
+  return capabilities.read(capabilities.write({
+    textSearch: false,
+    barcodeLookup: false,
+    idLookup: false,
+    batchLookup: false,
+    pagination: false,
+    upstreamFieldSelection: false,
+    ...operations,
+    filters: { brand: false, category: false, country: false, ...filters },
+    localization: { language: false, country: false, ...localization },
+    restrictions: { allowCaching: false, allowRawData: false, allowExtensions: false, ...restrictions },
+  }));
+}
+
 export function decodeProviderInfo(value: unknown): ProviderInfo {
   return providerInfo.read(value);
 }

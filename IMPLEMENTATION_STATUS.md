@@ -12,7 +12,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
-| M08 JavaScript and TypeScript | Shared typed models and the initial native addon implemented | TypeScript compilation, five model fixtures and three native addon fixtures passed. Custom callbacks, browser and npm consumers remain open. |
+| M08 JavaScript and TypeScript | Shared models, native addon and prebuilt Node.js core package implemented | Linux x86_64 Node.js addon and offline npm checks passed. Independent provider packages, typed policies, browser and release targets remain open. |
 | M09 Swift | Pending | Pending |
 | M10 Kotlin and Java | Pending | Pending |
 | M11 C# | Pending | Pending |
@@ -477,7 +477,7 @@ models remain responsible for canonical validation and nutrition calculations.
 
 ## M08 native Node.js core boundary
 
-`Bind the shared OpenFood client to Node.js` implements the initial production
+`8e1195e` (`Bind the shared OpenFood client to Node.js`) implements the initial production
 NAPI-RS runtime for [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15).
 It covers FR-001–014, FR-016–019, FR-021–022, FR-024–025 and FR-030 with
 native Rust operations, trusted provider library registration and typed
@@ -505,11 +505,43 @@ for known unsigned SDK fields without rewriting provider-owned data.
   callbacks and ranking, typed public client, prebuilt npm installation,
   browser support and the release target matrix remain open.
 
+## M08 Node.js callbacks and prebuilt core package
+
+`Package the typed Node.js core with provider and ranking callbacks` advances
+[M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15) for
+FR-015, FR-023, FR-025, FR-030 and NFR-008–013 and NFR-019–025. The TypeScript
+client uses public `AbortSignal` requests, holds application providers for
+pending work, and releases callback cycles through weak native adapters.
+The npm entry point loads the addon lazily for the executing platform.
+
+- `TSC=<TypeScript 5.9.3 executable> bash scripts/test/javascript-native.sh --package`
+  passed six addon fixtures, four tests against an offline-installed release
+  package, an installed TypeScript declaration check and the standalone pantry
+  example. The Node.js 22.23.1 Linux x86_64 consumer PATH held only Node and npm.
+  Both licenses were present in the 3.3 MB core archive.
+- Review verified three Worker instances exit after host callbacks without
+  closing their clients, normal termination during a pending callback, and
+  identical package checksums from identical staged inputs. It identified
+  caller listeners suppressing request cancellation, malformed capabilities
+  producing untyped errors and missing batch partial status. Regression tests
+  cover all three corrections. A separate regression verifies cancellation
+  of an admitted loopback HTTPS request when the client closes.
+- A race in the shared Rust core let work finish on the final poll after
+  cancellation. The core now rechecks cancellation and client shutdown
+  before returning that work. `bash scripts/test/rust.sh` passed 117 tests,
+  one doctest, strict Clippy and the workspace build. The 17 Dart VM and
+  31 Python installed-wheel regression tests passed. Five TypeScript model
+  fixtures, `cargo audit --no-fetch` and `git diff --check` passed.
+- Typed policy settings and diagnostic output remain open for JavaScript,
+  along with the browser entry point, official provider npm packages and
+  production platform and performance validation.
+
 ## Next eligible work
 
+Verify independent Node provider packages under
+[M08-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/16).
 Continue [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15)
-with host provider and ranking callbacks and the public TypeScript client.
-The browser entry point and independent npm provider packages follow.
+with policy settings, diagnostics and the direct browser entry point.
 
 ## Hosted validation and recovery
 

@@ -1,16 +1,22 @@
-use std::path::Path;
+mod callback;
+mod provider;
+mod ranking;
+
+use std::{path::Path, sync::Arc};
 
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 use openfood::{
     BarcodeRequest, BatchRequest, CancellationToken, ClientConfig, ClientLifecycle, ErrorCode,
     Food, FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Nutrition, NutritionError,
-    OpenFoodClient, ProviderInfo, ProviderStatus, QueryOptions, SdkError, SearchPage,
-    SearchRequest, Unit, UnitError,
+    OpenFoodClient, ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, SdkError,
+    SearchPage, SearchRequest, Unit, UnitError,
 };
 use openfood_provider_wire::javascript::{decode, encode};
 use serde::Serialize;
 use serde_json::{Value, json};
+
+use callback::JsCallback;
 
 #[napi(js_name = "Cancellation")]
 pub struct NativeCancellation(CancellationToken);
@@ -50,7 +56,8 @@ pub struct NativeSearchPage(SearchPage);
 impl NativeSearchPage {
     #[napi(getter)]
     pub fn result_json(&self) -> Result<String> {
-        output(self.0.result())
+        let result = self.0.result();
+        output(&PartialResult::new(result, result.is_partial()))
     }
 
     #[napi]
@@ -74,11 +81,18 @@ pub struct NativeClient(OpenFoodClient);
 #[napi]
 impl NativeClient {
     #[napi(constructor)]
-    pub fn new(default_options: Option<String>) -> Result<Self> {
-        OpenFoodClient::new(ClientConfig {
+    pub fn new(default_options: Option<String>, ranker: Option<JsCallback<'_>>) -> Result<Self> {
+        let config = ClientConfig {
             defaults: options(default_options.as_deref())?,
             ..ClientConfig::default()
-        })
+        };
+        match ranker {
+            Some(ranker) => OpenFoodClient::new_with_async_ranker(
+                config,
+                Arc::new(ranking::NodeRanker(callback::new(ranker)?)),
+            ),
+            None => OpenFoodClient::new(config),
+        }
         .map(Self)
         .map_err(error)
     }
@@ -102,28 +116,32 @@ impl NativeClient {
 
     #[napi]
     pub fn register_native(&self, id: String, path: String, configuration: String) -> Result<()> {
-        if matches!(
-            self.0.lifecycle(),
-            ClientLifecycle::Closing | ClientLifecycle::Closed
-        ) {
-            return Err(error(SdkError::new(ErrorCode::ClientClosed)));
-        }
-        FoodIdentity::validate_provider_id(&id).map_err(|_| {
-            error(SdkError::invalid_request(
-                InvalidRequestReason::InvalidProviderId,
-            ))
-        })?;
-        if self.0.get_provider(&id).is_some() {
-            return Err(error(SdkError::invalid_request(
-                InvalidRequestReason::DuplicateProvider,
-            )));
-        }
+        validate_registration(&self.0, &id)?;
         // SAFETY: the application chooses an installed, trusted provider library.
         let provider = unsafe {
             openfood_provider_native::load_provider(Path::new(&path), &id, configuration.as_bytes())
         }
         .map_err(error)?;
         self.0.register_provider(provider).map_err(error)
+    }
+
+    #[napi]
+    pub fn register_host(
+        &self,
+        id: String,
+        capabilities: String,
+        function: JsCallback<'_>,
+    ) -> Result<()> {
+        validate_registration(&self.0, &id)?;
+        let capabilities: ProviderCapabilities = decode(&capabilities).map_err(invalid_input)?;
+        let callback = callback::new(function)?;
+        self.0
+            .register_provider(Arc::new(provider::NodeProvider {
+                id,
+                capabilities,
+                callback,
+            }))
+            .map_err(error)
     }
 
     #[napi]
@@ -211,13 +229,12 @@ impl NativeClient {
         };
         let token = operation_token(cancellation);
         let _cancel_on_drop = token.clone().drop_guard();
-        output(
-            &self
-                .0
-                .get_by_barcode(request, &token)
-                .await
-                .map_err(error)?,
-        )
+        let result = self
+            .0
+            .get_by_barcode(request, &token)
+            .await
+            .map_err(error)?;
+        output(&PartialResult::new(&result, result.is_partial()))
     }
 
     #[napi]
@@ -235,7 +252,8 @@ impl NativeClient {
         };
         let token = operation_token(cancellation);
         let _cancel_on_drop = token.clone().drop_guard();
-        output(&self.0.get_by_id(request, &token).await.map_err(error)?)
+        let result = self.0.get_by_id(request, &token).await.map_err(error)?;
+        output(&PartialResult::new(&result, result.is_partial()))
     }
 
     #[napi]
@@ -253,7 +271,8 @@ impl NativeClient {
         };
         let token = operation_token(cancellation);
         let _cancel_on_drop = token.clone().drop_guard();
-        output(&self.0.get_batch(request, &token).await.map_err(error)?)
+        let result = self.0.get_batch(request, &token).await.map_err(error)?;
+        output(&PartialResult::new(&result, result.is_partial()))
     }
 }
 
@@ -305,11 +324,44 @@ fn output(value: &impl Serialize) -> Result<String> {
     encode(value).map_err(|_| error(SdkError::new(ErrorCode::Parse)))
 }
 
+#[derive(Serialize)]
+struct PartialResult<'a, T> {
+    #[serde(flatten)]
+    result: &'a T,
+    is_partial: bool,
+}
+
+impl<'a, T> PartialResult<'a, T> {
+    fn new(result: &'a T, is_partial: bool) -> Self {
+        Self { result, is_partial }
+    }
+}
+
 fn options(text: Option<&str>) -> Result<QueryOptions> {
     text.map_or_else(
         || Ok(QueryOptions::default()),
         |text| decode(text).map_err(invalid_input),
     )
+}
+
+fn validate_registration(client: &OpenFoodClient, id: &str) -> Result<()> {
+    if matches!(
+        client.lifecycle(),
+        ClientLifecycle::Closing | ClientLifecycle::Closed
+    ) {
+        return Err(error(SdkError::new(ErrorCode::ClientClosed)));
+    }
+    FoodIdentity::validate_provider_id(id).map_err(|_| {
+        error(SdkError::invalid_request(
+            InvalidRequestReason::InvalidProviderId,
+        ))
+    })?;
+    if client.get_provider(id).is_some() {
+        return Err(error(SdkError::invalid_request(
+            InvalidRequestReason::DuplicateProvider,
+        )));
+    }
+    Ok(())
 }
 
 fn provider_info(info: ProviderInfo) -> Value {
