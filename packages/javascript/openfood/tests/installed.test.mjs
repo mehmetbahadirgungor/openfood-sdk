@@ -95,6 +95,44 @@ test("a dropped client and provider cycle is collectible", async () => {
   assert.fail("the native registration retained a cycle through the provider");
 });
 
+test("a provider registered after a request starts is retained across removal", async () => {
+  const { CoreClient } = await import(new URL("./node_modules/openfood/dist/client.js", import.meta.url));
+  let result;
+  let dispatch;
+  let registered;
+  const client = new CoreClient({ Client: class {
+    registerHost(_id, _capabilities, callback) { registered = callback; }
+    removeProvider() { registered = undefined; }
+    search() {
+      return new Promise((resolve) => { result = resolve; });
+    }
+  } });
+
+  const searching = client.search("oats");
+  client.registerProvider({ id: source, capabilities: { textSearch: true }, search: () => ({ foods: [food("1")] }) });
+  dispatch = registered;
+  client.removeProvider(source);
+  await setImmediate();
+  globalThis.gc();
+
+  // Simulate Rust dispatching an admitted provider after releasing its registry entry.
+  let stop;
+  const cancellation = {
+    cancelled: false,
+    whenCancelled: () => new Promise((resolve) => { stop = resolve; }),
+    cancel() { this.cancelled = true; stop(); },
+  };
+  const payload = JSON.stringify({
+    call: { operation: "search", query: "oats", page_size: 1, cursor: null, filters: {} },
+    options: { projection: { profile: "basic" } },
+  });
+  const response = JSON.parse(await dispatch(payload, cancellation));
+  assert.equal(response.outcome.status, "success");
+  assert.equal(response.outcome.reply.foods[0].name, "Oats 1");
+  result({ resultJson: '{"items":[],"provider_results":[],"has_next_page":false}' });
+  await searching;
+});
+
 test("partial results retain successful foods and typed failure details", async () => {
   const client = new OpenFoodClient({ providers: [
     {

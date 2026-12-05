@@ -93,7 +93,7 @@ export class CoreClient {
   readonly #native: NativeClient;
   readonly #binding: NativeBinding;
   readonly #providers = new Map<string, FoodProvider>();
-  readonly #inFlight = new Set<FoodProvider[]>();
+  readonly #inFlight = new Set<Set<FoodProvider>>();
   // Keep the callback alive for the client. The native adapter holds a weak reference.
   #ranker: FoodRanker | undefined;
 
@@ -137,6 +137,11 @@ export class CoreClient {
 
   removeProvider(id: string): void {
     native(() => this.#native.removeProvider(id));
+    const removed = this.#providers.get(id);
+    if (removed !== undefined) {
+      // Rust can admit a registration after the call starts and invoke it after removal.
+      for (const retained of this.#inFlight) retained.add(removed);
+    }
     this.#providers.delete(id);
   }
 
@@ -204,7 +209,7 @@ export class CoreClient {
     const observed = signal === undefined ? undefined : AbortSignal.any([signal]);
     const token = observed === undefined ? undefined : new this.#binding.Cancellation();
     const cancel = () => token?.cancel();
-    const retained = Array.from(this.#providers.values());
+    const retained = new Set<FoodProvider>();
     this.#inFlight.add(retained);
     try {
       if (observed?.aborted === true) cancel();
