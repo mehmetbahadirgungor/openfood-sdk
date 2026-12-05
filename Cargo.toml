@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "bindings/dart",
+    "bindings/javascript",
     "bindings/python",
     "bindings/provider-native",
     "bindings/provider-native/off",

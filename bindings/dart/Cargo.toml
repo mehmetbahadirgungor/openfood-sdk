@@ -13,6 +13,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 flutter_rust_bridge = "=2.13.0"
 futures.workspace = true
 openfood = { path = "../../crates/openfood" }
+openfood-provider-wire = { path = "../provider-wire" }
 serde.workspace = true
 serde_json.workspace = true
 
@@ -21,7 +22,6 @@ openfood-provider-native = { path = "../provider-native" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "=0.3.107"
-openfood-provider-wire = { path = "../provider-wire" }
 wasm-bindgen = "=0.2.130"
 
 [lints.rust]

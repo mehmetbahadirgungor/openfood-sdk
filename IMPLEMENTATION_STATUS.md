@@ -12,7 +12,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
-| M08 JavaScript and TypeScript | Shared typed models implemented | Strict TypeScript build and five Node model fixtures passed. Production bindings and npm installs remain open. |
+| M08 JavaScript and TypeScript | Shared typed models and the initial native addon implemented | TypeScript compilation, five model fixtures and three native addon fixtures passed. Custom callbacks, browser and npm consumers remain open. |
 | M09 Swift | Pending | Pending |
 | M10 Kotlin and Java | Pending | Pending |
 | M11 C# | Pending | Pending |
@@ -459,7 +459,7 @@ now grows with inserts instead of eagerly allocating the configured capacity.
 
 ## M08 shared TypeScript models
 
-`Add shared TypeScript food and result models` covers the model portion of
+`3f40c94` (`Add shared TypeScript food and result models`) covers the model portion of
 [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15) for
 FR-001, FR-009–012, FR-016–017, FR-021 and FR-025 and NFR-012, NFR-016 and
 NFR-019–022. The host models use camelCase, preserve source-specific keys and
@@ -475,12 +475,41 @@ models remain responsible for canonical validation and nutrition calculations.
   validation, calculations and pagination, Node and browser runtime binding,
   and prebuilt npm installations remain open.
 
+## M08 native Node.js core boundary
+
+`Bind the shared OpenFood client to Node.js` implements the initial production
+NAPI-RS runtime for [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15).
+It covers FR-001–014, FR-016–019, FR-021–022, FR-024–025 and FR-030 with
+native Rust operations, trusted provider library registration and typed
+failure packets. Dart and JavaScript now share the same integer conversion
+for known unsigned SDK fields without rewriting provider-owned data.
+
+- `bash scripts/test/javascript-native.sh` passed three addon integration
+  tests on Node.js 22.23.1 and Linux x86_64. Tests cover shared Rust nutrition
+  and GTIN validation, full-width source indexes, both native providers using
+  loopback fixture configuration, client registry transitions and cancellation.
+  All five TypeScript model tests passed again.
+- Independent review verified concurrent lookup and orderly close in three
+  Node workers. It reproduced silent truncation of invalid priority numbers.
+  The bridge now validates signed 32-bit bounds before updating the registry,
+  with regressions for overflow, fractions and nonfinite values. A raw
+  cancellation watcher keeps its Node process alive until cancellation. It
+  remains an internal operation primitive and requires scoped cancellation
+  in the public TypeScript client.
+- `bash scripts/test/rust.sh` passed formatting, strict Clippy, 116 tests,
+  one doctest and the workspace build. `bash scripts/test/provider-native.sh`
+  passed three tests with successful fixture responses. `cargo audit --no-fetch`
+  passed. The Dart regression ran 17 native tests and the Chromium Web bridge
+  smoke test, with a separate WASM compile check.
+- The native boundary passes this local checkpoint. Custom JavaScript
+  callbacks and ranking, typed public client, prebuilt npm installation,
+  browser support and the release target matrix remain open.
+
 ## Next eligible work
 
 Continue [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15)
-with the production Node.js NAPI-RS bridge for the shared TypeScript models.
-The browser entry point and independent npm provider packages follow the
-native core binding.
+with host provider and ranking callbacks and the public TypeScript client.
+The browser entry point and independent npm provider packages follow.
 
 ## Hosted validation and recovery
 

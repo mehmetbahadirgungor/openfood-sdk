@@ -1,0 +1,22 @@
+[package]
+name = "openfood-javascript"
+description = "JavaScript binding for the provider-independent OpenFood SDK"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+napi = { version = "=3.16.3", features = ["napi8", "tokio_rt"] }
+napi-derive = "=3.7.2"
+openfood.workspace = true
+openfood-provider-native = { path = "../provider-native" }
+openfood-provider-wire = { path = "../provider-wire" }
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+napi-build = "=2.7.0"

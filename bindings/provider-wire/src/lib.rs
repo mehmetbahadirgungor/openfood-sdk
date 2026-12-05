@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub mod codec;
 pub mod driver;
 pub mod host;
+pub mod javascript;
 pub mod operation;
 pub mod transport;
 

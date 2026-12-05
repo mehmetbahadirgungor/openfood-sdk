@@ -1,8 +1,8 @@
 use flutter_rust_bridge::{BaseAsyncRuntime, DartFnFuture};
 use futures::channel::oneshot;
 use openfood::{ErrorCode, ErrorDetails, SdkError};
+use openfood_provider_wire::javascript;
 use serde::{Serialize, de::DeserializeOwned};
-use serde_json::Value;
 
 use crate::{
     api::{BridgeError, BridgeErrorCode},
@@ -35,51 +35,11 @@ pub(crate) fn invalid_request(_: impl Sized) -> SdkError {
 }
 
 pub(crate) fn decode<T: DeserializeOwned>(json: &str) -> Result<T, SdkError> {
-    let mut value = serde_json::from_str(json).map_err(parse_error)?;
-    visit_unsigned_fields(&mut value, |field| {
-        if let Some(number) = field.as_str().and_then(|value| value.parse::<u64>().ok()) {
-            *field = Value::from(number);
-        }
-    });
-    serde_json::from_value(value).map_err(parse_error)
+    javascript::decode(json).map_err(parse_error)
 }
 
 pub(crate) fn encode(value: &impl Serialize) -> Result<String, SdkError> {
-    let mut value = serde_json::to_value(value).map_err(parse_error)?;
-    visit_unsigned_fields(&mut value, |field| {
-        if let Some(number) = field.as_u64().filter(|&number| number > (1 << 53) - 1) {
-            *field = Value::String(number.to_string());
-        }
-    });
-    serde_json::to_string(&value).map_err(parse_error)
-}
-
-// JSON numbers in the browser pass through JavaScript's double representation.
-// Carry larger unsigned SDK counters as decimal strings on this private wire.
-fn visit_unsigned_fields(value: &mut Value, visit: impl Fn(&mut Value) + Copy) {
-    match value {
-        Value::Object(fields) => {
-            for (name, value) in fields {
-                match name.as_str() {
-                    "index" | "retry_after_millis" | "total_count" => visit(value),
-                    "extensions" | "raw_data" => {}
-                    // The keys here are user-defined nutrient identifiers.
-                    "nutrients" => {
-                        if let Value::Object(amounts) = value {
-                            amounts
-                                .values_mut()
-                                .for_each(|amount| visit_unsigned_fields(amount, visit));
-                        }
-                    }
-                    _ => visit_unsigned_fields(value, visit),
-                }
-            }
-        }
-        Value::Array(items) => items
-            .iter_mut()
-            .for_each(|item| visit_unsigned_fields(item, visit)),
-        _ => {}
-    }
+    javascript::encode(value).map_err(parse_error)
 }
 
 impl From<SdkError> for BridgeError {
@@ -142,7 +102,7 @@ impl From<BridgeError> for SdkError {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
