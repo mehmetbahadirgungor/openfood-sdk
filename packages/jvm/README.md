@@ -44,8 +44,9 @@ var food = client.getById("usda", "171077");
 ```
 
 Supply FoodData Central credentials through local configuration, or use
-`UsdaProvider.withProxy(URI)` with a compatible HTTPS proxy. Retain source
-attribution and respect API quotas. [FoodData Central API guide](https://fdc.nal.usda.gov/api-guide/)
+`UsdaProvider.withProxy(URI)` with a compatible HTTPS proxy. FoodData Central
+data is available under CC0 1.0; retain source attribution and respect API
+quotas. [FoodData Central API guide](https://fdc.nal.usda.gov/api-guide/)
 
 Preserve Open Food Facts attribution and follow the ODbL for its database.
 Images and other assets can have separate licenses. [Open Food Facts terms of use](https://world.openfoodfacts.org/terms-of-use)

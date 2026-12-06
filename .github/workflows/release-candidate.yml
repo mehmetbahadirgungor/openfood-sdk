@@ -1,0 +1,63 @@
+name: Release Candidate Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release candidate version tag to validate (dry-run only; never publishes)
+        type: string
+        default: '0.1.0'
+
+permissions:
+  contents: read
+
+jobs:
+  candidate-dry-run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.10'
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: '3.10.0'
+      - name: Install Rust toolchain and TypeScript
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal --component rustfmt clippy
+          rustup default 1.88.0
+          npm install --no-save typescript@5.9.3
+      - name: Verify notices and crates.io dry-run packaging
+        shell: bash
+        run: |
+          python3 scripts/package/third-party-notices.py --check
+          bash scripts/test/rust-packages.sh
+      - name: Stage candidate artifacts and generate SHA-256 checksums
+        shell: bash
+        env:
+          RC_VERSION: ${{ inputs.version }}
+          TSC: ${{ github.workspace }}/node_modules/.bin/tsc
+        run: |
+          out="$(mktemp -d)"
+          trap 'rm -rf -- "$out"' EXIT
+          bash scripts/package/dart.sh "$out/dart"
+          bash scripts/package/javascript.sh "$out/javascript"
+          bash scripts/package/dotnet.sh "$out/dotnet"
+          python -m pip install --upgrade maturin==1.10.2 setuptools==80.9.0 auditwheel patchelf
+          bash scripts/package/python.sh "$out/python"
+          (
+            cd "$out"
+            find . -maxdepth 2 -type f | sort | xargs sha256sum > SHA256SUMS.txt
+            printf 'Verified release candidate %s artifacts:\n' "$RC_VERSION"
+            cat SHA256SUMS.txt
+          )

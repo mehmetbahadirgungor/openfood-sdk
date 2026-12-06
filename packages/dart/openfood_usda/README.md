@@ -28,3 +28,7 @@ the `ready` promise exported by `openfood_usda_bootstrap.mjs`. Register
 `UsdaProvider.proxyForWeb(baseUrl: ...)` with a compatible HTTPS endpoint.
 Configure that endpoint to allow the application's origin through CORS and
 keep its upstream credentials on the server.
+
+FoodData Central data is available under CC0 1.0. Retain source attribution
+and respect API quotas. See the
+[FoodData Central API guide](https://fdc.nal.usda.gov/api-guide/).

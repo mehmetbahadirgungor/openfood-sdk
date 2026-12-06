@@ -36,9 +36,19 @@ Preserve source attribution and available license metadata. Document provider-sp
 
 Review ODbL implications for live aggregation, caching and downstream distribution before public release. Do not assume that live access or temporary caching automatically eliminates obligations. Verify commercial provider terms before adding integrations.
 
+### 7.3.1 ODbL Compliance Review
+
+The SDK architecture and default runtime policies apply the following technical safeguards to preserve Open Food Facts ODbL obligations without redistributing bundled provider datasets:
+
+- **Zero bundled databases:** Neither the core crates nor `openfood-off` bundle Open Food Facts data dumps or pre-populated databases; records are retrieved live on behalf of the consuming application under its own `User-Agent`.
+- **Bounded, short-lived in-memory caching only:** `openfood-core`'s default cache is a bounded, in-memory LRU cache (`CachePolicy` TTL and per-source caps) with no persistent disk redistribution or external cache synchronization service. Applications that persist, re-publish, or construct derived databases from OFF outputs assume direct ODbL Produced Work / Derivative Database obligations under Open Food Facts' terms.
+- **Provenance and media license separation:** Normalized records retain `Provenance.license` (`Some("ODbL-1.0")` for OFF database facts), `Provenance.source_url`, and `Provenance.retrieved_at`. Hosted product images are segregated onto dedicated media structures whose upstream CC BY-SA terms remain distinct from ODbL database facts.
+- **Silently-merged conflicts prohibited:** `AggregationPolicy` preserves individual `Food` source attribution instead of silently overwriting values across ODbL, CC0, and custom providers.
+
 References:
 - https://world.openfoodfacts.org/terms-of-use
 - https://fdc.nal.usda.gov/api-guide/
 
-## Deferred implementation
-Actual license files and package declarations will be installed during repository setup before distribution. Final provider-specific compliance review, secret handling implementation and security tests remain release prerequisites.
+## Implementation & Remaining Pre-Release Gates
+
+Root `LICENSE-MIT` and `LICENSE-APACHE` files (plus per-package copies in Rust crates, Python wheels, Dart archives, npm tarballs, SwiftPM archives, JVM JARs/Android AARs, and NuGet packages), `THIRD_PARTY_NOTICES.txt`, `deny.toml`, `.cargo/audit.toml`, `SECURITY.md`, and SPDX `MIT OR Apache-2.0` package metadata are installed. Pre-public-release legal sign-off (final ODbL downstream counsel review if applicable), security fuzzing/sanitizer runs, and physical-device/multi-OS validation remain M12 prerequisites before repository visibility changes or package publication.

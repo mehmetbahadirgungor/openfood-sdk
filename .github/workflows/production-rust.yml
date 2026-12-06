@@ -2,17 +2,111 @@ name: Production Rust
 
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Rust validation suite to run manually
+        type: choice
+        default: all
+        options:
+          - all
+          - matrix
+          - packaging
+          - security
+          - miri
 
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  linux:
+  matrix:
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'matrix' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+          - windows-2025
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal --component rustfmt clippy
+          rustup default 1.88.0
+          if [[ "${{ runner.os }}" == Linux ]]; then
+            rustup target add wasm32-unknown-unknown
+          fi
+      - name: Verify Rust workspace
+        shell: bash
+        run: bash scripts/test/rust.sh
+      - name: Verify WASM target clippy
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown \
+            -p openfood-types -p openfood-core -p openfood -p openfood-provider \
+            -p openfood-off -p openfood-usda -p openfood-client-wire \
+            -p openfood-provider-wire -p openfood-provider-web \
+            -p openfood-off-web -p openfood-usda-web -p openfood-javascript \
+            -- -D warnings
+
+  packaging:
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'packaging' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Verify Rust workspace
-        run: bash scripts/test/rust.sh
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup default 1.88.0
+      - name: Verify publishable crates.io packages
+        shell: bash
+        run: bash scripts/test/rust-packages.sh
+
+  security:
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'security' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Check third-party notices
+        shell: bash
+        run: python3 scripts/package/third-party-notices.py --check
+      - name: Install cargo-audit and cargo-deny
+        shell: bash
+        run: cargo install --locked cargo-audit cargo-deny
+      - name: Run cargo audit and cargo deny
+        shell: bash
+        run: |
+          cargo audit --deny warnings
+          cargo deny check
+
+  miri:
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'miri' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install nightly toolchain with Miri
+        shell: bash
+        run: |
+          rustup toolchain install nightly --profile minimal --component miri
+      - name: Run Miri on native provider FFI bridge
+        shell: bash
+        run: cargo +nightly miri test --locked -p openfood-provider-native

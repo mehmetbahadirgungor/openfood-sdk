@@ -27,3 +27,8 @@ On Web, stage the package's Web assets alongside the core assets and await
 the `ready` promise exported by `openfood_off_bootstrap.mjs`. Register
 `OpenFoodFactsProvider.forWeb()` with the same client. The browser controls the
 User-Agent, and endpoints must allow the application's origin through CORS.
+
+Open Food Facts data is distributed under the Open Database License (ODbL),
+and hosted images may carry separate licenses such as CC BY-SA. Preserve
+source attribution and license metadata in consumer applications. See the
+[Open Food Facts terms of use](https://world.openfoodfacts.org/terms-of-use).

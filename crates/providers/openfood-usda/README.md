@@ -17,7 +17,12 @@ exhausted. Search filters for brand, category and country and general upstream
 field projection are unavailable through this adapter.
 
 FoodData Central data is CC0 1.0. Records retain an official source URL,
-retrieval timestamp, and nutrition basis when known. Foundation Foods energy
+retrieval timestamp, and nutrition basis when known. FoodData Central reports
+`modifiedDate` and `publicationDate` as date-only values (`YYYY-MM-DD`), so
+`Provenance.updated_at` stays `None` unless an RFC 3339 timestamp is supplied
+(the adapter never synthesizes a midnight UTC time); when `include_extensions`
+is enabled, the raw `modified_date` and `publication_date` strings are retained
+under `extensions["usda"]`. Foundation Foods energy
 methods are distinct. Branded label values remain separate from values reported
 per 100 g or 100 mL. See the [USDA API guide](https://fdc.nal.usda.gov/api-guide/)
 and [Branded Foods documentation](https://fdc.nal.usda.gov/GBFPD_Documentation/).

@@ -80,7 +80,12 @@ impl HttpTransport for FixtureTransport {
 fn independent_provider_crates_share_a_core_registry() {
     runtime().block_on(async {
         let providers: [ProviderRef; 2] = [
-            Arc::new(OpenFoodFacts::new("OpenFoodSDK/0.1.0 (fixtures)").unwrap()),
+            Arc::new(
+                OpenFoodFacts::new(
+                    "OpenFoodSDK/0.1.0 (https://github.com/openfood-sdk/openfood-sdk)",
+                )
+                .unwrap(),
+            ),
             Arc::new(UsdaProvider::with_proxy("https://usda.example.test/fdc/v1").unwrap()),
         ];
         let client = OpenFoodClient::with_providers(
@@ -129,7 +134,10 @@ fn independent_provider_crates_share_a_core_registry() {
 #[ignore = "makes two live Open Food Facts reads"]
 fn live_off_search_and_product() {
     runtime().block_on(async {
-        let provider = OpenFoodFacts::new("OpenFoodSDK/0.1.0 (production validation)").unwrap();
+        let user_agent = std::env::var("OPENFOOD_OFF_USER_AGENT").unwrap_or_else(|_| {
+            "OpenFoodSDK/0.1.0 (https://github.com/openfood-sdk/openfood-sdk)".to_string()
+        });
+        let provider = OpenFoodFacts::new(&user_agent).unwrap();
         let client = client(Arc::new(provider));
         let token = CancellationToken::new();
         let search = client

@@ -1,0 +1,195 @@
+name: Production SDKs
+
+on:
+  workflow_dispatch:
+    inputs:
+      ecosystem:
+        description: Non-Rust SDK ecosystem to validate manually
+        type: choice
+        default: all
+        options:
+          - all
+          - dart
+          - python
+          - javascript
+          - swift
+          - jvm
+          - dotnet
+
+permissions:
+  contents: read
+
+jobs:
+  javascript:
+    if: ${{ inputs.ecosystem == 'all' || inputs.ecosystem == 'javascript' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+          - windows-2025
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup default 1.88.0
+      - name: Install TypeScript
+        shell: bash
+        run: npm install --no-save typescript@5.9.3
+      - name: Run JavaScript model and native provider checks
+        shell: bash
+        env:
+          TSC: ${{ github.workspace }}/node_modules/.bin/tsc
+        run: |
+          bash scripts/test/javascript-models.sh
+          bash scripts/test/javascript-native.sh --providers
+
+  python:
+    if: ${{ inputs.ecosystem == 'all' || inputs.ecosystem == 'python' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+          - windows-2025
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.10'
+      - name: Install Rust toolchain and packaging tools
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup default 1.88.0
+          python -m pip install --upgrade maturin==1.10.2 setuptools==80.9.0
+      - name: Verify Python source tests and wheels
+        shell: bash
+        run: |
+          if [[ "${{ runner.os }}" == Linux ]]; then
+            python -m pip install --upgrade auditwheel patchelf
+            bash scripts/test/python.sh --providers
+          else
+            cargo build --locked --release -p openfood-off-native -p openfood-usda-native
+            python -m unittest discover -s packages/python/openfood/tests -v
+          fi
+
+  dart:
+    if: ${{ inputs.ecosystem == 'all' || inputs.ecosystem == 'dart' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: '3.10.0'
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup default 1.88.0
+      - name: Run native Dart suite
+        shell: bash
+        run: bash scripts/test/dart-native.sh
+
+  swift:
+    if: ${{ inputs.ecosystem == 'all' || inputs.ecosystem == 'swift' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup default 1.88.0
+      - name: Run Swift model and package verification
+        shell: bash
+        run: |
+          bash scripts/test/swift-models.sh
+          bash scripts/test/swift-uniffi.sh
+          bash scripts/test/swift-packages.sh
+
+  jvm:
+    if: ${{ inputs.ecosystem == 'all' || inputs.ecosystem == 'jvm' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+          - windows-2025
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup default 1.88.0
+      - name: Run Rust-JVM FFI check
+        shell: bash
+        run: cargo test --locked -p openfood-uniffi
+
+  dotnet:
+    if: ${{ inputs.ecosystem == 'all' || inputs.ecosystem == 'dotnet' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+          - windows-2025
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup default 1.88.0
+      - name: Run C# models, bridge, client, and NuGet packaging checks
+        shell: bash
+        run: |
+          bash scripts/test/csharp-models.sh
+          bash scripts/test/csharp-bridge.sh
+          bash scripts/test/csharp-client.sh
+          bash scripts/test/dotnet-packages.sh
