@@ -31,6 +31,16 @@ modulemap="$generated/OpenFoodBridgeFFI.modulemap"
     -L "$generated" -lOpenFoodBridge -Xlinker -rpath -Xlinker "$generated" \
     bindings/uniffi/tests/swift_consumer.swift -o "$work/swift-consumer"
 
+source=packages/swift/openfood
+"$swiftc" -swift-version 6 -warnings-as-errors -parse-as-library \
+    -emit-module -module-name OpenFood -emit-module-path "$generated/OpenFood.swiftmodule" \
+    -I "$generated" -Xcc "-fmodule-map-file=$modulemap" \
+    -emit-library -static "$source"/Sources/OpenFood/*.swift -o "$generated/libOpenFood.a"
+"$swiftc" -swift-version 6 -warnings-as-errors -parse-as-library \
+    -I "$generated" -Xcc "-fmodule-map-file=$modulemap" \
+    -L "$generated" -lOpenFood -lOpenFoodBridge -Xlinker -rpath -Xlinker "$generated" \
+    "$source/Tests/client_consumer.swift" -o "$work/swift-client"
+
 (
     export PATH="$work"
     if command -v cargo >/dev/null || command -v rustc >/dev/null || command -v rustup >/dev/null; then
@@ -40,4 +50,5 @@ modulemap="$generated/OpenFoodBridgeFFI.modulemap"
     OPENFOOD_OFF_LIBRARY="$release/libopenfood_off_native.$suffix" \
     OPENFOOD_USDA_LIBRARY="$release/libopenfood_usda_native.$suffix" \
         "$work/swift-consumer"
+    "$work/swift-client" tests/fixtures/common/food.json
 )

@@ -13,7 +13,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
 | M08 JavaScript and TypeScript | Node.js and direct browser SDKs, typed policies, and independent OFF and USDA packages implemented | Local roadmap acceptance passed on Linux x86_64, Chromium and Firefox. The release matrix remains open. |
-| M09 Swift | Shared UniFFI bridge implemented. Typed Swift API and SwiftPM packages in progress. | Generated Swift 6 consumer passed on Linux x86_64. SwiftPM and Apple platform validation pending. |
+| M09 Swift | Shared UniFFI bridge and typed Swift API implemented. SwiftPM packages in progress. | Generated and typed Swift 6 consumers passed on Linux x86_64. SwiftPM and Apple platform validation pending. |
 | M10 Kotlin and Java | Pending | Pending |
 | M11 C# | Pending | Pending |
 | M12 Release Readiness | Pending M01–M11 | Full production matrix, physical Android ARM64/iOS and maintainer approval pending |
@@ -647,7 +647,7 @@ versioned provider ABI.
 
 ## M09 typed Swift data model
 
-`Expose typed Swift food, nutrition, and query values` advances M09-T01
+`7eba144` (`Expose typed Swift food, nutrition, and query values`) advances M09-T01
 for FR-001–017, FR-026–034 and NFR-008–010. The Swift values use the
 shared Rust wire representation and preserve optional food fields,
 distinct nutrition reference sets, exact source counters and timestamps,
@@ -663,10 +663,33 @@ explicitly and omitted from ordinary food inspection.
   native unit conversion and scaling through the typed API, SwiftPM
   package installation and Apple target checks remain open.
 
+## M09 Swift client and callbacks
+
+`Connect the typed Swift client and provider callbacks` advances M09-T01
+for FR-001–043 and NFR-008–018. The async Swift client routes through the
+shared Rust client. The provider protocol has typed operations, resolved
+query settings, explicit capability declarations and a cancellation signal.
+The client translates Swift task cancellation to the Rust token and
+keeps an admitted registration alive through replacement. Typed policy
+settings, ranking, unit conversion and nutrition scaling use the same
+Rust implementation as the other SDKs.
+
+- `SWIFTC=<Swift 6.4.3 compiler> bash scripts/test/swift-models.sh` and
+  `timeout 55s bash scripts/test/swift-uniffi.sh` passed on Linux x86_64.
+  The typed application verified all four operations, exact count and
+  rank values, partial and missing outcomes, cache invalidation, source
+  restrictions, sanitized callback errors, and nutrition calculation.
+  It verified cancellation by both `Task.cancel()` and client close, and
+  allowed an admitted callback to finish after its registration was
+  replaced, then confirmed the removed provider was released. The raw
+  bridge consumer also passed. These changes received self-review.
+- SwiftPM core and provider installation, positive native provider
+  fixture retrieval, Apple targets, coverage and benchmarks are open.
+
 ## Next eligible work
 
-Continue M09-T01 with the typed Swift facade, a standalone SwiftPM consumer,
-and independently installable official provider packages.
+Continue M09-T01 with a standalone SwiftPM consumer and independently
+installable official provider packages.
 
 ## Hosted validation and recovery
 
