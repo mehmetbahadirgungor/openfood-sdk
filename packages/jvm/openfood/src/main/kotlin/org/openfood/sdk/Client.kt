@@ -33,6 +33,10 @@ class OpenFoodClient @JvmOverloads constructor(configuration: ClientConfiguratio
         native.registerNative(id, library.absolutePath, configuration, policy?.let(::encodeWire))
     }
 
+    @JvmOverloads
+    fun registerNativeProvider(id: String, library: PackagedProviderLibrary, configuration: String, policy: ProviderPolicy? = null) =
+        bridgeCall { native.registerNative(id, library.path, configuration, policy?.let(::encodeWire)) }
+
     fun removeProvider(id: String) = bridgeCall { native.removeProvider(id) }
     fun disableProvider(id: String) = bridgeCall { native.disableProvider(id) }
     fun enableProvider(id: String) = bridgeCall { native.enableProvider(id) }

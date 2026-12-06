@@ -760,7 +760,7 @@ their wire representation. Java has direct constructors and a query builder.
 
 ## M10 Kotlin client and Java futures
 
-`Connect Kotlin coroutines and Java futures to the shared SDK` advances
+`89d2066` (`Connect Kotlin coroutines and Java futures to the shared SDK`) advances
 M10-T01 for FR-001–043 and NFR-008–018. Kotlin uses suspend operations
 and Java uses CompletableFuture and CompletionStage with the same typed
 models, provider registry, result semantics and Rust policies. The
@@ -779,10 +779,31 @@ unneeded or explicitly closed continuation handles.
 - Maven and Android AAR installation, separate official JVM provider
   packages, physical-device verification and release measurements remain open.
 
+## M10 Maven core and independent providers
+
+`Package the JVM core and independent Maven providers` advances M10-T01
+for FR-018–034, FR-043 and NFR-018–025. The JVM artifacts use the
+`org.openfood` group. Both provider JARs depend on the core and contain
+one native library each. JNA resolves the packaged resources and the
+shared ABI confirms the provider identity before passing configuration.
+
+- `timeout 150s bash scripts/package/jvm.sh <output-directory>` produced
+  the three JARs and Maven POMs on Linux x86_64. `timeout 180s bash
+  scripts/test/jvm-packages.sh <artifacts>` with Maven 3.9.12 passed isolated
+  core, OFF-only, USDA-only and combined installs. Maven re-resolved the
+  dependencies offline, and then the Kotlin and Java consumers compiled
+  and ran with Rust tooling absent from PATH. The three successful native
+  Rust fixture checks used the exact provider libraries from those JARs.
+- Both code licenses were present in each artifact. Swift and JVM
+  packages use the same Rust provider ABI. The Maven tests consumed
+  checked-in fixture data and invalid IDs with no live provider credentials.
+  These changes received self-review.
+- Production Android AARs, device verification, other desktop JVM targets,
+  a multi-platform JVM release artifact and release measurements remain open.
+
 ## Next eligible work
 
-Continue M10-T01 with Maven core and independent provider packages, then
-Android AAR installation and integration validation.
+Continue M10-T01 with Android AAR installation and integration validation.
 
 ## Hosted validation and recovery
 

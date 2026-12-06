@@ -30,6 +30,10 @@ class JavaOpenFoodClient @JvmOverloads constructor(configuration: ClientConfigur
     fun registerNativeProvider(id: String, library: File, configuration: String, policy: ProviderPolicy? = null) =
         client.registerNativeProvider(id, library, configuration, policy)
 
+    @JvmOverloads
+    fun registerNativeProvider(id: String, library: PackagedProviderLibrary, configuration: String, policy: ProviderPolicy? = null) =
+        client.registerNativeProvider(id, library, configuration, policy)
+
     fun removeProvider(id: String) = client.removeProvider(id)
     fun disableProvider(id: String) = client.disableProvider(id)
     fun enableProvider(id: String) = client.enableProvider(id)
