@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup Condition="'$(OpenFoodNativeLibrary)' != ''">
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpenFoodNativeLibrary)' != ''">
+    <None Include="$(OpenFoodNativeLibrary)" Pack="true" PackagePath="runtimes/$(OpenFoodNativeRid)/native/" />
+    <None Include="$(MSBuildThisFileDirectory)../../LICENSE-MIT;$(MSBuildThisFileDirectory)../../LICENSE-APACHE"
+          Pack="true" PackagePath="licenses/" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

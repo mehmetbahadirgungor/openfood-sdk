@@ -15,7 +15,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M08 JavaScript and TypeScript | Node.js and direct browser SDKs, typed policies, and independent OFF and USDA packages implemented | Local roadmap acceptance passed on Linux x86_64, Chromium and Firefox. The release matrix remains open. |
 | M09 Swift | Production UniFFI SDK and independent SwiftPM packages implemented. | Local SwiftPM and native integration passed on Linux x86_64. Apple XCFramework, simulator, physical device and release measurements are open. |
 | M10 Kotlin and Java | Production Kotlin and Java SDK, separate Maven packages and Android AARs implemented. | Linux x86_64 JVM and Android API 36 x86_64 and translated ARM64 passed. Physical Android ARM64, minimum API and the release matrix are open. |
-| M11 C# | Active | Production C ABI and .NET/NuGet validation pending. |
+| M11 C# | Production C ABI SDK and independent NuGet packages implemented. | Local NuGet, .NET 10 and native integration passed on Linux x86_64. The production release matrix remains open. |
 | M12 Release Readiness | Pending M01–M11 | Full production matrix, physical Android ARM64/iOS and maintainer approval pending |
 
 ## M01 checkpoints
@@ -869,7 +869,7 @@ Tagged results retain provider failures and missing records separately.
 
 ## M11 typed asynchronous C# client
 
-`Connect C# tasks, provider callbacks, and SDK policies` advances
+`4461250` (`Connect C# tasks, provider callbacks, and SDK policies`) advances
 M11-T01 for FR-001–043 and NFR-008–018. The async C# client projects
 Rust's typed results and errors, accepts CancellationToken and provides
 async shutdown. Native utility calls validate data, convert units and
@@ -888,10 +888,32 @@ callbacks use signed 64-bit scores and preserve the source data model.
 - NuGet installation, independent official providers, other C# targets
   and release measurements remain open.
 
+## M11 NuGet core and independent providers
+
+`Package and verify the independent OpenFood NuGet providers` completes
+local M11 roadmap acceptance for M11-T01. FR-018–034, FR-043, and
+NFR-018–025 are covered through the installed .NET packages. OFF and USDA
+have separate packages with an exact v0.1.0 core dependency. Their
+managed wrappers resolve trusted native assets in the .NET package search
+directories and Rust validates the provider identity before opening it.
+
+- `DOTNET=<SDK 10.0.404 executable> timeout 135s bash
+  scripts/package/dotnet.sh <output-directory>` produced the three
+  Linux x86_64 packages. `timeout 135s bash scripts/test/dotnet-packages.sh
+  <artifacts>` passed offline core-only, OFF-only, USDA-only and combined
+  consumer builds and runs with Rust tools absent. Each package included
+  both code licenses and a README, with one runtime native library.
+- The combined and separate consumers passed typed native dispatch,
+  registry isolation, source policy and credential redaction. Three Rust
+  contract tests ran positive provider fixture responses against the exact
+  NuGet binaries. No live provider credentials or calls were used.
+- These changes received self-review. The full .NET platform matrix,
+  language and ABI coverage, release measurements, and public packaging
+  remain release validation items.
+
 ## Next eligible work
 
-Continue [M11-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/19)
-with independent official provider packages and NuGet installation.
+Continue M12 with release evidence, platform validation and independent review.
 
 ## Hosted validation and recovery
 

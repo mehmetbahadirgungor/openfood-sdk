@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageId>OpenFood.Off</PackageId>
+    <Version>0.1.0</Version>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <Description>Open Food Facts for the OpenFood .NET SDK.</Description>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpenFoodNativeLibrary)' == ''">
+    <ProjectReference Include="../OpenFood/OpenFood.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenFoodNativeLibrary)' != ''">
+    <PackageReference Include="OpenFood" Version="[0.1.0]" />
+  </ItemGroup>
+</Project>

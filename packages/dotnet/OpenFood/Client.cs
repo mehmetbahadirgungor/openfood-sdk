@@ -51,6 +51,10 @@ public sealed class OpenFoodClient : IAsyncDisposable
     public void RegisterNativeProvider(string id, string absoluteLibraryPath, JsonElement configuration, ProviderPolicy? policy = null) =>
         Command(new { operation = "register_native", id, path = absoluteLibraryPath, configuration, policy });
 
+    /// <summary>Registers a trusted provider shipped as a native asset of an installed NuGet package.</summary>
+    public void RegisterPackagedProvider(string id, string libraryName, JsonElement configuration, ProviderPolicy? policy = null) =>
+        RegisterNativeProvider(id, PackagedProviderLibrary.Resolve(libraryName), configuration, policy);
+
     public void RemoveProvider(string id) => Command(new { operation = "remove", id });
     public void EnableProvider(string id) => Command(new { operation = "enable", id });
     public void DisableProvider(string id) => Command(new { operation = "disable", id });
