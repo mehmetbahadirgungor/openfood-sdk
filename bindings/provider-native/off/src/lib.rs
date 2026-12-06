@@ -37,3 +37,9 @@ fn open(config: &[u8]) -> Result<ProviderRef, SdkError> {
 }
 
 export_provider!("off", open);
+
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn openfood_off_native_path_v1() -> *const std::ffi::c_char {
+    openfood_provider_native::plugin::linked_library_path(openfood_off_native_path_v1)
+}

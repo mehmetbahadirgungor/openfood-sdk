@@ -13,8 +13,8 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
 | M08 JavaScript and TypeScript | Node.js and direct browser SDKs, typed policies, and independent OFF and USDA packages implemented | Local roadmap acceptance passed on Linux x86_64, Chromium and Firefox. The release matrix remains open. |
-| M09 Swift | Shared UniFFI bridge and typed Swift API implemented. SwiftPM packages in progress. | Generated and typed Swift 6 consumers passed on Linux x86_64. SwiftPM and Apple platform validation pending. |
-| M10 Kotlin and Java | Pending | Pending |
+| M09 Swift | Production UniFFI SDK and independent SwiftPM packages implemented. | Local SwiftPM and native integration passed on Linux x86_64. Apple XCFramework, simulator, physical device and release measurements are open. |
+| M10 Kotlin and Java | Active | Production JVM and Android validation pending. |
 | M11 C# | Pending | Pending |
 | M12 Release Readiness | Pending M01–M11 | Full production matrix, physical Android ARM64/iOS and maintainer approval pending |
 
@@ -665,7 +665,7 @@ explicitly and omitted from ordinary food inspection.
 
 ## M09 Swift client and callbacks
 
-`Connect the typed Swift client and provider callbacks` advances M09-T01
+`2248d0b` (`Connect the typed Swift client and provider callbacks`) advances M09-T01
 for FR-001–043 and NFR-008–018. The async Swift client routes through the
 shared Rust client. The provider protocol has typed operations, resolved
 query settings, explicit capability declarations and a cancellation signal.
@@ -686,10 +686,43 @@ Rust implementation as the other SDKs.
 - SwiftPM core and provider installation, positive native provider
   fixture retrieval, Apple targets, coverage and benchmarks are open.
 
+## M09 SwiftPM distribution and independent native providers
+
+`Package the SwiftPM core and independent native providers` completes
+local M09 roadmap acceptance for M09-T01. The three archives carry their
+own source wrapper, prebuilt native component and dual code licenses.
+OFF and USDA share the caller's OpenFood client, and each loads the
+versioned ABI from its own installed library. Covers FR-018–034, FR-043
+and NFR-018–025 for this installation path.
+
+- `bash scripts/package/swift.sh <output-directory>` produced the three
+  Linux x86_64 archives. `SWIFT=<Swift 6.4.3 executable>
+  SWIFT_PACKAGE_BUILD_SYSTEM=native timeout 140s bash
+  scripts/test/swift-packages.sh <archives>` passed SwiftPM core-only,
+  OFF-only, USDA-only and combined consumers with Cargo and rustc absent
+  from their PATH. The native build system retained the compatibility
+  library paths needed by the Ubuntu Swift toolchain on this Arch host.
+- SwiftPM verified provider discovery and isolation, HTTPS validation,
+  credential redaction, typed dispatch and an actual loopback TLS failure.
+  All three Rust native provider fixture tests passed against the exact
+  unpacked SwiftPM binaries, including successful OFF and USDA nutrition
+  mapping. The Swift tests did not use live credentials or upstream calls.
+- `bash scripts/test/rust.sh` passed 117 tests, one doctest, workspace
+  strict Clippy and the workspace build. `cargo audit --no-fetch` reported
+  the existing optional generator maintenance advisory and no vulnerabilities.
+  Bash syntax checks and `git diff --check` passed. Self-review checked
+  the separate package dependency graphs and the provider ABI lookup.
+- The Apple packaging path targets macOS 13 and iOS 16 using a static core
+  XCFramework and an independent embedded dynamic framework per provider.
+  Apple SDK builds, Swift/Xcode minimums, simulator and physical-device
+  installation, coverage, benchmarks and public SwiftPM distribution remain
+  unverified. Xcode and an iOS device were unavailable on this host.
+
 ## Next eligible work
 
-Continue M09-T01 with a standalone SwiftPM consumer and independently
-installable official provider packages.
+Continue [M10](https://github.com/mehmetbahadirgungor/openfood-sdk/milestone/10)
+with Kotlin and Java consumers of the UniFFI bridge, then Maven and Android
+package validation.
 
 ## Hosted validation and recovery
 

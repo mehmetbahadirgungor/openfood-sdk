@@ -14,6 +14,25 @@ use openfood_types::{ErrorCode, SdkError};
 
 use crate::abi::{Command, Opened, Reply, decode, encode, packet};
 
+/// The loader-owned path of a dynamically linked provider. The package
+/// imports its own named symbol so this works with several providers linked.
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+pub fn linked_library_path(
+    anchor: extern "C" fn() -> *const std::ffi::c_char,
+) -> *const std::ffi::c_char {
+    let mut info = libc::Dl_info {
+        dli_fname: std::ptr::null(),
+        dli_fbase: std::ptr::null_mut(),
+        dli_sname: std::ptr::null(),
+        dli_saddr: std::ptr::null_mut(),
+    };
+    // SAFETY: anchor is a linked function and info is valid writable storage.
+    if unsafe { libc::dladdr(anchor as *const libc::c_void, &mut info) } == 0 {
+        return std::ptr::null();
+    }
+    info.dli_fname
+}
+
 pub struct Plugin {
     id: &'static str,
     open: fn(&[u8]) -> Result<ProviderRef, SdkError>,

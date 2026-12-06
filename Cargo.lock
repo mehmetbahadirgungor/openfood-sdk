@@ -1603,6 +1603,7 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "http",
+ "libc",
  "libloading 0.8.9",
  "openfood",
  "openfood-provider",
