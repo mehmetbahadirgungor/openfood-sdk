@@ -74,6 +74,12 @@ internal static class NativeBridge
         return AwaitOperation(new OperationHandle(operation), completion.Task, token);
     }
 
+    internal static unsafe byte[] Utility(ReadOnlySpan<byte> packet)
+    {
+        fixed (byte* bytes = packet)
+            return ReadReply(NativeMethods.Utility(new(bytes, (nuint)packet.Length)));
+    }
+
     internal static unsafe Task<NativeCompletion> Next(PageHandle page, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

@@ -4,9 +4,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../OpenFood/Wire.cs;../../OpenFood/Food.cs;../../OpenFood/Nutrition.cs;../../OpenFood/Query.cs;../../OpenFood/Error.cs;../../OpenFood/Result.cs" />
+    <Compile Include="../../OpenFood/Wire.cs;../../OpenFood/Food.cs;../../OpenFood/Nutrition.cs;../../OpenFood/Query.cs;../../OpenFood/Error.cs;../../OpenFood/Result.cs;../../OpenFood/Configuration.cs;../../OpenFood/NativeBridge.cs;../../OpenFood/NativeMethods.cs" />
   </ItemGroup>
 </Project>

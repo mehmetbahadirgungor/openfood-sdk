@@ -246,37 +246,9 @@ impl Client {
                 self.inner.clear_cache()?;
                 Ok(Vec::new())
             }
-            Command::Normalize { food } => codec::encode(&food),
-            Command::Convert {
-                amount,
-                source,
-                target,
-            } => {
-                let value = source
-                    .convert(amount, &target)
-                    .map_err(|error| match error {
-                        UnitError::IncompatibleUnits { .. } => {
-                            SdkError::new(ErrorCode::UnsupportedOperation)
-                        }
-                        _ => invalid(error),
-                    })?;
-                codec::encode(&value)
-            }
-            Command::Calculate {
-                nutrition,
-                amount,
-                unit,
-            } => {
-                let result = nutrition
-                    .calculate(amount, unit)
-                    .map_err(|error| match error {
-                        NutritionError::NoCompatibleReference => {
-                            SdkError::new(ErrorCode::UnsupportedOperation)
-                        }
-                        _ => invalid(error),
-                    })?;
-                codec::encode(&result)
-            }
+            command @ (Command::Normalize { .. }
+            | Command::Convert { .. }
+            | Command::Calculate { .. }) => utility(command),
         }
     }
 
@@ -319,6 +291,43 @@ impl Client {
                 Outcome::value(&())
             }
         }
+    }
+}
+
+pub(crate) fn utility(command: Command) -> Result<Vec<u8>, SdkError> {
+    match command {
+        Command::Normalize { food } => codec::encode(&food),
+        Command::Convert {
+            amount,
+            source,
+            target,
+        } => {
+            let value = source
+                .convert(amount, &target)
+                .map_err(|error| match error {
+                    UnitError::IncompatibleUnits { .. } => {
+                        SdkError::new(ErrorCode::UnsupportedOperation)
+                    }
+                    _ => invalid(error),
+                })?;
+            codec::encode(&value)
+        }
+        Command::Calculate {
+            nutrition,
+            amount,
+            unit,
+        } => {
+            let result = nutrition
+                .calculate(amount, unit)
+                .map_err(|error| match error {
+                    NutritionError::NoCompatibleReference => {
+                        SdkError::new(ErrorCode::UnsupportedOperation)
+                    }
+                    _ => invalid(error),
+                })?;
+            codec::encode(&result)
+        }
+        _ => Err(invalid(())),
     }
 }
 

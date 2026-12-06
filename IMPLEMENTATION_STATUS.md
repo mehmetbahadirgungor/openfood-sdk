@@ -854,7 +854,7 @@ currently supported .NET LTS generation.
 
 ## M11 typed C# data model
 
-`Expose the typed C# food, nutrition, and request model` advances
+`d3b32aa` (`Expose the typed C# food, nutrition, and request model`) advances
 M11-T01 for FR-001–017, FR-026–034 and NFR-008–010. C# records share
 the Rust wire model and preserve exact unsigned counts, timestamps,
 source-specific units, distinct nutrition references and reported zero.
@@ -867,10 +867,31 @@ Tagged results retain provider failures and missing records separately.
   built with zero warnings. These changes received self-review.
 - Client, provider and NuGet package integration testing remain open.
 
+## M11 typed asynchronous C# client
+
+`Connect C# tasks, provider callbacks, and SDK policies` advances
+M11-T01 for FR-001–043 and NFR-008–018. The async C# client projects
+Rust's typed results and errors, accepts CancellationToken and provides
+async shutdown. Native utility calls validate data, convert units and
+calculate nutrition without creating a client. Async providers and ranking
+callbacks use signed 64-bit scores and preserve the source data model.
+
+- `DOTNET=<SDK 10.0.404 executable> timeout 120s bash
+  scripts/test/csharp-client.sh` passed on Linux x86_64. The standalone
+  consumer used all four request types, pagination, registry and cache
+  control, custom ranking, exact unsigned counts, typed partial/batch
+  outcomes, redaction, native utilities, caller cancellation and close
+  during an active callback. Both SDK and consumer built with no warnings.
+- Model and raw interop regression checks passed again. Rust formatting,
+  strict Clippy for the C ABI, shell syntax and diff checks passed. These
+  changes received self-review.
+- NuGet installation, independent official providers, other C# targets
+  and release measurements remain open.
+
 ## Next eligible work
 
 Continue [M11-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/19)
-with the typed async .NET client and host providers, then NuGet package installation.
+with independent official provider packages and NuGet installation.
 
 ## Hosted validation and recovery
 

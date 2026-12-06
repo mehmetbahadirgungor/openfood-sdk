@@ -124,6 +124,14 @@ pub unsafe extern "C" fn openfood_csharp_v1_command(
 }
 
 /// # Safety
+/// The packet must be readable for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openfood_csharp_v1_utility(packet: ByteSpan) -> Reply {
+    // SAFETY: the caller retains the input allocation until this call returns.
+    guarded(|| client::utility(parse(unsafe { packet.bytes() }?)?))
+}
+
+/// # Safety
 /// The client, packet and output slot must be live during this call. After a
 /// successful start the completion callback and its context stay live until
 /// the terminal callback returns, even if the caller requests cancellation.

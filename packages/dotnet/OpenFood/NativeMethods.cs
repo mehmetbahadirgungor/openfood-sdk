@@ -63,6 +63,10 @@ internal static unsafe partial class NativeMethods
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial NativeReply Command(ClientHandle client, NativeBytes packet, HostDescriptor callback);
 
+    [LibraryImport(Library, EntryPoint = "openfood_csharp_v1_utility")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial NativeReply Utility(NativeBytes packet);
+
     [LibraryImport(Library, EntryPoint = "openfood_csharp_v1_start")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial NativeReply Start(ClientHandle client, NativeBytes packet, nuint context,
