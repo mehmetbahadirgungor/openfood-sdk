@@ -273,4 +273,159 @@ mod tests {
             other => panic!("expected cancellation failure, got {other:?}"),
         }
     }
+
+    struct StubCallback {
+        response: Result<String, SdkError>,
+    }
+
+    #[async_trait]
+    impl HostPacketCallback for StubCallback {
+        async fn call(
+            &self,
+            _packet: String,
+            _cancellation: CancellationToken,
+        ) -> Result<String, SdkError> {
+            self.response.clone()
+        }
+    }
+
+    fn poll_ready<T>(mut future: impl std::future::Future<Output = T> + Unpin) -> T {
+        let mut cx = Context::from_waker(Waker::noop());
+        match Pin::new(&mut future).poll(&mut cx) {
+            Poll::Ready(value) => value,
+            Poll::Pending => panic!("stub callback future must complete immediately"),
+        }
+    }
+
+    #[test]
+    fn foreign_provider_and_ranker_handle_valid_mismatched_and_error_replies() {
+        let ok_search = StubCallback {
+            response: encode(&ProviderReplyPacket::new(Ok(ProviderReply::Search {
+                foods: Vec::new(),
+                total_count: Some(0),
+                next_cursor: None,
+                partial_error: None,
+            }))),
+        };
+        let provider = ForeignProvider {
+            id: "stub".into(),
+            capabilities: ProviderCapabilities {
+                text_search: true,
+                barcode_lookup: true,
+                id_lookup: true,
+                batch_lookup: true,
+                ..Default::default()
+            },
+            limits: ProviderLimits::default(),
+            callback: Arc::new(ok_search),
+        };
+        let options = ProviderOptions::default();
+        let search_req = ProviderSearchRequest {
+            query: "oats".into(),
+            page_size: std::num::NonZero::new(10).unwrap(),
+            cursor: Some(ProviderCursor::new("c1")),
+            filters: Default::default(),
+        };
+        assert!(poll_ready(provider.search(&search_req, &options)).is_ok());
+
+        // Mismatched reply operation maps to ErrorCode::Parse on barcode/id/batch.
+        let gtin = Gtin::parse("0036000291452").unwrap();
+        assert_eq!(
+            poll_ready(provider.get_by_barcode(&gtin, &options))
+                .unwrap_err()
+                .code(),
+            ErrorCode::Parse
+        );
+        assert_eq!(
+            poll_ready(provider.get_by_id("1", &options))
+                .unwrap_err()
+                .code(),
+            ErrorCode::Parse
+        );
+        assert_eq!(
+            poll_ready(provider.get_batch(&["1".into()], &options))
+                .unwrap_err()
+                .code(),
+            ErrorCode::Parse
+        );
+
+        let ok_barcode = ForeignProvider {
+            id: "stub".into(),
+            capabilities: provider.capabilities,
+            limits: ProviderLimits::default(),
+            callback: Arc::new(StubCallback {
+                response: encode(&ProviderReplyPacket::new(Ok(ProviderReply::Barcode {
+                    foods: Vec::new(),
+                    partial_error: None,
+                }))),
+            }),
+        };
+        assert!(poll_ready(ok_barcode.get_by_barcode(&gtin, &options)).is_ok());
+
+        let ok_id = ForeignProvider {
+            id: "stub".into(),
+            capabilities: provider.capabilities,
+            limits: ProviderLimits::default(),
+            callback: Arc::new(StubCallback {
+                response: encode(&ProviderReplyPacket::new(Ok(ProviderReply::Id {
+                    food: None,
+                }))),
+            }),
+        };
+        assert!(
+            poll_ready(ok_id.get_by_id("1", &options))
+                .unwrap()
+                .is_none()
+        );
+
+        let ok_batch = ForeignProvider {
+            id: "stub".into(),
+            capabilities: provider.capabilities,
+            limits: ProviderLimits::default(),
+            callback: Arc::new(StubCallback {
+                response: encode(&ProviderReplyPacket::new(Ok(ProviderReply::Batch {
+                    items: Vec::new(),
+                }))),
+            }),
+        };
+        assert!(
+            poll_ready(ok_batch.get_batch(&["1".into()], &options))
+                .unwrap()
+                .is_empty()
+        );
+
+        // Search mismatch and ForeignRanker success/failure/oversized response.
+        assert_eq!(
+            poll_ready(ok_batch.search(&search_req, &options))
+                .unwrap_err()
+                .code(),
+            ErrorCode::Parse
+        );
+
+        let ranker = ForeignRanker(Arc::new(StubCallback {
+            response: Ok(r#"{"status":"success","scores":[42]}"#.to_owned()),
+        }));
+        let scores = poll_ready(ranker.score(&[], "oats", &CancellationToken::new())).unwrap();
+        assert_eq!(scores, vec![42]);
+
+        let failing_ranker = ForeignRanker(Arc::new(StubCallback {
+            response: Ok(r#"{"status":"failure","error":{"code":"invalid_request"}}"#.to_owned()),
+        }));
+        assert_eq!(
+            poll_ready(failing_ranker.score(&[], "oats", &CancellationToken::new()))
+                .unwrap_err()
+                .code(),
+            ErrorCode::InvalidRequest
+        );
+
+        let oversized_ranker = ForeignRanker(Arc::new(StubCallback {
+            response: Ok("x".repeat(codec::MAX_PACKET_BYTES + 1)),
+        }));
+        assert_eq!(
+            poll_ready(oversized_ranker.score(&[], "oats", &CancellationToken::new()))
+                .unwrap_err()
+                .code(),
+            ErrorCode::Parse
+        );
+    }
 }

@@ -381,4 +381,43 @@ mod tests {
             ErrorCode::ProviderUnavailable
         );
     }
+
+    #[test]
+    fn rejects_invalid_commands_handles_and_cancels_cleanly() {
+        let plugin = Plugin::new("fixture", |_| Ok(Arc::new(Fixture)));
+        // Identify succeeds and returns plugin ID.
+        let (status, ident) = invoke(&plugin, Command::Identify, 0, &[]);
+        assert_eq!(status, SUCCESS);
+        assert_eq!(decode::<String>(&ident).unwrap(), "fixture");
+
+        // Unknown command code -> InvalidRequest.
+        let reply = unsafe { plugin.invoke(999, 0, std::ptr::null(), 0) };
+        assert_eq!(reply.status, FAILURE);
+        unsafe { reply.free() };
+
+        // Nonzero handle on Open, unknown handle on Start/Advance, and Cancel idempotency.
+        assert_eq!(invoke(&plugin, Command::Open, 7, &[]).0, FAILURE);
+        assert_eq!(invoke(&plugin, Command::Cancel, 123_456, &[]).0, SUCCESS);
+
+        let req = encode(&ProviderCallPacket::new(
+            ProviderCall::Id {
+                external_id: "1".into(),
+            },
+            CallOptions::default(),
+        ))
+        .unwrap();
+        assert_eq!(invoke(&plugin, Command::Start, 999_999, &req).0, FAILURE);
+        assert_eq!(invoke(&plugin, Command::Advance, 999_999, &[]).0, FAILURE);
+
+        let opened = invoke(&plugin, Command::Open, 0, &[]);
+        let opened: Opened = decode(&opened.1).unwrap();
+        let (status, op_bytes) = invoke(&plugin, Command::Start, opened.handle.get(), &req);
+        assert_eq!(status, SUCCESS);
+        let op_id: u64 = decode(&op_bytes).unwrap();
+        assert_eq!(invoke(&plugin, Command::Cancel, op_id, &[]).0, SUCCESS);
+        assert_eq!(
+            invoke(&plugin, Command::Close, opened.handle.get(), &[]).0,
+            SUCCESS
+        );
+    }
 }

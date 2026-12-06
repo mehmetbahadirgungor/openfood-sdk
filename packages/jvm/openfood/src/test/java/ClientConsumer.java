@@ -152,6 +152,11 @@ public final class ClientConsumer {
                 .fallback(new FallbackConfig(true, List.of("pantry"), java.util.Set.of(FallbackTrigger.TIMEOUT), 1L))
                 .build();
         check(fallbackOpts.getFallback().getEnabled(), "Java QueryOptions fallback builder");
+        var presetClient = new JavaOpenFoodClient(null, List.of(new Pantry()), (foods, query, c) -> CompletableFuture.completedFuture(List.of()));
+        check(presetClient.provider("pantry") != null && presetClient.getLifecycle() == ClientLifecycle.ACTIVE, "Java providers constructor");
+        presetClient.removeProvider("pantry");
+        check(presetClient.providers().isEmpty(), "Java removed provider");
+        get(presetClient.closeAsync());
         System.out.println("PASS OpenFood typed Java client");
     }
 

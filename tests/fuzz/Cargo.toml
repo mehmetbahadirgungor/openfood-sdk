@@ -9,13 +9,43 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+async-trait = "0.1.89"
+futures = "0.3.33"
+http = "1.4.0"
 libfuzzer-sys = "0.4.10"
+openfood-client-wire = { path = "../../bindings/client-wire" }
+openfood-core = { path = "../../crates/openfood-core" }
+openfood-off = { path = "../../crates/providers/openfood-off" }
+openfood-provider = { path = "../../crates/openfood-provider" }
+openfood-provider-wire = { path = "../../bindings/provider-wire" }
 openfood-types = { path = "../../crates/openfood-types" }
+openfood-usda = { path = "../../crates/providers/openfood-usda" }
 serde_json = "1.0.149"
 
 [[bin]]
 name = "common_model"
 path = "fuzz_targets/common_model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "off_parser"
+path = "fuzz_targets/off_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "usda_parser"
+path = "fuzz_targets/usda_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wire_codec"
+path = "fuzz_targets/wire_codec.rs"
 test = false
 doc = false
 bench = false

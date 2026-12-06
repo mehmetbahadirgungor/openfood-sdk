@@ -87,4 +87,79 @@ var fallbackQuery = new QueryOptions
 var decodedFallback = OpenFoodJson.Deserialize<QueryOptions>(OpenFoodJson.Serialize(fallbackQuery));
 Check(decodedFallback.Fallback?.Enabled == true && decodedFallback.Fallback.Providers!.SequenceEqual(["usda"]), "FallbackConfig round trip");
 Check(new OpenFoodException(ErrorCode.InvalidRequest, new ErrorDetails(InvalidRequest: InvalidRequestReason.EmptyQuery)).Message.Contains("EmptyQuery"), "Exception message preserves reason");
+
+// Exercise all 22 StandardNutrient properties, configuration policies, and model structures.
+var allNutrientMap = new Dictionary<string, NutrientAmount>
+{
+    ["energy_kcal"] = new(100, Unit.Kilocalorie),
+    ["energy_kj"] = new(418, Unit.Kilojoule),
+    ["energy_atwater_general"] = new(99, Unit.Kilocalorie),
+    ["energy_atwater_specific"] = new(101, Unit.Kilocalorie),
+    ["protein"] = new(5, Unit.Gram),
+    ["fat"] = new(2, Unit.Gram),
+    ["saturated_fat"] = new(0.5, Unit.Gram),
+    ["cholesterol"] = new(0, Unit.Milligram),
+    ["carbohydrates"] = new(15, Unit.Gram),
+    ["carbohydrate_by_difference"] = new(14, Unit.Gram),
+    ["sugars"] = new(1, Unit.Gram),
+    ["fiber"] = new(3, Unit.Gram),
+    ["salt"] = new(0.1, Unit.Gram),
+    ["sodium"] = new(40, Unit.Milligram),
+    ["alcohol"] = new(0, Unit.Gram),
+    ["calcium"] = new(20, Unit.Milligram),
+    ["iron"] = new(1.2, Unit.Milligram),
+    ["magnesium"] = new(30, Unit.Milligram),
+    ["phosphorus"] = new(80, Unit.Milligram),
+    ["potassium"] = new(90, Unit.Milligram),
+    ["vitamin_b12"] = new(0.4, Unit.Microgram),
+    ["vitamin_c"] = new(2, Unit.Milligram),
+};
+var fullSet = new NutritionSet(allNutrientMap) { Amount = 100, Unit = Unit.Gram, Basis = NutritionBasis.StandardAmount };
+Check(new NutrientAmount?[]
+{
+    fullSet.EnergyKcal, fullSet.EnergyKj, fullSet.EnergyAtwaterGeneral, fullSet.EnergyAtwaterSpecific,
+    fullSet.Protein, fullSet.Fat, fullSet.SaturatedFat, fullSet.Cholesterol,
+    fullSet.Carbohydrates, fullSet.CarbohydrateByDifference, fullSet.Sugars, fullSet.Fiber,
+    fullSet.Salt, fullSet.Sodium, fullSet.Alcohol, fullSet.Calcium,
+    fullSet.Iron, fullSet.Magnesium, fullSet.Phosphorus, fullSet.Potassium,
+    fullSet.VitaminB12, fullSet.VitaminC,
+}.All(x => x is not null), "All 22 NutritionSet helpers");
+
+var fullFood = new Food(new FoodIdentity("pantry", "oats", "0036000291452"), "Rolled oats", new Provenance("2026-01-01T00:00:00Z"))
+{
+    Servings = [new Serving("bowl", 50, Unit.Gram, WeightG: 50, VolumeMl: null, Description: "One bowl")],
+    Ingredients = new Ingredients("Oats", ["oats"]),
+    Allergens = new Allergens(["gluten"], []),
+    Media = [new FoodImage("https://example.invalid/oats.jpg", Role: "front", Language: "en", License: "CC-BY-SA-4.0")],
+    Packaging = [new Packaging(Shape: "bag", Material: "paper", Quantity: "500 g")],
+    Localization = new Localization("en", new Dictionary<string, LocalizedFood> { ["en"] = new("Rolled oats", "Plain oats", "Oats") }),
+};
+Check(OpenFoodJson.DeserializeFood(OpenFoodJson.SerializeFood(fullFood)).Servings?[0].Description == "One bowl", "Full Food structures");
+var config = new ClientConfiguration(
+    Defaults: new QueryOptions
+    {
+        Profile = DataProfile.Product,
+        Providers = ["pantry"],
+        Nutrients = ["protein"],
+        IncludeExtensions = true,
+        PageSize = 10,
+        Language = "en",
+        LanguageFallback = LanguageFallback.None,
+        Country = "us",
+        Filters = new SearchFilters("Acme", "grains", "us"),
+        Ranking = RankingStrategy.Relevance,
+        Deduplicate = true,
+        BypassCache = false,
+    },
+    MaxConcurrentProviders: 4,
+    Cache: new CachePolicy(Enabled: true, MaxEntries: 64, Ttl: TimeSpan.FromSeconds(30)),
+    Resilience: new ResiliencePolicy(
+        Timeout: TimeSpan.FromSeconds(2),
+        Retry: new RetryPolicy(2, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(1)),
+        CircuitBreaker: new CircuitBreakerPolicy(3, TimeSpan.FromSeconds(10)),
+        RateLimit: new RequestQuota(10, TimeSpan.FromSeconds(1))),
+    LogLevel: LogLevel.Warning);
+var serializedCfg = OpenFoodJson.Serialize(config);
+Check(serializedCfg.Contains("\"secs\":30") && new ProviderPolicy(Priority: 2).Priority == 2, "Configuration serialization");
+Check(new HostProviderLimits(TimeSpan.FromSeconds(60), new RequestQuota(5, TimeSpan.FromSeconds(1))).Quota?.MaxAttempts == 5, "HostProviderLimits");
 Console.WriteLine("PASS OpenFood C# common models");

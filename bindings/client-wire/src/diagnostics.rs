@@ -99,3 +99,24 @@ mod browser {
         }
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use std::{
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    use super::*;
+
+    #[test]
+    fn local_diagnostics_attaches_subscriber_and_completes_future() {
+        let mut fut = pin!(local_diagnostics(async {
+            tracing::warn!(target: "openfood_core::resilience", "redacted test event");
+            tracing::info!(target: "other_crate::noise", "ignored event");
+            42
+        }));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert_eq!(fut.as_mut().poll(&mut cx), Poll::Ready(42));
+    }
+}

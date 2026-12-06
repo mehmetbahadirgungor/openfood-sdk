@@ -223,6 +223,19 @@ fun main(args: Array<String>) = runBlocking {
         testCancellation(fixture, closeClient = false)
         testCancellation(fixture, closeClient = true)
         testFallbackAndPolicyInheritance(fixture)
+        val policy = ClientConfiguration(
+            maxConcurrentProviders = 4L,
+            cache = CachePolicy(enabled = true, maxEntries = 64L, ttl = PolicyDuration.seconds(30)),
+            resilience = ResiliencePolicy(
+                timeout = PolicyDuration.milliseconds(1500),
+                retry = RetryPolicy(2L, PolicyDuration.milliseconds(50), PolicyDuration.seconds(1)),
+                circuitBreaker = CircuitBreakerPolicy(3L, PolicyDuration.seconds(10)),
+                rateLimit = RequestQuota(10L, PolicyDuration.seconds(1)),
+            ),
+            logLevel = LogLevel.WARNING,
+        )
+        check(policy.resilience?.circuitBreaker?.failureThreshold == 3L && ProviderPolicy(priority = 1).priority == 1)
+        check(HostProviderLimits(PolicyDuration.seconds(60), RequestQuota(5L, PolicyDuration.seconds(1))).quota?.maxAttempts == 5L)
         println("PASS OpenFood typed Kotlin client")
     }
 }
