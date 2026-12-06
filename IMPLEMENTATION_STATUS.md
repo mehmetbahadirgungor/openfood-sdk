@@ -831,7 +831,7 @@ ownership support so they do not need the newer Android reference fence.
 
 ## M11 native C ABI and C# interop
 
-`Bind the shared Rust SDK through the C# C ABI` advances M11-T01 for
+`991ec13` (`Bind the shared Rust SDK through the C# C ABI`) advances M11-T01 for
 FR-018–043 and NFR-008–018 at the interop boundary. C# uses source-generated
 P/Invoke, SafeHandle and completion Tasks. Rust owns provider registration
 lifetimes and the pending callback registry. UniFFI and the C ABI share the
@@ -852,10 +852,25 @@ currently supported .NET LTS generation.
 - The typed .NET client, independently installable NuGet packages, full
   C# runtime matrix and release measurements remain open.
 
+## M11 typed C# data model
+
+`Expose the typed C# food, nutrition, and request model` advances
+M11-T01 for FR-001–017, FR-026–034 and NFR-008–010. C# records share
+the Rust wire model and preserve exact unsigned counts, timestamps,
+source-specific units, distinct nutrition references and reported zero.
+Tagged results retain provider failures and missing records separately.
+
+- `DOTNET=<SDK 10.0.404 executable> timeout 100s bash
+  scripts/test/csharp-models.sh` passed the shared food fixture, custom
+  labels, numeric precision, unknown food type, query overrides, redacted
+  inspection and typed partial and batch outcomes. The SDK library also
+  built with zero warnings. These changes received self-review.
+- Client, provider and NuGet package integration testing remain open.
+
 ## Next eligible work
 
 Continue [M11-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/19)
-with typed .NET models and client, then NuGet package installation.
+with the typed async .NET client and host providers, then NuGet package installation.
 
 ## Hosted validation and recovery
 
