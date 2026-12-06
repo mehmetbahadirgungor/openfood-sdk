@@ -5,6 +5,7 @@ members = [
     "bindings/dart",
     "bindings/javascript",
     "bindings/python",
+    "bindings/uniffi",
     "bindings/provider-native",
     "bindings/provider-native/off",
     "bindings/provider-native/usda",

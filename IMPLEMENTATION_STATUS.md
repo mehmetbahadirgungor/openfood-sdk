@@ -13,7 +13,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
 | M08 JavaScript and TypeScript | Node.js and direct browser SDKs, typed policies, and independent OFF and USDA packages implemented | Local roadmap acceptance passed on Linux x86_64, Chromium and Firefox. The release matrix remains open. |
-| M09 Swift | Active | Production UniFFI bridge and SwiftPM validation pending. |
+| M09 Swift | Shared UniFFI bridge implemented. Typed Swift API and SwiftPM packages in progress. | Generated Swift 6 consumer passed on Linux x86_64. SwiftPM and Apple platform validation pending. |
 | M10 Kotlin and Java | Pending | Pending |
 | M11 C# | Pending | Pending |
 | M12 Release Readiness | Pending M01–M11 | Full production matrix, physical Android ARM64/iOS and maintainer approval pending |
@@ -585,7 +585,7 @@ validation and scoped redacted diagnostics as Python.
 
 ## M08 direct browser WebAssembly and dual-runtime npm packages
 
-`Validate direct browser JavaScript and independent WebAssembly providers`
+`587e73d` (`Validate direct browser JavaScript and independent WebAssembly providers`)
 completes the local M08 slice of M08-T01 and M08-T02 for FR-001–043 and
 NFR-008–025. The browser uses wasm-bindgen and the same TypeScript facade,
 Rust operations and host-provider packets as Node.js. Core and provider
@@ -617,11 +617,38 @@ assets are separate. Browser policy diagnostics use the local console.
   minimum versions, browser coverage and real upstream browser deployment,
   and benchmarks remain production release validation items.
 
+## M09 shared UniFFI bridge
+
+`Bind the shared OpenFood client through UniFFI` advances
+[M09-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/17)
+for the shared API and lifecycle portions of FR-018–043 and NFR-008–025.
+UniFFI 0.33.0 exposes the Rust client, typed error payloads, search
+continuations, normalization, unit conversion, nutrition calculations and
+policy configuration. Host callbacks and rankers share the Rust provider
+wire format. Official native providers load separately through the
+versioned provider ABI.
+
+- `SWIFTC=<Swift 6.4.3 compiler> timeout 90s bash scripts/test/swift-uniffi.sh`
+  passed on Linux x86_64. The script compiled the generated module and
+  fixture application in Swift 6 mode. The executable used a Rust-free
+  PATH and verified pagination, exact unsigned result counts and signed
+  ranking scores, provenance precision, error redaction, cancellation
+  after provider removal, native library dispatch with rejected record
+  IDs and client shutdown.
+- `bash scripts/test/rust.sh` passed 117 tests, one doctest, strict
+  workspace Clippy and the workspace build. Strict Clippy also passed for
+  the optional UniFFI generator. `cargo audit --no-fetch` reported no
+  vulnerabilities and one informational warning for unmaintained
+  `basic-toml`, a transitive dependency of the optional build-time
+  generator (RUSTSEC-2026-0374). The bridge received self-review.
+- The typed Swift API, SwiftPM core and provider package installation,
+  native positive retrieval through Swift, and the Apple target and
+  device validation remain open. M09 acceptance remains pending.
+
 ## Next eligible work
 
-Continue [M09-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/17)
-with the production UniFFI bridge and a generated Swift consumer. Verify
-the callback and request lifecycle locally before the Apple packaging matrix.
+Continue M09-T01 with the typed Swift facade, a standalone SwiftPM consumer,
+and independently installable official provider packages.
 
 ## Hosted validation and recovery
 
