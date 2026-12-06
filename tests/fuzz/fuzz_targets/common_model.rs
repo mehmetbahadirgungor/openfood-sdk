@@ -13,8 +13,7 @@ fuzz_target!(|input: &[u8]| {
     if let Ok(food) = serde_json::from_slice::<Food>(input) {
         let encoded = serde_json::to_vec(&food).unwrap();
         let decoded: Food = serde_json::from_slice(&encoded).unwrap();
-        assert_eq!(decoded.identity(), food.identity());
-        assert_eq!(decoded.provenance(), food.provenance());
+        assert_eq!(decoded, food);
     }
     let _ = serde_json::from_slice::<Nutrition>(input);
     if let Ok(options) = serde_json::from_slice::<QueryOptions>(input) {

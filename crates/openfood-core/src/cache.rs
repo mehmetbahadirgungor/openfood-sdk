@@ -2,6 +2,8 @@ use std::{hash::Hash, num::NonZeroUsize, sync::Arc, time::Duration};
 
 use lru::LruCache;
 
+pub(crate) const DEFAULT_MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
+
 /// Retention settings for a client's in-memory cache of provider responses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CacheConfig {
@@ -29,6 +31,7 @@ struct CacheEntry<V> {
     value: V,
     inserted_at: Duration,
     ttl: Duration,
+    bytes: usize,
 }
 
 impl<V> CacheEntry<V> {
@@ -42,14 +45,22 @@ pub(crate) struct ResponseCache<K, V> {
     entries: Option<LruCache<K, CacheEntry<V>>>,
     epoch: CacheEpoch,
     default_ttl: Duration,
+    max_bytes: usize,
+    current_bytes: usize,
 }
 
 impl<K: Eq + Hash, V> ResponseCache<K, V> {
     pub(crate) fn new(config: CacheConfig) -> Self {
+        Self::with_max_bytes(config, DEFAULT_MAX_CACHE_BYTES)
+    }
+
+    pub(crate) fn with_max_bytes(config: CacheConfig, max_bytes: usize) -> Self {
         Self {
             entries: config.enabled.then(|| LruCache::sparse(config.max_entries)),
             epoch: CacheEpoch(Arc::new(())),
             default_ttl: config.ttl,
+            max_bytes,
+            current_bytes: 0,
         }
     }
 
@@ -57,7 +68,13 @@ impl<K: Eq + Hash, V> ResponseCache<K, V> {
         self.epoch.clone()
     }
 
+    #[cfg(test)]
+    pub(crate) fn current_bytes(&self) -> usize {
+        self.current_bytes
+    }
+
     /// Reads a fresh response without changing eviction order.
+    #[cfg(test)]
     pub(crate) fn peek(&self, key: &K, now: Duration) -> Option<&V> {
         self.entries
             .as_ref()?
@@ -66,19 +83,23 @@ impl<K: Eq + Hash, V> ResponseCache<K, V> {
             .map(|entry| &entry.value)
     }
 
-    /// Reads a fresh response and refreshes its eviction position. Its TTL stays fixed.
-    pub(crate) fn get(&mut self, key: &K, now: Duration) -> Option<&V> {
-        let fresh = self.peek(key, now).is_some();
+    /// Reads a fresh cloned response and refreshes its eviction position in a single lookup.
+    pub(crate) fn get_cloned(&mut self, key: &K, now: Duration) -> Option<V>
+    where
+        V: Clone,
+    {
         let entries = self.entries.as_mut()?;
-        if fresh {
-            entries.get(key).map(|entry| &entry.value)
-        } else {
-            entries.pop(key);
-            None
+        let entry = entries.get(key)?;
+        if entry.is_fresh(now) {
+            return Some(entry.value.clone());
         }
+        if let Some(removed) = entries.pop(key) {
+            self.current_bytes = self.current_bytes.saturating_sub(removed.bytes);
+        }
+        None
     }
 
-    /// Complete a pending write if invalidation has not superseded it.
+    /// Complete a pending write if invalidation has not superseded it and it fits the byte budget.
     pub(crate) fn insert_if_current(
         &mut self,
         epoch: &CacheEpoch,
@@ -86,27 +107,64 @@ impl<K: Eq + Hash, V> ResponseCache<K, V> {
         value: V,
         now: Duration,
         ttl: Option<Duration>,
+        bytes: usize,
     ) -> bool {
         let ttl = ttl.unwrap_or(self.default_ttl);
-        if ttl.is_zero() || !Arc::ptr_eq(&epoch.0, &self.epoch.0) {
+        if ttl.is_zero() || !Arc::ptr_eq(&epoch.0, &self.epoch.0) || bytes > self.max_bytes {
             return false;
         }
         let Some(entries) = &mut self.entries else {
             return false;
         };
+        if let Some(replaced) = entries.pop(&key) {
+            self.current_bytes = self.current_bytes.saturating_sub(replaced.bytes);
+        }
+        while self.current_bytes.saturating_add(bytes) > self.max_bytes {
+            let Some((_, evicted)) = entries.pop_lru() else {
+                break;
+            };
+            self.current_bytes = self.current_bytes.saturating_sub(evicted.bytes);
+        }
+        if entries.len() >= entries.cap().get()
+            && let Some((_, evicted)) = entries.pop_lru()
+        {
+            self.current_bytes = self.current_bytes.saturating_sub(evicted.bytes);
+        }
         entries.put(
             key,
             CacheEntry {
                 value,
                 inserted_at: now,
                 ttl,
+                bytes,
             },
         );
+        self.current_bytes = self.current_bytes.saturating_add(bytes);
         true
+    }
+
+    pub(crate) fn remove_matching(&mut self, mut predicate: impl FnMut(&K) -> bool)
+    where
+        K: Clone,
+    {
+        let Some(entries) = &mut self.entries else {
+            return;
+        };
+        let keys: Vec<K> = entries
+            .iter()
+            .filter(|(key, _)| predicate(key))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in keys {
+            if let Some(removed) = entries.pop(&key) {
+                self.current_bytes = self.current_bytes.saturating_sub(removed.bytes);
+            }
+        }
     }
 
     pub(crate) fn clear(&mut self) {
         self.epoch = CacheEpoch(Arc::new(()));
+        self.current_bytes = 0;
         if let Some(entries) = &mut self.entries {
             entries.clear();
         }
@@ -130,15 +188,16 @@ mod tests {
         let mut cache = cache();
         let epoch = cache.epoch();
         let now = Duration::ZERO;
-        assert!(cache.insert_if_current(&epoch, "a", "oldest", now, None));
-        assert!(cache.insert_if_current(&epoch, "b", "second", now, None));
-        assert_eq!(cache.get(&"a", now), Some(&"oldest"));
+        assert!(cache.insert_if_current(&epoch, "a", "oldest", now, None, 10));
+        assert!(cache.insert_if_current(&epoch, "b", "second", now, None, 10));
+        assert_eq!(cache.get_cloned(&"a", now), Some("oldest"));
         assert_eq!(cache.peek(&"b", now), Some(&"second"));
-        assert!(cache.insert_if_current(&epoch, "c", "newest", now, None));
-        assert_eq!(cache.get(&"b", now), None);
-        assert_eq!(cache.get(&"a", now), Some(&"oldest"));
-        assert_eq!(cache.get(&"c", now), Some(&"newest"));
+        assert!(cache.insert_if_current(&epoch, "c", "newest", now, None, 10));
+        assert_eq!(cache.get_cloned(&"b", now), None);
+        assert_eq!(cache.get_cloned(&"a", now), Some("oldest"));
+        assert_eq!(cache.get_cloned(&"c", now), Some("newest"));
         assert_eq!(cache.entries.as_ref().unwrap().len(), 2);
+        assert_eq!(cache.current_bytes(), 20);
     }
 
     #[test]
@@ -147,8 +206,8 @@ mod tests {
             max_entries: NonZeroUsize::MAX,
             ..CacheConfig::default()
         });
-        assert!(cache.insert_if_current(&cache.epoch(), "a", "value", Duration::ZERO, None));
-        assert_eq!(cache.get(&"a", Duration::ZERO), Some(&"value"));
+        assert!(cache.insert_if_current(&cache.epoch(), "a", "value", Duration::ZERO, None, 5));
+        assert_eq!(cache.get_cloned(&"a", Duration::ZERO), Some("value"));
     }
 
     #[test]
@@ -166,26 +225,32 @@ mod tests {
         let mut cache = ResponseCache::new(config);
         let epoch = cache.epoch();
         let start = Duration::from_secs(20);
-        assert!(cache.insert_if_current(&epoch, "default", original.clone(), start, None));
+        assert!(cache.insert_if_current(&epoch, "default", original.clone(), start, None, 64));
         assert!(cache.insert_if_current(
             &epoch,
             "short",
             original.clone(),
             start,
-            Some(Duration::from_secs(2))
+            Some(Duration::from_secs(2)),
+            64
         ));
         assert_eq!(
-            cache.get(&"short", start + Duration::from_secs(1)),
-            Some(&original)
+            cache.get_cloned(&"short", start + Duration::from_secs(1)),
+            Some(original.clone())
         );
         assert_eq!(cache.peek(&"short", start + Duration::from_secs(2)), None);
-        assert_eq!(cache.get(&"short", start + Duration::from_secs(2)), None);
-        assert!(!cache.entries.as_ref().unwrap().contains(&"short"));
         assert_eq!(
-            cache.get(&"default", start + config.ttl - Duration::from_nanos(1)),
-            Some(&original)
+            cache.get_cloned(&"short", start + Duration::from_secs(2)),
+            None
         );
-        assert_eq!(cache.get(&"default", start + config.ttl), None);
+        assert!(!cache.entries.as_ref().unwrap().contains(&"short"));
+        assert_eq!(cache.current_bytes(), 64);
+        assert_eq!(
+            cache.get_cloned(&"default", start + config.ttl - Duration::from_nanos(1)),
+            Some(original)
+        );
+        assert_eq!(cache.get_cloned(&"default", start + config.ttl), None);
+        assert_eq!(cache.current_bytes(), 0);
     }
 
     #[test]
@@ -193,16 +258,17 @@ mod tests {
         let mut cache = cache();
         let old_epoch = cache.epoch();
         let now = Duration::ZERO;
-        assert!(cache.insert_if_current(&old_epoch, "a", "cached", now, None));
+        assert!(cache.insert_if_current(&old_epoch, "a", "cached", now, None, 6));
         cache.clear();
-        assert_eq!(cache.get(&"a", now), None);
+        assert_eq!(cache.current_bytes(), 0);
+        assert_eq!(cache.get_cloned(&"a", now), None);
 
         let fresh_epoch = cache.epoch();
-        assert!(cache.insert_if_current(&fresh_epoch, "a", "new", now, None));
-        assert!(!cache.insert_if_current(&old_epoch, "a", "stale", now, None));
+        assert!(cache.insert_if_current(&fresh_epoch, "a", "new", now, None, 3));
+        assert!(!cache.insert_if_current(&old_epoch, "a", "stale", now, None, 5));
         let other: ResponseCache<&str, &str> = ResponseCache::new(CacheConfig::default());
-        assert!(!cache.insert_if_current(&other.epoch(), "a", "foreign", now, None));
-        assert_eq!(cache.get(&"a", now), Some(&"new"));
+        assert!(!cache.insert_if_current(&other.epoch(), "a", "foreign", now, None, 7));
+        assert_eq!(cache.get_cloned(&"a", now), Some("new"));
     }
 
     #[test]
@@ -212,10 +278,10 @@ mod tests {
             ..CacheConfig::default()
         });
         let epoch = disabled.epoch();
-        assert!(!disabled.insert_if_current(&epoch, "key", "data", Duration::ZERO, None));
+        assert!(!disabled.insert_if_current(&epoch, "key", "data", Duration::ZERO, None, 4));
         assert!(disabled.entries.is_none());
         disabled.clear();
-        assert_eq!(disabled.get(&"key", Duration::ZERO), None);
+        assert_eq!(disabled.get_cloned(&"key", Duration::ZERO), None);
 
         let mut enabled = cache();
         assert!(!enabled.insert_if_current(
@@ -223,8 +289,36 @@ mod tests {
             "key",
             "data",
             Duration::ZERO,
-            Some(Duration::ZERO)
+            Some(Duration::ZERO),
+            4
         ));
-        assert_eq!(enabled.get(&"key", Duration::ZERO), None);
+        assert_eq!(enabled.get_cloned(&"key", Duration::ZERO), None);
+    }
+
+    #[test]
+    fn enforces_byte_budget_and_scoped_removal() {
+        let mut cache = ResponseCache::with_max_bytes(
+            CacheConfig {
+                enabled: true,
+                max_entries: NonZeroUsize::new(16).unwrap(),
+                ttl: Duration::from_secs(60),
+            },
+            100,
+        );
+        let epoch = cache.epoch();
+        let now = Duration::ZERO;
+        assert!(!cache.insert_if_current(&epoch, "too-big", "x", now, None, 101));
+        assert!(cache.insert_if_current(&epoch, "p1:a", "1", now, None, 60));
+        assert!(cache.insert_if_current(&epoch, "p2:b", "2", now, None, 60));
+        assert_eq!(cache.get_cloned(&"p1:a", now), None);
+        assert_eq!(cache.get_cloned(&"p2:b", now), Some("2"));
+        assert_eq!(cache.current_bytes(), 60);
+
+        assert!(cache.insert_if_current(&epoch, "p1:c", "3", now, None, 40));
+        assert_eq!(cache.current_bytes(), 100);
+        cache.remove_matching(|key| key.starts_with("p1:"));
+        assert_eq!(cache.get_cloned(&"p1:c", now), None);
+        assert_eq!(cache.get_cloned(&"p2:b", now), Some("2"));
+        assert_eq!(cache.current_bytes(), 60);
     }
 }

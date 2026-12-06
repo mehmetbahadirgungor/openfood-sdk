@@ -48,29 +48,36 @@ impl Unit {
     /// Whether this quantity can be expressed in the target unit without
     /// additional context such as density or nutrient form.
     pub fn can_convert_to(&self, to: &Self) -> bool {
-        self.conversion_factor(to).is_some()
+        self.conversion_scales(to).is_some()
     }
 
     pub fn convert(&self, value: f64, to: &Self) -> Result<f64, UnitError> {
         if !value.is_finite() {
             return Err(UnitError::NonFiniteValue);
         }
-        let factor = self
-            .conversion_factor(to)
-            .ok_or_else(|| UnitError::IncompatibleUnits {
-                from: self.clone(),
-                to: to.clone(),
-            })?;
-        scale(value, factor)
+        let (from_factor, to_factor) =
+            self.conversion_scales(to)
+                .ok_or_else(|| UnitError::IncompatibleUnits {
+                    from: self.clone(),
+                    to: to.clone(),
+                })?;
+        if from_factor == to_factor {
+            return Ok(if value == 0.0 { 0.0 } else { value });
+        }
+        if from_factor > to_factor {
+            scale(value, from_factor / to_factor)
+        } else {
+            divide(value, to_factor / from_factor)
+        }
     }
 
-    fn conversion_factor(&self, to: &Self) -> Option<f64> {
+    fn conversion_scales(&self, to: &Self) -> Option<(f64, f64)> {
         if self == to {
-            return Some(1.0);
+            return Some((1.0, 1.0));
         }
         let (from_dimension, from_factor) = self.conversion_scale()?;
         let (to_dimension, to_factor) = to.conversion_scale()?;
-        (from_dimension == to_dimension).then_some(from_factor / to_factor)
+        (from_dimension == to_dimension).then_some((from_factor, to_factor))
     }
 
     fn conversion_scale(&self) -> Option<(Dimension, f64)> {
@@ -78,7 +85,7 @@ impl Unit {
             "kg" => (Dimension::Mass, 1_000_000_000.0),
             "g" => (Dimension::Mass, 1_000_000.0),
             "mg" => (Dimension::Mass, 1_000.0),
-            "µg" => (Dimension::Mass, 1.0),
+            "µg" | "\u{03bc}g" => (Dimension::Mass, 1.0),
             "L" => (Dimension::Volume, 1_000.0),
             "mL" => (Dimension::Volume, 1.0),
             "kcal" => (Dimension::Energy, 4.184),
@@ -100,7 +107,15 @@ pub(crate) fn scale(value: f64, factor: f64) -> Result<f64, UnitError> {
     if !result.is_finite() || (result == 0.0 && value != 0.0 && factor != 0.0) {
         return Err(UnitError::UnrepresentableValue);
     }
-    Ok(result)
+    Ok(if result == 0.0 { 0.0 } else { result })
+}
+
+fn divide(value: f64, divisor: f64) -> Result<f64, UnitError> {
+    let result = value / divisor;
+    if !result.is_finite() || (result == 0.0 && value != 0.0) {
+        return Err(UnitError::UnrepresentableValue);
+    }
+    Ok(if result == 0.0 { 0.0 } else { result })
 }
 
 impl AsRef<str> for Unit {
@@ -175,6 +190,13 @@ mod tests {
             (Unit::LITER, 0.5, Unit::MILLILITER, 500.0),
             (Unit::KILOCALORIE, 1.0, Unit::KILOJOULE, 4.184),
             (Unit::INTERNATIONAL_UNIT, 1.0, Unit::INTERNATIONAL_UNIT, 1.0),
+            (Unit::MICROGRAM, 1_900_000_000.0, Unit::KILOGRAM, 1.9),
+            (
+                Unit::new("\u{03bc}g").unwrap(),
+                2_000.0,
+                Unit::MILLIGRAM,
+                2.0,
+            ),
             (
                 Unit::new("slice").unwrap(),
                 3.0,
@@ -185,6 +207,17 @@ mod tests {
             assert!(from.can_convert_to(&to));
             assert_eq!(from.convert(value, &to), Ok(expected));
         }
+        assert!(
+            Unit::new("\u{03bc}g")
+                .unwrap()
+                .can_convert_to(&Unit::MICROGRAM)
+        );
+        assert_eq!(
+            Unit::GRAM
+                .convert(-0.0, &Unit::MILLIGRAM)
+                .map(f64::is_sign_positive),
+            Ok(true)
+        );
     }
 
     #[test]

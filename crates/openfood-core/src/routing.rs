@@ -17,9 +17,9 @@ use openfood_provider::{
 };
 use openfood_types::{
     BarcodeRequest, BatchItem, BatchItemOutcome, BatchRequest, BatchResult, DEFAULT_PAGE_SIZE,
-    DataProfile, ErrorCode, Food, FoodGroup, FoodProjection, IdRequest, InvalidRequestReason,
-    LanguageFallback, LookupResult, ProviderOutcome, ProviderResult, QueryOptions, RankingStrategy,
-    SdkError, SearchFilters, SearchRequest, SearchResult,
+    DataProfile, ErrorCode, FallbackConfig, Food, FoodField, FoodGroup, FoodProjection, IdRequest,
+    InvalidRequestReason, LanguageFallback, LookupResult, ProviderOutcome, ProviderResult,
+    QueryOptions, RankingStrategy, SdkError, SearchFilters, SearchRequest, SearchResult,
 };
 
 use crate::{
@@ -42,6 +42,7 @@ pub struct SearchPage {
     result: SearchResult,
     request: SearchRequest,
     next: Vec<Continuation>,
+    single_provider: bool,
     client: OpenFoodClient,
 }
 
@@ -59,7 +60,12 @@ impl SearchPage {
             return Ok(None);
         }
         self.client
-            .search_page(&self.request, Some(&self.next), cancellation)
+            .search_page(
+                &self.request,
+                Some(&self.next),
+                Some(self.single_provider),
+                cancellation,
+            )
             .await
             .map(Some)
     }
@@ -84,43 +90,55 @@ impl OpenFoodClient {
         cancellation: &CancellationToken,
     ) -> Result<SearchPage, SdkError> {
         request.validate()?;
-        self.search_page(&request, None, cancellation).await
+        self.search_page(&request, None, None, cancellation).await
     }
 
     async fn search_page(
         &self,
         request: &SearchRequest,
         next: Option<&[Continuation]>,
+        previous_single: Option<bool>,
         cancellation: &CancellationToken,
     ) -> Result<SearchPage, SdkError> {
         let (operation, registrations) = self.begin()?;
         let config = operation.config();
         let aggregation = aggregation(&operation, &request.options)?;
+        let fallback = request
+            .options
+            .fallback
+            .as_ref()
+            .or(config.defaults.fallback.as_ref());
         let filters = |provider: &RegisteredProvider| {
             selected(
                 &request.options.filters,
-                &provider.defaults.filters,
+                &provider.meta.defaults.filters,
                 &config.defaults.filters,
             )
             .cloned()
             .unwrap_or_default()
         };
-        let (routes, rejected) = routes(
+        let supported = |provider: &RegisteredProvider| {
+            provider.meta.capabilities.text_search
+                && provider
+                    .meta
+                    .capabilities
+                    .filters
+                    .supports(&filters(provider))
+        };
+        let PlannedRoutes {
+            routes,
+            rejected,
+            remaining,
+        } = routes(
             registrations,
             selected_providers(config, &request.options),
             next,
-            |provider| {
-                provider.info.capabilities.text_search
-                    && provider
-                        .info
-                        .capabilities
-                        .filters
-                        .supports(&filters(provider))
-            },
+            if next.is_none() { fallback } else { None },
+            supported,
         )?;
         let token = cancellation.child_token();
         let _cancel_on_drop = token.clone().drop_guard();
-        let results = cancellable(&operation, &token, async {
+        let mut results = cancellable(&operation, &token, async {
             let mut work = OrderedWork::new(config);
             for (index, route) in routes.into_iter().enumerate() {
                 let filters = filters(&route.provider);
@@ -137,6 +155,34 @@ impl OpenFoodClient {
             Ok(work.finish().await)
         })
         .await?;
+        if next.is_none()
+            && let Some(fallback) = fallback
+            && should_fallback(Some(fallback), &results, &rejected, &operation, &token)
+        {
+            let candidates = fallback_candidates(remaining, fallback, &request.options, supported);
+            cancellable(&operation, &token, async {
+                for route in candidates {
+                    if config.log_level >= crate::LogLevel::Info {
+                        tracing::info!(
+                            provider = route.provider.meta.id.as_str(),
+                            "falling back to alternative provider"
+                        );
+                    }
+                    let filters = filters(&route.provider);
+                    let outcome = run_search(&operation, request, route, filters, &token).await;
+                    let succeeded = matches!(
+                        outcome.outcome.outcome(),
+                        ProviderOutcome::Success { .. } | ProviderOutcome::Partial { .. }
+                    );
+                    results.push(outcome);
+                    if succeeded {
+                        break;
+                    }
+                }
+                Ok(())
+            })
+            .await?;
+        }
         let (foods, outcomes, next) = combine(
             results,
             rejected,
@@ -146,9 +192,10 @@ impl OpenFoodClient {
             &token,
         )
         .await?;
+        let single_provider = previous_single.unwrap_or(outcomes.len() == 1);
         // A source count need not count exact SDK groups when deduplication is enabled.
         let total_count = match outcomes.as_slice() {
-            [only] if !aggregation.deduplicate => match only.outcome() {
+            [only] if single_provider && !aggregation.deduplicate => match only.outcome() {
                 ProviderOutcome::Success { total_count, .. } => *total_count,
                 _ => None,
             },
@@ -158,6 +205,7 @@ impl OpenFoodClient {
             result: SearchResult::new(foods, total_count, !next.is_empty(), outcomes),
             request: request.clone(),
             next,
+            single_provider,
             client: self.clone(),
         })
     }
@@ -170,62 +218,100 @@ impl OpenFoodClient {
         request.validate()?;
         let (operation, registrations) = self.begin()?;
         let aggregation = aggregation(&operation, &request.options)?;
-        let (routes, rejected) = routes(
+        let config = operation.config();
+        let fallback = request
+            .options
+            .fallback
+            .as_ref()
+            .or(config.defaults.fallback.as_ref());
+        let supported = |provider: &RegisteredProvider| provider.meta.capabilities.barcode_lookup;
+        let PlannedRoutes {
+            routes,
+            rejected,
+            remaining,
+        } = routes(
             registrations,
-            selected_providers(operation.config(), &request.options),
+            selected_providers(config, &request.options),
             None,
-            |provider| provider.info.capabilities.barcode_lookup,
+            fallback,
+            supported,
         )?;
         let token = cancellation.child_token();
         let _cancel_on_drop = token.clone().drop_guard();
-        let results =
-            cancellable(&operation, &token, async {
-                let mut work = OrderedWork::new(operation.config());
-                for (index, route) in routes.into_iter().enumerate() {
-                    let options = provider_options(
-                        operation.config(),
-                        &route.provider,
-                        &request.options,
-                        &token,
-                    );
-                    let gtin = &request.gtin;
-                    let query = &request.options;
-                    let operation = &operation;
-                    work.push(async move {
-                    let fetch = async {
-                        let backend = &route.provider.provider;
-                        provider_call(operation, &route.provider, &options, |attempt| async move {
-                            backend.get_by_barcode(gtin, &attempt).await
-                        })
-                        .await
-                        .map(|result| ProviderSearchPage {
-                            foods: result.foods,
-                            partial_error: result.partial_error,
-                            ..ProviderSearchPage::default()
-                        })
-                    };
-                    let outcome = cache_or_fetch(
-                        operation,
-                        &route.provider,
-                        &options,
-                        query,
-                        CachedRequest::Barcode(gtin.clone()),
-                        fetch,
-                    )
+        let run_barcode = |route: Route| {
+            let operation = &operation;
+            let query = &request.options;
+            let gtin = &request.gtin;
+            let token = &token;
+            async move {
+                let (options, final_projection) =
+                    provider_options(operation.config(), &route.provider, query, token);
+                let fetch = async {
+                    let backend = &route.provider.meta.provider;
+                    provider_call(operation, &route.provider, &options, |attempt| async move {
+                        backend.get_by_barcode(gtin, &attempt).await
+                    })
+                    .await
+                    .map(|result| ProviderSearchPage {
+                        foods: result.foods,
+                        partial_error: result.partial_error,
+                        ..ProviderSearchPage::default()
+                    })
+                };
+                let outcome = cache_or_fetch(
+                    operation,
+                    &route.provider,
+                    &options,
+                    query,
+                    CachedRequest::Barcode(gtin.clone()),
+                    fetch,
+                )
+                .await;
+                routed_result(
+                    operation.config(),
+                    query,
+                    route,
+                    final_projection,
+                    outcome,
+                    |food| food.gtin() == Some(gtin),
+                )
+            }
+        };
+        let mut results = cancellable(&operation, &token, async {
+            let mut work = OrderedWork::new(config);
+            for (index, route) in routes.into_iter().enumerate() {
+                work.push(async move { (index, run_barcode(route).await) })
                     .await;
-                    (index, routed_result(
-                        operation.config(),
-                        query,
-                        route,
-                        options.projection,
-                        outcome,
-                        |food| food.gtin() == Some(gtin),
-                    ))
-                }).await;
+            }
+            Ok(work.finish().await)
+        })
+        .await?;
+        if let Some(fallback) = fallback
+            && should_fallback(Some(fallback), &results, &rejected, &operation, &token)
+        {
+            let candidates = fallback_candidates(remaining, fallback, &request.options, supported);
+            cancellable(&operation, &token, async {
+                for route in candidates {
+                    if config.log_level >= crate::LogLevel::Info {
+                        tracing::info!(
+                            provider = route.provider.meta.id.as_str(),
+                            "falling back to alternative provider"
+                        );
+                    }
+                    let outcome = run_barcode(route).await;
+                    let succeeded = matches!(
+                        outcome.outcome.outcome(),
+                        ProviderOutcome::Success { .. } | ProviderOutcome::Partial { .. }
+                    );
+                    results.push(outcome);
+                    if succeeded {
+                        break;
+                    }
                 }
-                Ok(work.finish().await)
+                Ok(())
             })
             .await?;
+        }
         let (foods, outcomes, _) =
             combine(results, rejected, &aggregation, "", &operation, &token).await?;
         Ok(LookupResult::new(foods, outcomes))
@@ -239,14 +325,15 @@ impl OpenFoodClient {
         request.validate()?;
         let (operation, mut registrations) = self.begin()?;
         let provider = explicit_provider(&mut registrations, &request.provider_id, |provider| {
-            provider.info.capabilities.id_lookup
+            provider.meta.capabilities.id_lookup
         })?;
         let token = cancellation.child_token();
         let _cancel_on_drop = token.clone().drop_guard();
-        let options = provider_options(operation.config(), &provider, &request.options, &token);
+        let (options, final_projection) =
+            provider_options(operation.config(), &provider, &request.options, &token);
         let outcome = cancellable(&operation, &token, async {
             let fetch = async {
-                let backend = &provider.provider;
+                let backend = &provider.meta.provider;
                 let external_id = request.external_id.as_str();
                 provider_call(&operation, &provider, &options, |attempt| async move {
                     backend.get_by_id(external_id, &attempt).await
@@ -272,7 +359,7 @@ impl OpenFoodClient {
                 provider,
                 cursor: None,
             },
-            options.projection,
+            final_projection,
             outcome,
             |food| food.identity().external_id() == request.external_id,
         );
@@ -295,11 +382,12 @@ impl OpenFoodClient {
         request.validate()?;
         let (operation, mut registrations) = self.begin()?;
         let provider = explicit_provider(&mut registrations, &request.provider_id, |provider| {
-            provider.info.capabilities.batch_support() != BatchSupport::Unsupported
+            provider.meta.capabilities.batch_support() != BatchSupport::Unsupported
         })?;
         let token = cancellation.child_token();
         let _cancel_on_drop = token.clone().drop_guard();
-        let options = provider_options(operation.config(), &provider, &request.options, &token);
+        let (options, final_projection) =
+            provider_options(operation.config(), &provider, &request.options, &token);
         let mut seen = BTreeSet::new();
         let unique: Vec<_> = request
             .external_ids
@@ -317,7 +405,7 @@ impl OpenFoodClient {
                 if !localize(food, operation.config(), &provider, &request.options) {
                     return BatchItemOutcome::NotFound;
                 }
-                options.projection.apply(food);
+                final_projection.apply(food);
             }
             outcome
         });
@@ -389,42 +477,76 @@ fn selected_providers<'a>(
         .or(config.defaults.providers.as_deref())
 }
 
+fn resolve_projection(
+    config: &ClientConfig,
+    provider: &RegisteredProvider,
+    query: &QueryOptions,
+) -> FoodProjection {
+    let layers = [query, &provider.meta.defaults, &config.defaults];
+    let (profile_layer, profile) = layers
+        .iter()
+        .enumerate()
+        .find_map(|(index, layer)| layer.profile.map(|profile| (index, profile)))
+        .unwrap_or((layers.len() - 1, DataProfile::Basic));
+    let scope = if profile == DataProfile::Custom {
+        &layers[..]
+    } else {
+        &layers[..=profile_layer]
+    };
+    let fields = scope
+        .iter()
+        .find_map(|layer| layer.fields.as_ref())
+        .cloned();
+    let nutrients = scope
+        .iter()
+        .find_map(|layer| layer.nutrients.as_ref())
+        .cloned();
+    let capabilities = provider.meta.capabilities;
+    FoodProjection::new(
+        profile,
+        fields,
+        nutrients,
+        capabilities.restrictions.allow_extensions
+            && selected(
+                &query.include_extensions,
+                &provider.meta.defaults.include_extensions,
+                &config.defaults.include_extensions,
+            )
+            .copied()
+            .unwrap_or(false),
+        capabilities.restrictions.allow_raw_data
+            && selected(
+                &query.include_raw_data,
+                &provider.meta.defaults.include_raw_data,
+                &config.defaults.include_raw_data,
+            )
+            .copied()
+            .unwrap_or(false),
+    )
+}
+
 fn provider_options(
     config: &ClientConfig,
     provider: &RegisteredProvider,
     query: &QueryOptions,
     cancellation: &CancellationToken,
-) -> ProviderOptions {
+) -> (ProviderOptions, FoodProjection) {
     let defaults = &config.defaults;
-    let local = &provider.defaults;
-    let capabilities = provider.info.capabilities;
-    let language = selected(&query.language, &local.language, &defaults.language).cloned();
+    let local = &provider.meta.defaults;
+    let capabilities = provider.meta.capabilities;
+    let requested_language =
+        selected(&query.language, &local.language, &defaults.language).cloned();
     let country = selected(&query.country, &local.country, &defaults.country).cloned();
-    ProviderOptions {
-        projection: FoodProjection::new(
-            selected(&query.profile, &local.profile, &defaults.profile)
-                .copied()
-                .unwrap_or(DataProfile::Basic),
-            selected(&query.fields, &local.fields, &defaults.fields).cloned(),
-            selected(&query.nutrients, &local.nutrients, &defaults.nutrients).cloned(),
-            capabilities.restrictions.allow_extensions
-                && selected(
-                    &query.include_extensions,
-                    &local.include_extensions,
-                    &defaults.include_extensions,
-                )
-                .copied()
-                .unwrap_or(false),
-            capabilities.restrictions.allow_raw_data
-                && selected(
-                    &query.include_raw_data,
-                    &local.include_raw_data,
-                    &defaults.include_raw_data,
-                )
-                .copied()
-                .unwrap_or(false),
-        ),
-        language: language.filter(|_| capabilities.localization.language),
+    let final_projection = resolve_projection(config, provider, query);
+    let upstream_projection =
+        if capabilities.upstream_field_selection && requested_language.is_some() {
+            final_projection.with_field(FoodField::Localization)
+        } else {
+            final_projection.clone()
+        };
+    let options = ProviderOptions {
+        projection: upstream_projection,
+        language: requested_language.filter(|_| capabilities.localization.language),
         country: country.filter(|_| capabilities.localization.country),
         language_fallback: if capabilities.localization.language {
             selected(
@@ -447,7 +569,8 @@ fn provider_options(
         .unwrap_or_default(),
         cancellation: cancellation.child_token(),
         transport: config.transport.clone(),
-    }
+    };
+    (options, final_projection)
 }
 
 fn localize(
@@ -457,7 +580,7 @@ fn localize(
     query: &QueryOptions,
 ) -> bool {
     let defaults = &config.defaults;
-    let local = &provider.defaults;
+    let local = &provider.meta.defaults;
     let Some(language) = selected(&query.language, &local.language, &defaults.language) else {
         return true;
     };
@@ -483,7 +606,7 @@ fn explicit_provider(
     supported: impl Fn(&RegisteredProvider) -> bool,
 ) -> Result<RegisteredProvider, SdkError> {
     let provider = registrations.remove(id).ok_or_else(unknown_provider)?;
-    if !provider.info.enabled {
+    if !provider.enabled {
         return Err(SdkError::invalid_request(
             InvalidRequestReason::DisabledProvider,
         ));
@@ -494,19 +617,26 @@ fn explicit_provider(
     Ok(provider)
 }
 
+struct PlannedRoutes {
+    routes: Vec<Route>,
+    rejected: Vec<ProviderResult>,
+    remaining: BTreeMap<String, RegisteredProvider>,
+}
+
 fn routes(
     mut registrations: BTreeMap<String, RegisteredProvider>,
     explicit: Option<&[String]>,
     continuations: Option<&[Continuation]>,
+    fallback: Option<&FallbackConfig>,
     supported: impl Fn(&RegisteredProvider) -> bool,
-) -> Result<(Vec<Route>, Vec<ProviderResult>), SdkError> {
+) -> Result<PlannedRoutes, SdkError> {
     let mut routes = Vec::new();
     let mut rejected = Vec::new();
     if let Some(continuations) = continuations {
         for continuation in continuations {
             let result = explicit_provider(&mut registrations, &continuation.id, &supported);
             match result {
-                Ok(provider) if provider.generation == continuation.generation => {
+                Ok(provider) if provider.meta.generation == continuation.generation => {
                     routes.push(Route {
                         provider,
                         cursor: Some(continuation.cursor.clone()),
@@ -523,13 +653,25 @@ fn routes(
                     provider,
                     cursor: None,
                 }),
-                Err(error) if ids.len() == 1 => return Err(error),
+                Err(error)
+                    if ids.len() == 1
+                        && !fallback
+                            .is_some_and(|cfg| cfg.enabled && cfg.matches_error(error.code())) =>
+                {
+                    return Err(error);
+                }
                 Err(error) => rejected.push(failure(id, error)),
             }
         }
     } else {
-        for provider in registrations.into_values() {
-            if provider.info.enabled && supported(&provider) {
+        let mut selected_ids = Vec::new();
+        for (id, provider) in &registrations {
+            if provider.enabled && supported(provider) {
+                selected_ids.push(id.clone());
+            }
+        }
+        for id in selected_ids {
+            if let Some(provider) = registrations.remove(&id) {
                 routes.push(Route {
                     provider,
                     cursor: None,
@@ -542,7 +684,84 @@ fn routes(
             ));
         }
     }
-    Ok((routes, rejected))
+    Ok(PlannedRoutes {
+        routes,
+        rejected,
+        remaining: registrations,
+    })
+}
+
+fn should_fallback(
+    fallback: Option<&FallbackConfig>,
+    results: &[RoutedResult],
+    rejected: &[ProviderResult],
+    operation: &Operation,
+    token: &CancellationToken,
+) -> bool {
+    let Some(fallback) = fallback.filter(|cfg| cfg.enabled) else {
+        return false;
+    };
+    if token.is_cancelled() || operation.stopping().is_cancelled() {
+        return false;
+    }
+    let mut matched = false;
+    for outcome in results.iter().map(|r| &r.outcome).chain(rejected.iter()) {
+        match outcome.outcome() {
+            ProviderOutcome::Success { .. } | ProviderOutcome::Partial { .. } => return false,
+            ProviderOutcome::Failed { error } => {
+                if matches!(error.code(), ErrorCode::Cancelled | ErrorCode::ClientClosed) {
+                    return false;
+                }
+                if fallback.matches_error(error.code()) {
+                    matched = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    matched
+}
+
+fn fallback_candidates(
+    registrations: BTreeMap<String, RegisteredProvider>,
+    fallback: &FallbackConfig,
+    query: &QueryOptions,
+    supported: impl Fn(&RegisteredProvider) -> bool,
+) -> Vec<Route> {
+    let mut eligible: BTreeMap<String, RegisteredProvider> = registrations
+        .into_iter()
+        .filter(|(_, provider)| provider.enabled && supported(provider))
+        .collect();
+    let mut candidates = Vec::new();
+    if let Some(ids) = fallback.providers.as_ref().filter(|ids| !ids.is_empty()) {
+        for id in ids {
+            if let Some(provider) = eligible.remove(id) {
+                candidates.push(Route {
+                    provider,
+                    cursor: None,
+                });
+            }
+        }
+    } else {
+        let mut sorted: Vec<_> = eligible.into_values().collect();
+        sorted.sort_by_key(|provider| {
+            let priority = query
+                .provider_priorities
+                .as_ref()
+                .and_then(|items| items.get(&provider.meta.id))
+                .copied()
+                .unwrap_or(provider.priority);
+            (Reverse(priority), provider.meta.id.clone())
+        });
+        candidates.extend(sorted.into_iter().map(|provider| Route {
+            provider,
+            cursor: None,
+        }));
+    }
+    if let Some(limit) = fallback.max_attempts {
+        candidates.truncate(limit as usize);
+    }
+    candidates
 }
 
 fn failure(id: &str, error: SdkError) -> ProviderResult {
@@ -622,45 +841,55 @@ async fn provider_call<T, F: Future<Output = Result<T, SdkError>>>(
     if cancellation.is_cancelled() {
         return Err(SdkError::new(ErrorCode::Cancelled));
     }
-    let policy = &provider.policy;
+    let policy = &provider.meta.policy;
     let permit = policy.breaker.admit(policy.now()).map_err(circuit_error)?;
+    if permit.is_probe() {
+        policy.report_transition(crate::resilience::CircuitTransition::HalfOpen);
+    }
     if operation.config().log_level == crate::LogLevel::Debug {
         tracing::debug!(
-            provider = provider.info.id.as_str(),
+            provider = provider.meta.id.as_str(),
             "food provider selected"
         );
     }
+    let invoked = Shared::new(AtomicBool::new(false));
     let budget = Shared::new(Budget::new(policy.config.timeout()));
     let result = budget
         .run(cancellation, async {
             let mut retries = 0;
             loop {
-                if !provider.limits.shared_http {
+                if !provider.meta.limits.shared_http {
                     policy
-                        .wait_for_quota(None, false, &budget, cancellation)
+                        .wait_for_quota(None, false, false, &budget, cancellation)
                         .await?;
                 }
                 operation.admit(provider)?;
                 let attempted = Shared::new(AtomicBool::new(false));
+                let precharged = Shared::new(AtomicBool::new(!provider.meta.limits.shared_http));
                 let mut attempt = options.clone();
                 attempt.cancellation = cancellation.child_token();
                 let _attempt_guard = attempt.cancellation.clone().drop_guard();
                 if let Some(inner) = attempt.transport.take() {
                     attempt.transport = Some(Shared::new(PolicyTransport {
                         inner,
-                        policy: provider.policy.clone(),
+                        policy: provider.meta.policy.clone(),
                         attempted: attempted.clone(),
+                        precharged,
                         budget: budget.clone(),
                         lifetime: attempt.cancellation.clone(),
                     }));
                 }
                 let attempt_cancel = attempt.cancellation.clone();
+                invoked.store(true, Ordering::Relaxed);
                 let result = attempt_cancel
                     .run_until_cancelled(call(attempt))
                     .await
                     .ok_or_else(|| SdkError::new(ErrorCode::Cancelled))?;
+                if attempt_cancel.is_cancelled() || cancellation.is_cancelled() {
+                    return Err(SdkError::new(ErrorCode::Cancelled));
+                }
                 if let Err(error) = &result
-                    && !provider.limits.shared_http
+                    && !provider.meta.limits.shared_http
                     && !attempted.load(Ordering::Relaxed)
                 {
                     policy.observe_retry_after(None, error);
@@ -675,11 +904,15 @@ async fn provider_call<T, F: Future<Output = Result<T, SdkError>>>(
             }
         })
         .await;
-    permit.complete(policy.now(), result.as_ref().err());
+    if result.is_err() && !invoked.load(Ordering::Relaxed) {
+        permit.abandon(policy.now());
+    } else if let Some(transition) = permit.complete(policy.now(), result.as_ref().err()) {
+        policy.report_transition(transition);
+    }
     policy.report(
         result.as_ref().err(),
         operation.config().log_level,
-        &provider.info.id,
+        &provider.meta.id,
     );
     result
 }
@@ -693,15 +926,16 @@ async fn run_search(
 ) -> RoutedResult {
     let config = operation.config();
     let provider = &route.provider;
-    let options = provider_options(config, provider, &request.options, cancellation);
+    let (options, final_projection) =
+        provider_options(config, provider, &request.options, cancellation);
     let mut page_size = selected(
         &request.options.page_size,
-        &provider.defaults.page_size,
+        &provider.meta.defaults.page_size,
         &config.defaults.page_size,
     )
     .copied()
     .unwrap_or(DEFAULT_PAGE_SIZE);
-    if let Some(max) = provider.info.capabilities.max_page_size {
+    if let Some(max) = provider.meta.capabilities.max_page_size {
         page_size = page_size.min(max);
     }
     let upstream = ProviderSearchRequest {
@@ -710,7 +944,7 @@ async fn run_search(
         cursor: route.cursor.clone(),
         filters,
     };
-    let backend = &provider.provider;
+    let backend = &provider.meta.provider;
     let request_ref = &upstream;
     let fetch = provider_call(operation, provider, &options, |attempt| async move {
         backend.search(request_ref, &attempt).await
@@ -728,7 +962,7 @@ async fn run_search(
         config,
         &request.options,
         route,
-        options.projection,
+        final_projection,
         outcome,
         |_| true,
     )
@@ -743,7 +977,7 @@ fn routed_result(
     valid_identity: impl Fn(&Food) -> bool,
 ) -> RoutedResult {
     let provider = route.provider;
-    let id = provider.info.id.clone();
+    let id = provider.meta.id.clone();
     let mut page = match outcome {
         Ok(page) => page,
         Err(error) => {
@@ -771,7 +1005,7 @@ fn routed_result(
             .get_or_insert_with(|| SdkError::new(ErrorCode::Parse));
     }
     if page.next_cursor.is_some()
-        && (!provider.info.capabilities.pagination || page.next_cursor == route.cursor)
+        && (!provider.meta.capabilities.pagination || page.next_cursor == route.cursor)
     {
         page.next_cursor = None;
         page.partial_error
@@ -782,7 +1016,7 @@ fn routed_result(
         .as_ref()
         .and_then(|items| items.get(&id))
         .copied()
-        .unwrap_or(provider.info.priority);
+        .unwrap_or(provider.priority);
     let valid_count = page.foods.len();
     page.foods
         .retain_mut(|food| localize(food, config, &provider, query));
@@ -804,7 +1038,7 @@ fn routed_result(
     };
     let next = page.next_cursor.map(|cursor| Continuation {
         id: id.clone(),
-        generation: provider.generation,
+        generation: provider.meta.generation,
         cursor,
     });
     RoutedResult {
@@ -888,7 +1122,7 @@ async fn combine(
             None
         },
     };
-    let groups = aggregate(foods, query, &local_ranking)
+    let groups = aggregate(foods, query, &local_ranking, &projections)
         .into_iter()
         .map(|group| {
             let (primary, alternatives) = group.into_parts();
@@ -917,7 +1151,7 @@ async fn run_cached_batch(
     for (index, id) in ids.iter().enumerate() {
         match cache.lookup(CachedRequest::Id(id.clone())) {
             CacheLookup::Hit(result) => {
-                let outcome = match result.foods.into_iter().next() {
+                let outcome = match result.foods.first().cloned() {
                     Some(food) => BatchItemOutcome::Found {
                         food: Box::new(food),
                     },
@@ -945,9 +1179,9 @@ async fn run_cached_batch(
                 .expect("every uncached batch item has an outcome");
             match &outcome {
                 BatchItemOutcome::Found { food } => {
-                    cache.store(write, &lookup_page(Some((**food).clone())))
+                    cache.store(*write, &lookup_page(Some((**food).clone())))
                 }
-                BatchItemOutcome::NotFound => cache.store(write, &lookup_page(None)),
+                BatchItemOutcome::NotFound => cache.store(*write, &lookup_page(None)),
                 _ => {}
             }
             outcome
@@ -969,20 +1203,20 @@ async fn run_batch(
         cancellation: options.cancellation.child_token(),
         ..options.clone()
     };
-    let backend = &provider.provider;
+    let backend = &provider.meta.provider;
 
     let valid = |id: &str, outcome: BatchItemOutcome| {
         if let BatchItemOutcome::Found { ref food } = outcome
-            && (food.identity().provider_id() != provider.info.id
+            && (food.identity().provider_id() != provider.meta.id
                 || food.identity().external_id() != id)
         {
             return failed(SdkError::new(ErrorCode::Parse));
         }
         outcome
     };
-    if provider.info.capabilities.batch_support() == BatchSupport::Native {
+    if provider.meta.capabilities.batch_support() == BatchSupport::Native {
         let max_size = provider
-            .info
+            .meta
             .capabilities
             .max_batch_size
             .unwrap_or(DEFAULT_PAGE_SIZE);

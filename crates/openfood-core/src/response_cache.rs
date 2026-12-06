@@ -1,4 +1,9 @@
-use std::{future::Future, num::NonZeroU32, sync::Mutex, time::Duration};
+use std::{future::Future, mem, num::NonZeroU32, sync::Mutex, time::Duration};
+
+#[cfg(target_arch = "wasm32")]
+use std::rc::Rc as Shared;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Arc as Shared;
 
 use openfood_provider::{
     ProviderCursor, ProviderOptions, ProviderSearchPage, ProviderSearchRequest,
@@ -43,14 +48,14 @@ impl CachedRequest {
             || response
                 .foods
                 .iter()
-                .any(|food| food.identity().provider_id() != provider.info.id)
+                .any(|food| food.identity().provider_id() != provider.meta.id)
         {
             return false;
         }
         match self {
             Self::Search { cursor, .. } => {
                 response.next_cursor.is_none()
-                    || (provider.info.capabilities.pagination && &response.next_cursor != cursor)
+                    || (provider.meta.capabilities.pagination && &response.next_cursor != cursor)
             }
             Self::Barcode(gtin) => response.foods.iter().all(|food| food.gtin() == Some(gtin)),
             Self::Id(id) => {
@@ -64,7 +69,7 @@ impl CachedRequest {
     }
 }
 
-#[derive(PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct CacheKey {
     generation: u64,
     request: CachedRequest,
@@ -77,7 +82,7 @@ struct CacheKey {
 
 pub(crate) struct ClientCache {
     started: Instant,
-    contents: Mutex<ResponseCache<CacheKey, ProviderSearchPage>>,
+    contents: Mutex<ResponseCache<CacheKey, Shared<ProviderSearchPage>>>,
 }
 
 impl ClientCache {
@@ -90,6 +95,13 @@ impl ClientCache {
 
     pub(crate) fn clear(&self) {
         self.contents.lock().expect("cache lock poisoned").clear();
+    }
+
+    pub(crate) fn clear_provider(&self, generation: u64) {
+        self.contents
+            .lock()
+            .expect("cache lock poisoned")
+            .remove_matching(|key| key.generation == generation);
     }
 
     pub(crate) fn now(&self) -> Duration {
@@ -111,8 +123,8 @@ pub(crate) struct PendingCacheWrite {
 }
 
 pub(crate) enum CacheLookup {
-    Hit(ProviderSearchPage),
-    Miss(PendingCacheWrite),
+    Hit(Shared<ProviderSearchPage>),
+    Miss(Box<PendingCacheWrite>),
 }
 
 impl<'a> CacheAccess<'a> {
@@ -125,18 +137,19 @@ impl<'a> CacheAccess<'a> {
         let config = operation.config();
         let bypass = query
             .bypass_cache
-            .or(provider.defaults.bypass_cache)
+            .or(provider.meta.defaults.bypass_cache)
             .or(config.defaults.bypass_cache)
             .unwrap_or(false);
         if !config.cache.enabled
-            || !provider.info.capabilities.restrictions.allow_caching
+            || !provider.meta.capabilities.restrictions.allow_caching
             || bypass
             || options.projection.includes_raw_data()
         {
             return None;
         }
-        let ttl = provider.cache_ttl.unwrap_or(config.cache.ttl);
+        let ttl = provider.meta.cache_ttl.unwrap_or(config.cache.ttl);
         let ttl = provider
+            .meta
             .limits
             .max_cache_ttl
             .map_or(ttl, |allowed| ttl.min(allowed));
@@ -154,7 +167,7 @@ impl<'a> CacheAccess<'a> {
 
     pub(crate) fn lookup(&self, request: CachedRequest) -> CacheLookup {
         let key = CacheKey {
-            generation: self.provider.generation,
+            generation: self.provider.meta.generation,
             request,
             projection: self.options.projection.clone(),
             language: self.options.language.clone(),
@@ -162,23 +175,25 @@ impl<'a> CacheAccess<'a> {
             language_fallback: self.options.language_fallback,
             fallback_languages: self.options.fallback_languages.clone(),
         };
-        let mut cache = self.cache.contents.lock().expect("cache lock poisoned");
-        if let Some(cached) = cache.get(&key, self.cache.now()) {
-            let cached = cached.clone();
-            drop(cache);
-            if self.log_level == LogLevel::Debug {
-                tracing::debug!(
-                    provider = self.provider.info.id.as_str(),
-                    "food provider cache hit"
-                );
+        let cached = {
+            let mut cache = self.cache.contents.lock().expect("cache lock poisoned");
+            if let Some(cached) = cache.get_cloned(&key, self.cache.now()) {
+                Some(cached)
+            } else {
+                return CacheLookup::Miss(Box::new(PendingCacheWrite {
+                    epoch: cache.epoch(),
+                    key,
+                }));
             }
-            CacheLookup::Hit(cached)
-        } else {
-            CacheLookup::Miss(PendingCacheWrite {
-                epoch: cache.epoch(),
-                key,
-            })
+        };
+        let cached = cached.expect("cache hit present");
+        if self.log_level == LogLevel::Debug {
+            tracing::debug!(
+                provider = self.provider.meta.id.as_str(),
+                "food provider cache hit"
+            );
         }
+        CacheLookup::Hit(cached)
     }
 
     pub(crate) fn store(&self, pending: PendingCacheWrite, result: &ProviderSearchPage) {
@@ -197,6 +212,8 @@ impl<'a> CacheAccess<'a> {
         for food in &mut stored.foods {
             safe.apply(food);
         }
+        let bytes = estimate_page_bytes(&stored);
+        let stored = Shared::new(stored);
         self.cache
             .contents
             .lock()
@@ -207,8 +224,109 @@ impl<'a> CacheAccess<'a> {
                 stored,
                 self.cache.now(),
                 Some(self.ttl),
+                bytes,
             );
     }
+}
+
+fn estimate_page_bytes(page: &ProviderSearchPage) -> usize {
+    let mut total = mem::size_of::<ProviderSearchPage>()
+        + page
+            .next_cursor
+            .as_ref()
+            .map_or(0, |cursor| cursor.as_str().len());
+    for food in &page.foods {
+        total = total.saturating_add(estimate_food_bytes(food));
+    }
+    total.max(1)
+}
+
+fn estimate_food_bytes(food: &Food) -> usize {
+    let details = food.details();
+    let mut bytes = mem::size_of::<Food>()
+        + food.identity().provider_id().len()
+        + food.identity().external_id().len()
+        + food.name().len()
+        + food.provenance().source_url.as_ref().map_or(0, String::len)
+        + food.provenance().license.as_ref().map_or(0, String::len);
+    for slice in [
+        &details.brands,
+        &details.categories,
+        &details.tags,
+        &details.additives,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        bytes = bytes.saturating_add(
+            slice
+                .iter()
+                .map(|s| s.len() + mem::size_of::<String>())
+                .sum(),
+        );
+    }
+    for opt in [&details.description, &details.manufacturer]
+        .into_iter()
+        .flatten()
+    {
+        bytes = bytes.saturating_add(opt.len());
+    }
+    if let Some(nutrition) = &details.nutrition {
+        for set in nutrition.sets() {
+            bytes = bytes.saturating_add(mem::size_of_val(set));
+            bytes = bytes.saturating_add(
+                set.nutrients()
+                    .iter()
+                    .map(|(id, amount)| {
+                        id.as_str().len() + amount.unit().as_str().len() + mem::size_of_val(amount)
+                    })
+                    .sum::<usize>(),
+            );
+        }
+    }
+    if let Some(servings) = &details.servings {
+        bytes = bytes.saturating_add(
+            servings
+                .iter()
+                .map(|s| s.id().len() + s.unit().as_str().len() + mem::size_of_val(s))
+                .sum::<usize>(),
+        );
+    }
+    if let Some(ingredients) = &details.ingredients {
+        bytes = bytes.saturating_add(ingredients.text.as_ref().map_or(0, String::len));
+        if let Some(items) = &ingredients.items {
+            bytes = bytes.saturating_add(
+                items
+                    .iter()
+                    .map(|s| s.len() + mem::size_of::<String>())
+                    .sum(),
+            );
+        }
+    }
+    if let Some(localization) = &details.localization {
+        bytes = bytes.saturating_add(localization.language.as_ref().map_or(0, String::len));
+        for (lang, variant) in &localization.variants {
+            bytes = bytes
+                .saturating_add(lang.len())
+                .saturating_add(variant.name.as_ref().map_or(0, String::len))
+                .saturating_add(variant.description.as_ref().map_or(0, String::len))
+                .saturating_add(variant.ingredients_text.as_ref().map_or(0, String::len));
+        }
+    }
+    if let Some(extensions) = &details.extensions {
+        for (ns, fields) in &extensions.0 {
+            bytes = bytes.saturating_add(ns.len());
+            for (k, v) in fields {
+                bytes = bytes
+                    .saturating_add(k.len())
+                    .saturating_add(v.to_string().len());
+            }
+        }
+    }
+    if let Some(raw) = &details.raw_data {
+        bytes = bytes.saturating_add(raw.as_str().len());
+    }
+    bytes
 }
 
 pub(crate) async fn cache_or_fetch(
@@ -227,10 +345,10 @@ pub(crate) async fn cache_or_fetch(
         return fetch.await;
     };
     match cache.lookup(key) {
-        CacheLookup::Hit(result) => Ok(result),
+        CacheLookup::Hit(result) => Ok((*result).clone()),
         CacheLookup::Miss(pending) => {
             let result = fetch.await?;
-            cache.store(pending, &result);
+            cache.store(*pending, &result);
             Ok(result)
         }
     }

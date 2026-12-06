@@ -83,6 +83,7 @@ impl ProviderConfig {
             || self.defaults.provider_priorities.is_some()
             || self.defaults.ranking.is_some()
             || self.defaults.deduplicate.is_some()
+            || self.defaults.fallback.is_some()
         {
             return Err(SdkError::invalid_request(
                 InvalidRequestReason::InvalidProviderDefaults,
@@ -109,9 +110,9 @@ pub struct ProviderInfo {
     pub status: ProviderStatus,
 }
 
-#[derive(Clone)]
-pub(crate) struct RegisteredProvider {
-    pub(crate) info: ProviderInfo,
+pub(crate) struct RegisteredMeta {
+    pub(crate) id: String,
+    pub(crate) capabilities: ProviderCapabilities,
     pub(crate) defaults: QueryOptions,
     pub(crate) provider: ProviderRef,
     pub(crate) generation: u64,
@@ -120,11 +121,22 @@ pub(crate) struct RegisteredProvider {
     pub(crate) policy: Shared<ProviderPolicy>,
 }
 
+#[derive(Clone)]
+pub(crate) struct RegisteredProvider {
+    pub(crate) meta: Shared<RegisteredMeta>,
+    pub(crate) enabled: bool,
+    pub(crate) priority: i32,
+}
+
 impl RegisteredProvider {
     fn snapshot(&self) -> ProviderInfo {
-        let mut info = self.info.clone();
-        info.status = self.policy.status();
-        info
+        ProviderInfo {
+            id: self.meta.id.clone(),
+            enabled: self.enabled,
+            priority: self.priority,
+            capabilities: self.meta.capabilities,
+            status: self.meta.policy.status(),
+        }
     }
 }
 
@@ -309,6 +321,8 @@ impl OpenFoodClient {
             .map(|runtime| &runtime.config)
             .expect("open client holds its configuration");
         let policy = Shared::new(ProviderPolicy::new(
+            id.clone(),
+            client_config.log_level,
             config.resilience.unwrap_or(client_config.resilience),
             &limits,
         )?);
@@ -326,19 +340,18 @@ impl OpenFoodClient {
         state.providers.insert(
             id.clone(),
             RegisteredProvider {
-                info: ProviderInfo {
+                meta: Shared::new(RegisteredMeta {
                     id,
-                    enabled: config.enabled,
-                    priority,
                     capabilities,
-                    status: ProviderStatus::Unknown,
-                },
-                defaults: config.defaults,
-                provider,
-                generation,
-                cache_ttl: config.cache_ttl,
-                limits,
-                policy,
+                    defaults: config.defaults,
+                    provider,
+                    generation,
+                    cache_ttl: config.cache_ttl,
+                    limits,
+                    policy,
+                }),
+                enabled: config.enabled,
+                priority,
             },
         );
         state.lifecycle = ClientLifecycle::Active;
@@ -355,9 +368,9 @@ impl OpenFoodClient {
             )
         };
         if let Some(runtime) = runtime {
-            runtime.cache.clear();
+            runtime.cache.clear_provider(registration.meta.generation);
         }
-        Ok(registration.provider)
+        Ok(registration.meta.provider.clone())
     }
 
     /// Invalidate stored responses for this client, including outstanding cache writes.
@@ -391,17 +404,17 @@ impl OpenFoodClient {
     }
 
     pub fn enable_provider(&self, id: &str) -> Result<(), SdkError> {
-        self.inner.state().provider_mut(id)?.info.enabled = true;
+        self.inner.state().provider_mut(id)?.enabled = true;
         Ok(())
     }
 
     pub fn disable_provider(&self, id: &str) -> Result<(), SdkError> {
-        self.inner.state().provider_mut(id)?.info.enabled = false;
+        self.inner.state().provider_mut(id)?.enabled = false;
         Ok(())
     }
 
     pub fn set_provider_priority(&self, id: &str, priority: i32) -> Result<(), SdkError> {
-        self.inner.state().provider_mut(id)?.info.priority = priority;
+        self.inner.state().provider_mut(id)?.priority = priority;
         Ok(())
     }
 
@@ -475,10 +488,10 @@ impl Operation {
         state.ensure_open()?;
         let registered = state
             .providers
-            .get(&provider.info.id)
-            .filter(|current| current.generation == provider.generation)
+            .get(&provider.meta.id)
+            .filter(|current| current.meta.generation == provider.meta.generation)
             .ok_or_else(unknown_provider)?;
-        if !registered.info.enabled {
+        if !registered.enabled {
             return Err(SdkError::invalid_request(
                 InvalidRequestReason::DisabledProvider,
             ));

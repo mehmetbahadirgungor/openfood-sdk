@@ -24,7 +24,12 @@ async fn cancellable<T>(
     futures::pin_mut!(cancellation, attempt);
     match select(cancellation, attempt).await {
         Either::Left(_) => Err(SdkError::new(ErrorCode::Cancelled)),
-        Either::Right((result, _)) => result,
+        Either::Right((result, _)) => {
+            if token.is_cancelled() {
+                return Err(SdkError::new(ErrorCode::Cancelled));
+            }
+            result
+        }
     }
 }
 

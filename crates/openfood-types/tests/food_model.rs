@@ -1,8 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use openfood_types::{
-    DataProfile, Food, FoodField, FoodProjection, FoodType, ModelError, RawData, Serving,
-    ServingDetails, StandardNutrient, Unit,
+    DataProfile, Food, FoodDetails, FoodField, FoodIdentity, FoodProjection, FoodType,
+    LanguageFallback, Localization, LocalizedFood, ModelError, Provenance, RawData, Serving,
+    ServingDetails, StandardNutrient, Timestamp, Unit,
 };
 use serde_json::{Value, json};
 
@@ -229,4 +230,64 @@ fn explicit_fields_and_nutrients_replace_profile_and_opt_ins_are_independent() {
         assert_eq!(sets[0]["nutrients"]["protein"]["value"].as_f64(), Some(0.0));
         assert_eq!(sets[2]["nutrients"], Value::Object(serde_json::Map::new()));
     }
+}
+
+#[test]
+fn language_selection_preserves_unlocalized_fields_on_original_fallback_and_matches_bcp47() {
+    let mut food: Food = serde_json::from_str(FOOD).unwrap();
+    assert!(food.select_language("fr", &[], LanguageFallback::Original));
+    assert_eq!(food.name(), "Boisson à l’avoine");
+    assert_eq!(
+        food.details().description.as_deref(),
+        Some("A synthetic fixture for model compatibility")
+    );
+    assert_eq!(
+        food.details()
+            .ingredients
+            .as_ref()
+            .unwrap()
+            .items
+            .as_deref(),
+        Some(&["Water".to_owned(), "oats".to_owned()][..])
+    );
+
+    let mut strict_food: Food = serde_json::from_str(FOOD).unwrap();
+    assert!(strict_food.select_language("fr", &[], LanguageFallback::None));
+    assert_eq!(strict_food.name(), "Boisson à l’avoine");
+    assert_eq!(strict_food.details().description, None);
+    assert_eq!(strict_food.details().ingredients, None);
+
+    let mut regional = Food::new(
+        FoodIdentity::new("fixture", "001", None).unwrap(),
+        "Oat drink",
+        Provenance::new(Timestamp::UNIX_EPOCH),
+        FoodDetails {
+            localization: Some(Localization {
+                language: Some("fr-FR".into()),
+                variants: BTreeMap::from([
+                    (
+                        "en-US".into(),
+                        LocalizedFood {
+                            name: Some("American oat drink".into()),
+                            ..LocalizedFood::default()
+                        },
+                    ),
+                    (
+                        "zh-Hant".into(),
+                        LocalizedFood {
+                            name: Some("燕麥飲".into()),
+                            ..LocalizedFood::default()
+                        },
+                    ),
+                ]),
+            }),
+            ..FoodDetails::default()
+        },
+    )
+    .unwrap();
+    assert!(regional.select_language("en", &[], LanguageFallback::None));
+    assert_eq!(regional.name(), "American oat drink");
+
+    assert!(regional.select_language("zh-Hant-TW", &[], LanguageFallback::None));
+    assert_eq!(regional.name(), "燕麥飲");
 }

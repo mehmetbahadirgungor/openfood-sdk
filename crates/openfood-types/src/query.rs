@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{InvalidRequestReason, SdkError};
+use crate::error::{ErrorCode, InvalidRequestReason, SdkError};
 use crate::identity::is_valid_text;
 use crate::{DataProfile, FoodField, Gtin, NutrientId};
 
@@ -31,6 +31,103 @@ pub enum LanguageFallback {
     Original,
     /// Disable language fallback.
     None,
+}
+
+/// Provider failure categories that can trigger fallback when enabled.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum FallbackTrigger {
+    Network,
+    Timeout,
+    RateLimit,
+    ProviderUnavailable,
+    Authentication,
+    UnsupportedOperation,
+    Parse,
+}
+
+impl FallbackTrigger {
+    pub const DEFAULT: &'static [Self] = &[
+        Self::Network,
+        Self::Timeout,
+        Self::RateLimit,
+        Self::ProviderUnavailable,
+    ];
+
+    pub const fn matches(self, code: ErrorCode) -> bool {
+        matches!(
+            (self, code),
+            (Self::Network, ErrorCode::Network)
+                | (Self::Timeout, ErrorCode::Timeout)
+                | (Self::RateLimit, ErrorCode::RateLimit)
+                | (Self::ProviderUnavailable, ErrorCode::ProviderUnavailable)
+                | (Self::Authentication, ErrorCode::Authentication)
+                | (Self::UnsupportedOperation, ErrorCode::UnsupportedOperation)
+                | (Self::Parse, ErrorCode::Parse)
+        )
+    }
+}
+
+/// Configurable alternative-provider fallback when primary providers fail.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FallbackConfig {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub providers: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub triggers: Option<BTreeSet<FallbackTrigger>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_attempts: Option<u32>,
+}
+
+impl FallbackConfig {
+    pub fn enabled() -> Self {
+        Self {
+            enabled: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn with_providers(mut self, providers: impl IntoIterator<Item = String>) -> Self {
+        self.providers = Some(providers.into_iter().collect());
+        self
+    }
+
+    pub fn validate(&self) -> Result<(), SdkError> {
+        if let Some(providers) = &self.providers {
+            let mut seen = BTreeSet::new();
+            for provider in providers {
+                if !is_valid_text(provider) {
+                    return Err(SdkError::invalid_request(
+                        InvalidRequestReason::InvalidProviderId,
+                    ));
+                }
+                if !seen.insert(provider) {
+                    return Err(SdkError::invalid_request(
+                        InvalidRequestReason::DuplicateProvider,
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn matches_error(&self, code: ErrorCode) -> bool {
+        if matches!(
+            code,
+            ErrorCode::Cancelled | ErrorCode::ClientClosed | ErrorCode::InvalidRequest
+        ) {
+            return false;
+        }
+        match &self.triggers {
+            Some(triggers) => triggers.iter().any(|trigger| trigger.matches(code)),
+            None => FallbackTrigger::DEFAULT
+                .iter()
+                .any(|trigger| trigger.matches(code)),
+        }
+    }
 }
 
 /// Search predicates are applied only where the selected provider supports them.
@@ -83,10 +180,8 @@ pub struct QueryOptions {
     pub deduplicate: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bypass_cache: Option<bool>,
-}
-
-fn is_blank(input: &str) -> bool {
-    input.trim().is_empty()
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<FallbackConfig>,
 }
 
 impl QueryOptions {
@@ -138,16 +233,23 @@ impl QueryOptions {
                 }
             }
         }
-        if self.country.as_deref().is_some_and(is_blank) {
+        if self
+            .country
+            .as_deref()
+            .is_some_and(|country| !is_valid_text(country))
+        {
             return Err(SdkError::invalid_request(EmptyCountry));
         }
         if let Some(filters) = &self.filters
             && [&filters.brand, &filters.category, &filters.country]
                 .into_iter()
                 .filter_map(Option::as_deref)
-                .any(is_blank)
+                .any(|value| !is_valid_text(value))
         {
             return Err(SdkError::invalid_request(EmptyFilter));
+        }
+        if let Some(fallback) = &self.fallback {
+            fallback.validate()?;
         }
         Ok(())
     }
@@ -181,7 +283,7 @@ pub struct SearchRequest {
 
 impl SearchRequest {
     pub fn validate(&self) -> Result<(), SdkError> {
-        if is_blank(&self.query) {
+        if !is_valid_text(&self.query) {
             return Err(SdkError::invalid_request(InvalidRequestReason::EmptyQuery));
         }
         self.options.validate()
@@ -317,13 +419,29 @@ mod tests {
                 DuplicateFallbackLanguage,
             ),
             (json!({ "country": "\t" }), EmptyCountry),
+            (json!({ "country": "US\n" }), EmptyCountry),
             (json!({ "filters": { "country": "" } }), EmptyFilter),
+            (json!({ "filters": { "brand": "x\0y" } }), EmptyFilter),
+            (
+                json!({ "fallback": { "enabled": true, "providers": [" "] } }),
+                InvalidProviderId,
+            ),
+            (
+                json!({ "fallback": { "enabled": true, "providers": ["a", "a"] } }),
+                DuplicateProvider,
+            ),
         ];
 
         for (wire, reason) in cases {
             let options: QueryOptions = serde_json::from_value(wire).unwrap();
             assert_eq!(options.validate(), Err(SdkError::invalid_request(reason)));
         }
+        let query_ctrl: SearchRequest =
+            serde_json::from_value(json!({ "query": "oats\n" })).unwrap();
+        assert_eq!(
+            query_ctrl.validate(),
+            Err(SdkError::invalid_request(EmptyQuery))
+        );
     }
 
     #[test]

@@ -28,6 +28,9 @@ pub trait HttpTransport: ProviderPlatform {
 /// The default response-body cap for one provider HTTP attempt.
 pub const DEFAULT_MAX_RESPONSE_BYTES: NonZeroUsize = NonZeroUsize::new(4 * 1024 * 1024).unwrap();
 
+/// Maximum upstream `Retry-After` deferral honored by the SDK.
+pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(3_600);
+
 /// A validated HTTPS request. Header values, body, and URL are absent from its debug formatting.
 #[derive(Clone)]
 pub struct HttpRequest {
@@ -177,10 +180,7 @@ impl HttpResponse {
             _ => ErrorCode::Parse,
         };
         let retry_after_millis = self
-            .headers
-            .get("retry-after")
-            .and_then(|value| value.to_str().ok())
-            .and_then(parse_retry_after)
+            .retry_after()
             .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX));
         Some(SdkError::with_details(
             code,
@@ -190,6 +190,13 @@ impl HttpResponse {
                 ..ErrorDetails::default()
             },
         ))
+    }
+
+    pub fn retry_after(&self) -> Option<Duration> {
+        self.headers
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_retry_after)
     }
 
     pub fn headers(&self) -> &HeaderMap {
@@ -211,8 +218,12 @@ impl HttpResponse {
 
 fn parse_retry_after(value: &str) -> Option<Duration> {
     let value = value.trim();
-    if let Ok(seconds) = value.parse() {
-        return Some(Duration::from_secs(seconds));
+    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        let duration = value
+            .parse::<u64>()
+            .map(Duration::from_secs)
+            .unwrap_or(MAX_RETRY_AFTER);
+        return Some(duration.min(MAX_RETRY_AFTER));
     }
     let target = httpdate::parse_http_date(value)
         .ok()?
@@ -221,7 +232,7 @@ fn parse_retry_after(value: &str) -> Option<Duration> {
     let now = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .ok()?;
-    Some(target.saturating_sub(now))
+    Some(target.saturating_sub(now).min(MAX_RETRY_AFTER))
 }
 
 impl fmt::Debug for HttpResponse {
@@ -325,6 +336,7 @@ mod tests {
             );
             let result = response.status_error();
             assert_eq!(result.as_ref().map(SdkError::code), code);
+            assert_eq!(response.retry_after(), Some(Duration::from_secs(7)));
             if let Some(failure) = result {
                 assert_eq!(failure.details().http_status, Some(status));
                 assert_eq!(failure.details().retry_after_millis, Some(7_000));
@@ -335,6 +347,16 @@ mod tests {
             parse_retry_after(" Thu, 01 Jan 1970 00:00:00 GMT "),
             Some(Duration::ZERO)
         );
+        assert_eq!(parse_retry_after("999999999"), Some(MAX_RETRY_AFTER));
+        assert_eq!(
+            parse_retry_after("99999999999999999999999"),
+            Some(MAX_RETRY_AFTER)
+        );
+        assert_eq!(
+            parse_retry_after("Thu, 31 Dec 2099 23:59:59 GMT"),
+            Some(MAX_RETRY_AFTER)
+        );
+        assert_eq!(parse_retry_after("+5"), None);
         assert_eq!(parse_retry_after("invalid"), None);
     }
 }

@@ -86,21 +86,23 @@ impl Food {
         let Some(localized) = &mut self.details.localization else {
             return fallback != LanguageFallback::None;
         };
-        let languages = std::iter::once(preferred)
+        let candidates = std::iter::once(preferred)
             .chain(alternatives.iter().map(String::as_str))
             .flat_map(|tag| {
-                std::iter::once(tag).chain(tag.split_once('-').map(|(primary, _)| primary))
+                std::iter::successors(Some(tag), |current| {
+                    current.rsplit_once('-').map(|(prefix, _)| prefix)
+                })
             });
-        for language in languages {
-            if localized
-                .language
-                .as_deref()
-                .is_some_and(|actual| actual.eq_ignore_ascii_case(language))
-            {
+        for language in candidates {
+            if localized.language.as_deref().is_some_and(|actual| {
+                actual.eq_ignore_ascii_case(language) || matches_prefix(actual, language)
+            }) {
                 return true;
             }
-            let Some((actual, variant, name)) =
-                localized.variants.iter().find_map(|(actual, value)| {
+            let selected = localized
+                .variants
+                .iter()
+                .find_map(|(actual, value)| {
                     let name = value
                         .name
                         .as_ref()
@@ -109,7 +111,17 @@ impl Food {
                         .eq_ignore_ascii_case(language)
                         .then(|| (actual.clone(), value.clone(), name.clone()))
                 })
-            else {
+                .or_else(|| {
+                    localized.variants.iter().find_map(|(actual, value)| {
+                        let name = value
+                            .name
+                            .as_ref()
+                            .filter(|name| crate::identity::is_valid_text(name))?;
+                        matches_prefix(actual, language)
+                            .then(|| (actual.clone(), value.clone(), name.clone()))
+                    })
+                });
+            let Some((actual, variant, name)) = selected else {
                 continue;
             };
             if let Some(original) = localized.language.replace(actual) {
@@ -127,11 +139,23 @@ impl Food {
                     });
             }
             self.name = name;
-            self.details.description = variant.description;
-            self.details.ingredients = variant.ingredients_text.map(|text| Ingredients {
-                text: Some(text),
-                items: None,
-            });
+            if fallback == LanguageFallback::None {
+                self.details.description = variant.description;
+                self.details.ingredients = variant.ingredients_text.map(|text| Ingredients {
+                    text: Some(text),
+                    items: None,
+                });
+            } else {
+                if let Some(description) = variant.description {
+                    self.details.description = Some(description);
+                }
+                if let Some(ingredients_text) = variant.ingredients_text {
+                    self.details.ingredients = Some(Ingredients {
+                        text: Some(ingredients_text),
+                        items: None,
+                    });
+                }
+            }
             return true;
         }
         fallback != LanguageFallback::None
@@ -140,6 +164,12 @@ impl Food {
     pub(crate) fn details_mut(&mut self) -> &mut FoodDetails {
         &mut self.details
     }
+}
+
+fn matches_prefix(actual: &str, candidate: &str) -> bool {
+    actual.len() > candidate.len()
+        && actual.as_bytes()[candidate.len()] == b'-'
+        && actual[..candidate.len()].eq_ignore_ascii_case(candidate)
 }
 
 #[derive(Deserialize)]

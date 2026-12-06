@@ -4,7 +4,7 @@ use std::{
     collections::BTreeMap,
     num::NonZeroU32,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
@@ -12,8 +12,8 @@ use std::{
 
 use futures::executor::block_on;
 use openfood_core::{
-    CircuitBreakerConfig, ClientConfig, OpenFoodClient, ProviderStatus, ResilienceConfig,
-    RetryConfig,
+    CircuitBreakerConfig, ClientConfig, LogLevel, OpenFoodClient, ProviderConfig, ProviderStatus,
+    RateLimit, ResilienceConfig, RetryConfig,
 };
 use openfood_provider::{
     CancellationToken, FoodProvider, HttpRequest, HttpResponse, HttpTransport,
@@ -493,4 +493,248 @@ fn shared_http_respects_upstreams_report_of_exhausted_quota() {
         ErrorCode::RateLimit
     );
     assert_eq!(attempts.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn custom_shared_http_provider_with_single_attempt_quota_is_not_double_charged() {
+    struct CustomHttpProvider;
+    #[async_trait]
+    impl FoodProvider for CustomHttpProvider {
+        fn id(&self) -> &str {
+            "custom_http"
+        }
+        fn capabilities(&self) -> ProviderCapabilities {
+            ProviderCapabilities {
+                id_lookup: true,
+                ..ProviderCapabilities::default()
+            }
+        }
+        async fn get_by_id(
+            &self,
+            id: &str,
+            options: &ProviderOptions,
+        ) -> Result<Option<Food>, SdkError> {
+            let response = options
+                .transport
+                .as_ref()
+                .unwrap()
+                .send(
+                    HttpRequest::new(
+                        Method::GET,
+                        Url::parse("https://example.test/item").unwrap(),
+                    )
+                    .unwrap(),
+                    &options.cancellation,
+                )
+                .await?;
+            assert_eq!(response.status(), StatusCode::OK);
+            Ok(Some(
+                Food::new(
+                    FoodIdentity::new("custom_http", id, None).unwrap(),
+                    "Oats",
+                    Provenance::new(Timestamp::UNIX_EPOCH),
+                    FoodDetails::default(),
+                )
+                .unwrap(),
+            ))
+        }
+    }
+
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let transport = Arc::new(FixtureTransport {
+        calls: attempts.clone(),
+        statuses: vec![StatusCode::OK],
+        retry_after: None,
+        remaining: None,
+    });
+    let resilience = ResilienceConfig::new(
+        Duration::from_secs(1),
+        RetryConfig::disabled(),
+        CircuitBreakerConfig::default(),
+        Some(RateLimit::new(1, Duration::from_secs(20)).unwrap()),
+    )
+    .unwrap();
+    let client = OpenFoodClient::with_providers(
+        ClientConfig {
+            transport: Some(transport),
+            resilience,
+            ..ClientConfig::default()
+        },
+        [Arc::new(CustomHttpProvider) as ProviderRef],
+    )
+    .unwrap();
+    let result = block_on(client.get_by_id(
+        IdRequest {
+            provider_id: "custom_http".into(),
+            external_id: "1".into(),
+            options: QueryOptions::default(),
+        },
+        &CancellationToken::new(),
+    ))
+    .unwrap();
+    assert_eq!(result.items().len(), 1);
+    assert_eq!(attempts.load(Ordering::Relaxed), 1);
+
+    // Second request immediately hits the 1-per-20s quota.
+    let second = block_on(client.get_by_id(
+        IdRequest {
+            provider_id: "custom_http".into(),
+            external_id: "2".into(),
+            options: QueryOptions::default(),
+        },
+        &CancellationToken::new(),
+    ))
+    .unwrap();
+    assert_eq!(
+        second.provider_results()[0]
+            .outcome()
+            .error()
+            .unwrap()
+            .code(),
+        ErrorCode::RateLimit
+    );
+}
+
+#[test]
+fn remaining_quota_on_200_honors_retry_after_and_remove_provider_scopes_cache() {
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let transport = Arc::new(FixtureTransport {
+        calls: attempts.clone(),
+        statuses: vec![StatusCode::OK],
+        retry_after: Some("999999999"),
+        remaining: Some("0"),
+    });
+    let (client, _) = client(
+        ClientConfig {
+            transport: Some(transport),
+            resilience: quality(Duration::from_secs(1), 0, 5),
+            ..ClientConfig::default()
+        },
+        Mode::HttpRead,
+        None,
+    );
+    assert_eq!(
+        lookup(&client, "1", QueryOptions::default()).items().len(),
+        1
+    );
+    let blocked = lookup(&client, "2", QueryOptions::default());
+    let err = blocked.provider_results()[0].outcome().error().unwrap();
+    assert_eq!(err.code(), ErrorCode::RateLimit);
+    assert!(
+        err.details().retry_after_millis.unwrap() <= 3_600_000,
+        "clamped retry_after exceeded ceiling"
+    );
+
+    // O-04: Removing one provider leaves another provider's cached responses intact.
+    let calls_a = Arc::new(AtomicUsize::new(0));
+    let calls_b = Arc::new(AtomicUsize::new(0));
+    struct SimpleLocal(&'static str, Arc<AtomicUsize>);
+    #[async_trait]
+    impl FoodProvider for SimpleLocal {
+        fn id(&self) -> &str {
+            self.0
+        }
+        fn capabilities(&self) -> ProviderCapabilities {
+            ProviderCapabilities {
+                id_lookup: true,
+                restrictions: ProviderRestrictions {
+                    allow_caching: true,
+                    ..ProviderRestrictions::default()
+                },
+                ..ProviderCapabilities::default()
+            }
+        }
+        async fn get_by_id(&self, id: &str, _: &ProviderOptions) -> Result<Option<Food>, SdkError> {
+            self.1.fetch_add(1, Ordering::Relaxed);
+            Ok(Some(
+                Food::new(
+                    FoodIdentity::new(self.0, id, None).unwrap(),
+                    "Oats",
+                    Provenance::new(Timestamp::UNIX_EPOCH),
+                    FoodDetails::default(),
+                )
+                .unwrap(),
+            ))
+        }
+    }
+    let multi = OpenFoodClient::with_providers(
+        ClientConfig::default(),
+        [
+            Arc::new(SimpleLocal("a", calls_a.clone())) as ProviderRef,
+            Arc::new(SimpleLocal("b", calls_b.clone())) as ProviderRef,
+        ],
+    )
+    .unwrap();
+    for id in ["a", "b"] {
+        block_on(multi.get_by_id(
+            IdRequest {
+                provider_id: id.into(),
+                external_id: "1".into(),
+                options: QueryOptions::default(),
+            },
+            &CancellationToken::new(),
+        ))
+        .unwrap();
+    }
+    multi.remove_provider("a").unwrap();
+    block_on(multi.get_by_id(
+        IdRequest {
+            provider_id: "b".into(),
+            external_id: "1".into(),
+            options: QueryOptions::default(),
+        },
+        &CancellationToken::new(),
+    ))
+    .unwrap();
+    assert_eq!(calls_a.load(Ordering::Relaxed), 1);
+    assert_eq!(calls_b.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn tracing_diagnostics_emit_redacted_circuit_retry_and_selection_events() {
+    #[derive(Default)]
+    struct Capture(Mutex<Vec<String>>);
+    struct Visitor<'a>(&'a mut String);
+    impl tracing::field::Visit for Visitor<'_> {
+        fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+            use std::fmt::Write;
+            let _ = write!(self.0, "{}={:?} ", field.name(), value);
+        }
+    }
+    impl tracing::Subscriber for Capture {
+        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            let mut line = String::new();
+            event.record(&mut Visitor(&mut line));
+            self.0.lock().unwrap().push(line);
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    let subscriber = Arc::new(Capture::default());
+    let _guard = tracing::subscriber::set_default(subscriber.clone());
+    let (client, _) = client(
+        ClientConfig {
+            resilience: quality(Duration::from_secs(1), 1, 1),
+            log_level: LogLevel::Debug,
+            ..ClientConfig::default()
+        },
+        Mode::Fails,
+        None,
+    );
+    let _ = lookup(&client, "secret-item-id-999", QueryOptions::default());
+    let logs = subscriber.0.lock().unwrap().join("\n");
+    assert!(logs.contains("food provider selected"));
+    assert!(logs.contains("retrying food provider call"));
+    assert!(logs.contains("provider circuit opened"));
+    assert!(!logs.contains("secret-item-id-999"));
+    let _ = ProviderConfig::default();
 }

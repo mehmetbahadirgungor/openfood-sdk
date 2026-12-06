@@ -1,7 +1,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     num::{NonZeroU32, NonZeroUsize},
     sync::{Arc, Mutex},
 };
@@ -16,9 +16,11 @@ use openfood_provider::{
     ProviderSearchPage, ProviderSearchRequest, async_trait,
 };
 use openfood_types::{
-    BarcodeRequest, BatchItem, BatchItemOutcome, BatchRequest, DataProfile, ErrorCode, Food,
-    FoodDetails, FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Provenance, ProviderOutcome,
-    QueryOptions, RankingStrategy, RawData, SdkError, SearchFilters, SearchRequest, Timestamp,
+    BarcodeRequest, BatchItem, BatchItemOutcome, BatchRequest, DataProfile, ErrorCode,
+    FallbackConfig, FallbackTrigger, Food, FoodDetails, FoodField, FoodIdentity, Gtin, IdRequest,
+    InvalidRequestReason, LanguageFallback, Localization, LocalizedFood, Provenance,
+    ProviderOutcome, QueryOptions, RankingStrategy, RawData, SdkError, SearchFilters,
+    SearchRequest, Timestamp,
 };
 
 type Calls = Arc<Mutex<Vec<String>>>;
@@ -891,4 +893,469 @@ fn cancellation_and_close_interrupt_async_ranking_and_release_the_ranker() {
             assert_eq!(client.lifecycle(), ClientLifecycle::Closed);
         }
     });
+}
+
+type SearchOutcomeFn = Box<
+    dyn Fn(&ProviderSearchRequest, &ProviderOptions) -> Result<ProviderSearchPage, SdkError>
+        + Send
+        + Sync,
+>;
+type BarcodeOutcomeFn =
+    Box<dyn Fn(&Gtin, &ProviderOptions) -> Result<ProviderBarcodeResult, SdkError> + Send + Sync>;
+
+struct CustomBehavior {
+    id: &'static str,
+    capabilities: ProviderCapabilities,
+    calls: Calls,
+    search_outcome: SearchOutcomeFn,
+    barcode_outcome: BarcodeOutcomeFn,
+}
+
+#[async_trait]
+impl FoodProvider for CustomBehavior {
+    fn id(&self) -> &str {
+        self.id
+    }
+
+    fn capabilities(&self) -> ProviderCapabilities {
+        self.capabilities
+    }
+
+    async fn search(
+        &self,
+        request: &ProviderSearchRequest,
+        options: &ProviderOptions,
+    ) -> Result<ProviderSearchPage, SdkError> {
+        self.calls.lock().unwrap().push(format!(
+            "search:{}",
+            options.projection.includes(FoodField::Localization)
+        ));
+        (self.search_outcome)(request, options)
+    }
+
+    async fn get_by_barcode(
+        &self,
+        gtin: &Gtin,
+        options: &ProviderOptions,
+    ) -> Result<ProviderBarcodeResult, SdkError> {
+        self.calls.lock().unwrap().push("barcode".into());
+        (self.barcode_outcome)(gtin, options)
+    }
+
+    async fn get_by_id(
+        &self,
+        _external_id: &str,
+        _options: &ProviderOptions,
+    ) -> Result<Option<Food>, SdkError> {
+        self.calls.lock().unwrap().push("id".into());
+        Err(SdkError::new(ErrorCode::ProviderUnavailable))
+    }
+}
+
+fn custom_food(provider: &str, id: &str, name: &str, fr_name: Option<&str>) -> Food {
+    let mut details = FoodDetails {
+        brands: Some(vec!["Brand".into()]),
+        description: Some("Detailed description".into()),
+        tags: Some(vec!["tag".into()]),
+        ..FoodDetails::default()
+    };
+    if let Some(fr_name) = fr_name {
+        details.localization = Some(Localization {
+            language: Some("en".into()),
+            variants: BTreeMap::from([(
+                "fr".into(),
+                LocalizedFood {
+                    name: Some(fr_name.into()),
+                    ..LocalizedFood::default()
+                },
+            )]),
+        });
+    }
+    Food::new(
+        FoodIdentity::new(provider, id, Some(gtin())).unwrap(),
+        name,
+        Provenance::new(Timestamp::UNIX_EPOCH),
+        details,
+    )
+    .unwrap()
+}
+
+#[test]
+fn configurable_fallback_handles_triggers_ordering_caps_and_non_fallback_operations() {
+    let make_provider = |id: &'static str, code: Option<ErrorCode>, supports_search: bool| {
+        let calls = Calls::default();
+        let mut caps = ProviderCapabilities {
+            text_search: supports_search,
+            barcode_lookup: true,
+            id_lookup: true,
+            pagination: true,
+            ..ProviderCapabilities::default()
+        };
+        if !supports_search {
+            caps.text_search = false;
+        }
+        let provider: ProviderRef = Arc::new(CustomBehavior {
+            id,
+            capabilities: caps,
+            calls: calls.clone(),
+            search_outcome: Box::new(move |_, _| match code {
+                Some(err) => Err(SdkError::new(err)),
+                None => Ok(ProviderSearchPage {
+                    foods: vec![custom_food(id, "1", "Oats", None)],
+                    total_count: Some(1),
+                    next_cursor: None,
+                    partial_error: None,
+                }),
+            }),
+            barcode_outcome: Box::new(move |_, _| match code {
+                Some(err) => Err(SdkError::new(err)),
+                None => Ok(ProviderBarcodeResult {
+                    foods: vec![custom_food(id, "1", "Oats", None)],
+                    partial_error: None,
+                }),
+            }),
+        });
+        (provider, calls)
+    };
+
+    let (primary, p_calls) = make_provider("primary", Some(ErrorCode::ProviderUnavailable), true);
+    let (alt_low, low_calls) = make_provider("alt_low", None, true);
+    let (alt_high, high_calls) = make_provider("alt_high", None, true);
+    let (auth_fail, auth_calls) = make_provider("auth_fail", Some(ErrorCode::Authentication), true);
+    let (unsupported, _) = make_provider("unsupported", None, false);
+    let (empty_ok, empty_calls) = {
+        let calls = Calls::default();
+        let provider: ProviderRef = Arc::new(CustomBehavior {
+            id: "empty_ok",
+            capabilities: ProviderCapabilities {
+                text_search: true,
+                ..ProviderCapabilities::default()
+            },
+            calls: calls.clone(),
+            search_outcome: Box::new(|_, _| Ok(ProviderSearchPage::default())),
+            barcode_outcome: Box::new(|_, _| Ok(ProviderBarcodeResult::default())),
+        });
+        (provider, calls)
+    };
+
+    let client = OpenFoodClient::new(ClientConfig::default()).unwrap();
+    for (provider, priority) in [
+        (primary, 100),
+        (alt_low, 1),
+        (alt_high, 50),
+        (auth_fail, -20),
+        (unsupported, -30),
+        (empty_ok, -10),
+    ] {
+        client
+            .register_provider_with_config(
+                provider,
+                ProviderConfig {
+                    priority: Some(priority),
+                    ..ProviderConfig::default()
+                },
+            )
+            .unwrap();
+    }
+
+    let token = CancellationToken::new();
+
+    // 1. Default: no fallback on explicit single provider.
+    let no_fb = block_on(client.search(
+        search(QueryOptions {
+            providers: Some(vec!["primary".into()]),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert!(no_fb.result().items().is_empty());
+    assert!(low_calls.lock().unwrap().is_empty());
+    assert!(high_calls.lock().unwrap().is_empty());
+
+    // 2. Fallback enabled: chooses highest-priority alternative (alt_high) and stops.
+    let priority_fb = block_on(client.search(
+        search(QueryOptions {
+            providers: Some(vec!["primary".into()]),
+            fallback: Some(FallbackConfig::enabled()),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert_eq!(priority_fb.result().items().len(), 1);
+    assert_eq!(
+        priority_fb.result().items()[0]
+            .primary()
+            .identity()
+            .provider_id(),
+        "alt_high"
+    );
+    assert_eq!(high_calls.lock().unwrap().len(), 1);
+    assert!(low_calls.lock().unwrap().is_empty());
+
+    // 3. Explicit fallback provider order + max_attempts.
+    let ordered_fb = block_on(client.search(
+        search(QueryOptions {
+            providers: Some(vec!["primary".into()]),
+            fallback: Some(FallbackConfig {
+                enabled: true,
+                providers: Some(vec!["alt_low".into(), "alt_high".into()]),
+                max_attempts: Some(1),
+                ..FallbackConfig::default()
+            }),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert_eq!(
+        ordered_fb.result().items()[0]
+            .primary()
+            .identity()
+            .provider_id(),
+        "alt_low"
+    );
+    assert_eq!(low_calls.lock().unwrap().len(), 1);
+    assert_eq!(high_calls.lock().unwrap().len(), 1);
+
+    // 4. Empty success does NOT trigger fallback.
+    let empty_res = block_on(client.search(
+        search(QueryOptions {
+            providers: Some(vec!["empty_ok".into()]),
+            fallback: Some(FallbackConfig::enabled()),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert!(empty_res.result().items().is_empty());
+    assert_eq!(empty_calls.lock().unwrap().len(), 1);
+    assert_eq!(high_calls.lock().unwrap().len(), 1);
+
+    // 5. Authentication does NOT trigger default fallback, DOES trigger when explicitly listed.
+    let auth_no_fb = block_on(client.search(
+        search(QueryOptions {
+            providers: Some(vec!["auth_fail".into()]),
+            fallback: Some(FallbackConfig::enabled()),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert!(auth_no_fb.result().items().is_empty());
+    assert_eq!(auth_calls.lock().unwrap().len(), 1);
+    assert_eq!(high_calls.lock().unwrap().len(), 1);
+
+    let auth_with_trigger = block_on(client.search(
+        search(QueryOptions {
+            providers: Some(vec!["auth_fail".into()]),
+            fallback: Some(FallbackConfig {
+                enabled: true,
+                triggers: Some(BTreeSet::from([FallbackTrigger::Authentication])),
+                ..FallbackConfig::default()
+            }),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert_eq!(auth_with_trigger.result().items().len(), 1);
+    assert_eq!(high_calls.lock().unwrap().len(), 2);
+
+    // 6. Explicit unsupported provider with UnsupportedOperation trigger falls back.
+    let unsupported_fb = block_on(client.search(
+        search(QueryOptions {
+            providers: Some(vec!["unsupported".into()]),
+            fallback: Some(FallbackConfig {
+                enabled: true,
+                providers: Some(vec!["alt_low".into()]),
+                triggers: Some(BTreeSet::from([FallbackTrigger::UnsupportedOperation])),
+                max_attempts: None,
+            }),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert_eq!(
+        unsupported_fb.result().items()[0]
+            .primary()
+            .identity()
+            .provider_id(),
+        "alt_low"
+    );
+
+    // 7. Barcode lookup falls back; get_by_id never falls back.
+    let barcode_fb = block_on(client.get_by_barcode(
+        BarcodeRequest {
+            gtin: gtin(),
+            options: QueryOptions {
+                providers: Some(vec!["primary".into()]),
+                fallback: Some(FallbackConfig::enabled()),
+                ..QueryOptions::default()
+            },
+        },
+        &token,
+    ))
+    .unwrap();
+    assert_eq!(
+        barcode_fb.items()[0].primary().identity().provider_id(),
+        "alt_high"
+    );
+    let id_no_fb = block_on(client.get_by_id(
+        IdRequest {
+            provider_id: "primary".into(),
+            external_id: "1".into(),
+            options: QueryOptions {
+                fallback: Some(FallbackConfig::enabled()),
+                ..QueryOptions::default()
+            },
+        },
+        &token,
+    ))
+    .unwrap();
+    assert!(id_no_fb.items().is_empty());
+    let _ = p_calls.lock().unwrap().len();
+}
+
+#[test]
+fn basic_profile_retains_localization_for_selection_and_profile_overrides_lower_fields() {
+    let calls = Calls::default();
+    let provider: ProviderRef = Arc::new(CustomBehavior {
+        id: "upstream",
+        capabilities: ProviderCapabilities {
+            text_search: true,
+            upstream_field_selection: true,
+            localization: LocalizationCapabilities {
+                language: true,
+                country: false,
+            },
+            ..ProviderCapabilities::default()
+        },
+        calls: calls.clone(),
+        search_outcome: Box::new(|_, options| {
+            let mut food = custom_food("upstream", "1", "Oats", Some("Avoine"));
+            options.projection.apply(&mut food);
+            Ok(ProviderSearchPage {
+                foods: vec![food],
+                total_count: Some(1),
+                next_cursor: None,
+                partial_error: None,
+            })
+        }),
+        barcode_outcome: Box::new(|_, _| Ok(ProviderBarcodeResult::default())),
+    });
+
+    let client = OpenFoodClient::with_providers(
+        ClientConfig {
+            defaults: QueryOptions {
+                profile: Some(DataProfile::Custom),
+                fields: Some(BTreeSet::from([FoodField::Tags])),
+                ..QueryOptions::default()
+            },
+            ..ClientConfig::default()
+        },
+        [provider],
+    )
+    .unwrap();
+
+    // H-09: Basic + language + LanguageFallback::None still receives Localization upstream,
+    // selects "fr", and strips Localization from the returned Food.
+    // M-04: Request profile=Nutrition overrides inherited ClientConfig.defaults.fields (Tags).
+    let basic_page = block_on(client.search(
+        search(QueryOptions {
+            profile: Some(DataProfile::Basic),
+            language: Some("fr".into()),
+            language_fallback: Some(LanguageFallback::None),
+            ..QueryOptions::default()
+        }),
+        &CancellationToken::new(),
+    ))
+    .unwrap();
+    let basic_item = basic_page.result().items()[0].primary();
+    assert_eq!(basic_item.name(), "Avoine");
+    assert!(basic_item.details().localization.is_none());
+    assert!(basic_item.details().tags.is_none());
+
+    let page = block_on(client.search(
+        search(QueryOptions {
+            profile: Some(DataProfile::Nutrition),
+            language: Some("fr".into()),
+            language_fallback: Some(LanguageFallback::None),
+            ..QueryOptions::default()
+        }),
+        &CancellationToken::new(),
+    ))
+    .unwrap();
+    let item = page.result().items()[0].primary();
+    assert_eq!(item.name(), "Avoine");
+    assert!(item.details().localization.is_none());
+    assert!(item.details().tags.is_none());
+    assert_eq!(
+        calls.lock().unwrap().as_slice(),
+        ["search:true", "search:true"]
+    );
+}
+
+#[test]
+fn multi_provider_page_two_omits_surviving_provider_total_count() {
+    let one_page: ProviderRef = Arc::new(CustomBehavior {
+        id: "one_page",
+        capabilities: ProviderCapabilities {
+            text_search: true,
+            pagination: true,
+            ..ProviderCapabilities::default()
+        },
+        calls: Calls::default(),
+        search_outcome: Box::new(|_, _| {
+            Ok(ProviderSearchPage {
+                foods: vec![custom_food("one_page", "1", "Oats", None)],
+                total_count: Some(1),
+                next_cursor: None,
+                partial_error: None,
+            })
+        }),
+        barcode_outcome: Box::new(|_, _| Ok(ProviderBarcodeResult::default())),
+    });
+    let two_pages: ProviderRef = Arc::new(CustomBehavior {
+        id: "two_pages",
+        capabilities: ProviderCapabilities {
+            text_search: true,
+            pagination: true,
+            ..ProviderCapabilities::default()
+        },
+        calls: Calls::default(),
+        search_outcome: Box::new(|req, _| {
+            let page = req.cursor.is_none();
+            Ok(ProviderSearchPage {
+                foods: vec![custom_food(
+                    "two_pages",
+                    if page { "1" } else { "2" },
+                    "Oats",
+                    None,
+                )],
+                total_count: Some(2),
+                next_cursor: page.then(|| ProviderCursor::new("2")),
+                partial_error: None,
+            })
+        }),
+        barcode_outcome: Box::new(|_, _| Ok(ProviderBarcodeResult::default())),
+    });
+
+    let client =
+        OpenFoodClient::with_providers(ClientConfig::default(), [one_page, two_pages]).unwrap();
+    let token = CancellationToken::new();
+    let p1 = block_on(client.search(
+        search(QueryOptions {
+            deduplicate: Some(false),
+            ..QueryOptions::default()
+        }),
+        &token,
+    ))
+    .unwrap();
+    assert_eq!(p1.result().total_count(), None);
+    let p2 = block_on(p1.next_page(&token)).unwrap().unwrap();
+    assert_eq!(p2.result().items().len(), 1);
+    assert_eq!(p2.result().total_count(), None);
 }

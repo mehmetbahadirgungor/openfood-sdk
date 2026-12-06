@@ -35,6 +35,25 @@ pub enum FoodField {
     Localization,
 }
 
+impl FoodField {
+    pub const ALL: &'static [Self] = &[
+        Self::Brands,
+        Self::Description,
+        Self::Manufacturer,
+        Self::FoodType,
+        Self::Categories,
+        Self::Tags,
+        Self::Nutrition,
+        Self::Servings,
+        Self::Ingredients,
+        Self::Allergens,
+        Self::Additives,
+        Self::Media,
+        Self::Packaging,
+        Self::Localization,
+    ];
+}
+
 /// Resolved projection that can be shared by the SDK and providers with upstream field selection.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FoodProjection {
@@ -99,6 +118,26 @@ impl FoodProjection {
 
     pub fn includes_raw_data(&self) -> bool {
         self.include_raw_data
+    }
+
+    /// Return a copy of this projection that also retains `field` for intermediate processing.
+    pub fn with_field(&self, field: FoodField) -> Self {
+        if self.includes(field) {
+            return self.clone();
+        }
+        let mut fields: BTreeSet<FoodField> = FoodField::ALL
+            .iter()
+            .copied()
+            .filter(|candidate| self.includes(*candidate))
+            .collect();
+        fields.insert(field);
+        Self::new(
+            self.profile,
+            Some(fields),
+            self.nutrients.clone(),
+            self.include_extensions,
+            self.include_raw_data,
+        )
     }
 
     /// Discard unselected values in place, without copying selected data or changing provenance.

@@ -35,7 +35,16 @@ impl BrowserHttpTransport {
         }
         let status = StatusCode::from_u16(response.status()).map_err(|_| network_error())?;
         let headers = response_headers(&response.headers())?;
-        let mut body = BoundedBody::new(request.max_response_bytes().get());
+        let limit = request.max_response_bytes().get();
+        if headers
+            .get(http::header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .is_some_and(|length| length > limit as u64)
+        {
+            return Err(super::body_limit_error());
+        }
+        let mut body = BoundedBody::new(limit);
         if let Some(stream) = response.body() {
             let reader = ReadableStreamDefaultReader::new(&stream).map_err(|_| network_error())?;
             let done = JsValue::from_str("done");

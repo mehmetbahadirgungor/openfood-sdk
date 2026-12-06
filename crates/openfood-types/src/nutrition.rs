@@ -163,7 +163,7 @@ standard_nutrients! {
 pub enum NutritionError {
     #[error("expected a standard nutrient identifier or a nonblank provider namespace and code")]
     InvalidNutrientId,
-    #[error("a nutrient value must be finite")]
+    #[error("a nutrient value must be finite and nonnegative")]
     InvalidNutrientValue,
     #[error("a nutrition reference amount must be finite and nonnegative")]
     InvalidReferenceAmount,
@@ -186,6 +186,7 @@ pub enum NutritionBasis {
     Serving,
     Custom,
     #[default]
+    #[serde(other)]
     Unknown,
 }
 
@@ -260,6 +261,7 @@ pub enum NutrientValueKind {
     Estimated,
     SdkCalculated,
     #[default]
+    #[serde(other)]
     Unknown,
 }
 
@@ -584,17 +586,17 @@ fn valid_source_text(value: &str) -> bool {
 }
 
 fn validate_nutrient_value(value: f64) -> Result<f64, NutritionError> {
-    if !value.is_finite() {
+    if !value.is_finite() || value < 0.0 {
         return Err(NutritionError::InvalidNutrientValue);
     }
-    Ok(value)
+    Ok(if value == 0.0 { 0.0 } else { value })
 }
 
 fn validate_reference_amount(amount: f64) -> Result<f64, NutritionError> {
     if !amount.is_finite() || amount < 0.0 {
         return Err(NutritionError::InvalidReferenceAmount);
     }
-    Ok(amount)
+    Ok(if amount == 0.0 { 0.0 } else { amount })
 }
 
 fn validate_calculation_amount(amount: f64) -> Result<(), NutritionError> {
@@ -973,7 +975,7 @@ mod tests {
     #[test]
     fn rejects_invalid_measurements_and_unrepresentable_calculations() {
         let basis = NutritionBasis::StandardAmount;
-        for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.1] {
             assert_eq!(
                 NutrientAmount::new(invalid, Unit::GRAM),
                 Err(NutritionError::InvalidNutrientValue)
@@ -983,6 +985,10 @@ mod tests {
                 Err(NutritionError::InvalidReferenceAmount)
             );
         }
+        let neg_zero = NutrientAmount::new(-0.0, Unit::GRAM).unwrap();
+        assert!(neg_zero.value().is_sign_positive());
+        let neg_zero_ref = NutritionSet::new(Some(-0.0), Some(Unit::GRAM), basis, []).unwrap();
+        assert!(neg_zero_ref.amount().unwrap().is_sign_positive());
         let standard = set(100.0, Unit::GRAM, basis, f64::MAX);
         for invalid in [0.0, -1.0, f64::NAN] {
             assert_eq!(
@@ -1103,10 +1109,24 @@ mod tests {
         assert_eq!(empty.preparation(), &PreparationState::Unknown);
         assert!(!empty.is_provider_recommended());
 
+        let unknown_variants: NutritionSet = serde_json::from_value(json!({
+            "basis": "future_basis",
+            "nutrients": {
+                "protein": {"value": 1.0, "unit": "g", "kind": "future_kind"}
+            }
+        }))
+        .unwrap();
+        assert_eq!(unknown_variants.basis(), NutritionBasis::Unknown);
+        assert_eq!(
+            unknown_variants.protein().unwrap().kind(),
+            NutrientValueKind::Unknown
+        );
+
         for invalid in [
             r#"{"amount":-1,"nutrients":{}}"#,
             r#"{"serving_id":"\u0000","nutrients":{}}"#,
             r#"{"unit":"\t","nutrients":{}}"#,
+            r#"{"nutrients":{"protein":{"value":-1,"unit":"g"}}}"#,
             r#"{"nutrients":{"protein":{"value":1e999,"unit":"g"}}}"#,
             r#"{"nutrients":{"bad-id":{"value":1,"unit":"g"}}}"#,
             r#"{"nutrients":[]}"#,

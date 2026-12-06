@@ -322,7 +322,9 @@ impl RateLimiter {
     /// Delay subsequent attempts for an upstream Retry-After notice.
     pub(crate) fn defer_for(&mut self, now: Duration, delay: Duration) {
         self.latest = self.latest.max(now);
-        let delay = delay.max(self.upstream_delay(self.latest));
+        let delay = delay
+            .min(openfood_provider::MAX_RETRY_AFTER)
+            .max(self.upstream_delay(self.latest));
         self.deferred = (self.latest, delay);
     }
 
@@ -394,6 +396,13 @@ enum CircuitStatus {
     HalfOpen { opened_at: Duration },
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum CircuitTransition {
+    Opened,
+    HalfOpen,
+    Closed,
+}
+
 impl CircuitBreaker {
     pub(crate) fn new(config: CircuitBreakerConfig) -> Self {
         Self {
@@ -431,42 +440,53 @@ impl CircuitBreaker {
         })
     }
 
-    fn finish(&self, generation: u64, now: Duration, outcome: CircuitOutcome) {
+    fn finish(
+        &self,
+        generation: u64,
+        now: Duration,
+        outcome: CircuitOutcome,
+    ) -> Option<CircuitTransition> {
         let mut state = self.state();
         if state.generation != generation {
             // Completions admitted before the circuit opened cannot affect subsequent probes.
-            return;
+            return None;
         }
         state.latest = state.latest.max(now);
         match (state.status, outcome) {
             (CircuitStatus::Closed { failures }, CircuitOutcome::Failed) => {
                 let failures = failures + 1;
-                state.status = if failures >= self.config.failure_threshold.get() {
+                if failures >= self.config.failure_threshold.get() {
                     state.generation = state.generation.wrapping_add(1);
-                    CircuitStatus::Open {
+                    state.status = CircuitStatus::Open {
                         opened_at: state.latest,
-                    }
+                    };
+                    Some(CircuitTransition::Opened)
                 } else {
-                    CircuitStatus::Closed { failures }
-                };
+                    state.status = CircuitStatus::Closed { failures };
+                    None
+                }
             }
             (CircuitStatus::Closed { .. }, CircuitOutcome::Healthy) => {
                 state.status = CircuitStatus::Closed { failures: 0 };
+                None
             }
             (CircuitStatus::HalfOpen { .. }, CircuitOutcome::Failed) => {
                 state.generation = state.generation.wrapping_add(1);
                 state.status = CircuitStatus::Open {
                     opened_at: state.latest,
                 };
+                Some(CircuitTransition::Opened)
             }
             (CircuitStatus::HalfOpen { .. }, CircuitOutcome::Healthy) => {
                 state.generation = state.generation.wrapping_add(1);
                 state.status = CircuitStatus::Closed { failures: 0 };
+                Some(CircuitTransition::Closed)
             }
             (CircuitStatus::HalfOpen { opened_at }, CircuitOutcome::Abandoned) => {
                 state.status = CircuitStatus::Open { opened_at };
+                None
             }
-            _ => {}
+            _ => None,
         }
     }
 
@@ -483,18 +503,32 @@ pub(crate) struct CircuitPermit<'a> {
 }
 
 impl CircuitPermit<'_> {
-    /// Record a completed attempt. Cancellation leaves the previous health assessment intact.
-    pub(crate) fn complete(mut self, now: Duration, error: Option<&SdkError>) {
+    pub(crate) fn is_probe(&self) -> bool {
+        self.active_probe
+    }
+
+    pub(crate) fn abandon(mut self, now: Duration) {
+        self.active_probe = false;
+        self.breaker
+            .finish(self.generation, now, CircuitOutcome::Abandoned);
+    }
+
+    /// Record a completed attempt. Only healthy responses close a half-open circuit;
+    /// cancellation and non-availability errors leave the prior health state intact.
+    pub(crate) fn complete(
+        mut self,
+        now: Duration,
+        error: Option<&SdkError>,
+    ) -> Option<CircuitTransition> {
         self.active_probe = false;
         let outcome = match error.map(SdkError::code) {
-            Some(ErrorCode::Cancelled | ErrorCode::ClientClosed) => CircuitOutcome::Abandoned,
+            None => CircuitOutcome::Healthy,
             Some(ErrorCode::Network | ErrorCode::Timeout | ErrorCode::ProviderUnavailable) => {
                 CircuitOutcome::Failed
             }
-            // Rate limiting has its own cooldown. Request and data errors do not imply an outage.
-            _ => CircuitOutcome::Healthy,
+            Some(_) => CircuitOutcome::Abandoned,
         };
-        self.breaker.finish(self.generation, now, outcome);
+        self.breaker.finish(self.generation, now, outcome)
     }
 }
 
@@ -717,7 +751,10 @@ mod tests {
         let mut unlimited = RateLimiter::new(None);
         assert_eq!(unlimited.acquire(seconds(30)), RateDecision::Granted);
         unlimited.defer_for(seconds(30), Duration::MAX);
-        assert_eq!(unlimited.delay(Duration::MAX), Some(seconds(30)));
+        assert_eq!(
+            unlimited.delay(seconds(30)),
+            Some(openfood_provider::MAX_RETRY_AFTER)
+        );
         let mut near_end = RateLimiter::new(Some(RateLimit::new(1, Duration::MAX).unwrap()));
         assert_eq!(near_end.acquire(seconds(30)), RateDecision::Granted);
         assert_eq!(near_end.delay(Duration::MAX), Some(seconds(30)));
@@ -791,6 +828,58 @@ mod tests {
             .unwrap()
             .complete(seconds(15), None);
         assert!(breaker.admit(seconds(15)).is_ok());
+        assert!(breaker.admit(seconds(15)).is_ok());
+    }
+
+    #[test]
+    fn half_open_probe_requires_healthy_response_and_non_availability_errors_keep_streak() {
+        let breaker = CircuitBreaker::new(CircuitBreakerConfig::new(2, seconds(5)).unwrap());
+        let timeout = SdkError::new(ErrorCode::Timeout);
+        let rate_limit = SdkError::new(ErrorCode::RateLimit);
+        let parse = SdkError::new(ErrorCode::Parse);
+        let auth = SdkError::new(ErrorCode::Authentication);
+
+        // One availability failure followed by non-availability error must NOT reset failure streak.
+        assert_eq!(
+            breaker
+                .admit(seconds(0))
+                .unwrap()
+                .complete(seconds(0), Some(&timeout)),
+            None
+        );
+        assert_eq!(
+            breaker
+                .admit(seconds(1))
+                .unwrap()
+                .complete(seconds(1), Some(&parse)),
+            None
+        );
+        assert_eq!(
+            breaker
+                .admit(seconds(2))
+                .unwrap()
+                .complete(seconds(2), Some(&timeout)),
+            Some(CircuitTransition::Opened)
+        );
+
+        // Half-open probe failing with RateLimit, Parse, or Authentication must NOT close the circuit.
+        for (idx, err) in [&rate_limit, &parse, &auth].into_iter().enumerate() {
+            let now = seconds(7 + idx as u64);
+            let permit = breaker.admit(now).unwrap();
+            assert!(permit.is_probe());
+            assert_eq!(permit.complete(now, Some(err)), None);
+            let still_open = breaker.admit(now).unwrap();
+            assert!(still_open.is_probe());
+            assert_eq!(breaker.admit(now).err(), Some(CircuitRejection::HalfOpen));
+            still_open.abandon(now);
+        }
+
+        // Only a healthy response closes the half-open probe.
+        let probe = breaker.admit(seconds(15)).unwrap();
+        assert_eq!(
+            probe.complete(seconds(15), None),
+            Some(CircuitTransition::Closed)
+        );
         assert!(breaker.admit(seconds(15)).is_ok());
     }
 
