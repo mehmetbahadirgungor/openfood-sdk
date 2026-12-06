@@ -117,6 +117,7 @@ struct ClientConsumer {
         try await testProviderRemoval(fixture)
         try await testCancellation(fixture, closeClient: false)
         try await testCancellation(fixture, closeClient: true)
+        try await testFallbackAndPolicyInheritance(fixture)
         print("PASS OpenFood typed Swift client and custom provider")
     }
 
@@ -241,6 +242,57 @@ struct ClientConsumer {
             try check(failure.code == .cancelled, "typed task cancellation")
         }
         await pantry.stopped.wait()
+        await client.close()
+    }
+
+    private final class FailingPrimary: FoodProvider {
+        let id = "primary"
+        let capabilities = ProviderCapabilities(barcodeLookup: true, idLookup: true)
+        private let fixture: Food
+        init(_ fixture: Food) { self.fixture = fixture }
+
+        func getByBarcode(_ gtin: String, context: ProviderContext) async throws -> ProviderBarcodeResult {
+            throw SDKError(.providerUnavailable)
+        }
+
+        func getById(_ externalId: String, context: ProviderContext) async throws -> Food? {
+            Food(identity: FoodIdentity(providerId: id, externalId: externalId), name: fixture.name, provenance: fixture.provenance)
+        }
+    }
+
+    private static func testFallbackAndPolicyInheritance(_ fixture: Food) async throws {
+        // Constructor providers convenience + duplicate rollback.
+        let pantry = Pantry(fixture)
+        do {
+            _ = try OpenFoodClient(providers: [pantry, Pantry(fixture)])
+            throw CheckFailure(message: "duplicate constructor providers should fail")
+        } catch let failure as SDKError {
+            try check(failure.code == .invalidRequest && failure.details.invalidRequest == .duplicateProvider, "constructor duplicate rollback error")
+            try check(failure.description.contains("duplicate_provider"), "error description includes reason")
+        }
+
+        let primary = FailingPrimary(fixture)
+        let client = try OpenFoodClient(
+            configuration: ClientConfiguration(
+                resilience: ResiliencePolicy(
+                    retry: RetryPolicy(maxRetries: 0),
+                    rateLimit: RequestQuota(maxAttempts: 1, window: .seconds(60))
+                )
+            ),
+            providers: [pantry]
+        )
+        try client.register(primary, policy: ProviderPolicy(resilience: ResiliencePolicy(timeout: .seconds(1))))
+        let lookup = try await client.getByBarcode(
+            "036000291452",
+            options: QueryOptions(
+                providers: ["primary"],
+                fallback: FallbackConfig(enabled: true, providers: ["pantry"], triggers: [.providerUnavailable], maxAttempts: 1)
+            )
+        )
+        try check(lookup.items.first?.primary.identity.providerId == "pantry", "Swift FR-028 sequential fallback")
+        // Second call to primary inherits client's 1/60s rateLimit.
+        let limited = try await client.getById(providerId: "primary", externalId: "x")
+        try check(limited.providerResults.first?.outcome.error?.code == .rateLimit, "Swift inherited client rateLimit")
         await client.close()
     }
 }

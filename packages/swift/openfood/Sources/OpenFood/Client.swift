@@ -8,15 +8,17 @@ public enum ClientLifecycle: String, Sendable {
 /// A page and its continuation on the originating client.
 public struct SearchPage: Sendable {
     public let result: SearchResult
-    private let native: BridgePage
+    private let native: BridgePage?
 
     init(_ native: BridgePage) throws {
-        self.native = native
-        result = try BridgeCodec.call { try BridgeCodec.decode(SearchResult.self, native.resultJson()) }
+        let decoded = try BridgeCodec.call { try BridgeCodec.decode(SearchResult.self, native.resultJson()) }
+        self.result = decoded
+        self.native = decoded.hasNextPage ? native : nil
     }
 
     public func nextPage() async throws -> SearchPage? {
-        try await BridgeCodec.cancellable { cancellation in
+        guard let native else { return nil }
+        return try await BridgeCodec.cancellable { cancellation in
             try await native.nextPage(cancellation: cancellation).map(SearchPage.init)
         }
     }
@@ -26,10 +28,22 @@ public struct SearchPage: Sendable {
 public final class OpenFoodClient: Sendable {
     private let native: BridgeClient
 
-    public init(configuration: ClientConfiguration? = nil, ranker: Ranker? = nil) throws {
+    public init(configuration: ClientConfiguration? = nil, providers: [any FoodProvider] = [], ranker: Ranker? = nil) throws {
         let settings = try configuration.map(BridgeCodec.encode)
         native = try BridgeCodec.call {
             try BridgeClient(configuration: settings, ranker: ranker.map(RankerCallback.init))
+        }
+        var registered: [String] = []
+        do {
+            for provider in providers {
+                try register(provider)
+                registered.append(provider.id)
+            }
+        } catch {
+            for id in registered.reversed() {
+                try? removeProvider(id: id)
+            }
+            throw error
         }
     }
 

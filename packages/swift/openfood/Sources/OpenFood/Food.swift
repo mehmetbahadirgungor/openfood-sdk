@@ -36,6 +36,22 @@ public enum JSONValue: Codable, Equatable, Sendable {
         case .object(let item): try value.encode(item)
         }
     }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        switch (lhs, rhs) {
+        case (.null, .null): return true
+        case (.boolean(let a), .boolean(let b)): return a == b
+        case (.string(let a), .string(let b)): return a == b
+        case (.signed(let a), .signed(let b)): return a == b
+        case (.unsigned(let a), .unsigned(let b)): return a == b
+        case (.signed(let s), .unsigned(let u)), (.unsigned(let u), .signed(let s)):
+            return s >= 0 && UInt64(s) == u
+        case (.number(let a), .number(let b)): return a == b
+        case (.array(let a), .array(let b)): return a == b
+        case (.object(let a), .object(let b)): return a == b
+        default: return false
+        }
+    }
 }
 
 public struct FoodIdentity: Codable, Equatable, Sendable {

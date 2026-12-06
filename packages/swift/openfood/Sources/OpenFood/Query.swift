@@ -20,6 +20,45 @@ public enum LanguageFallback: String, Codable, Sendable {
     case original, none
 }
 
+public enum FallbackTrigger: String, Codable, Hashable, Sendable {
+    case network, timeout
+    case rateLimit = "rate_limit"
+    case providerUnavailable = "provider_unavailable"
+    case authentication
+    case unsupportedOperation = "unsupported_operation"
+    case parse
+}
+
+public struct FallbackConfig: Codable, Equatable, Sendable {
+    public var enabled: Bool
+    public var providers: [String]?
+    public var triggers: Set<FallbackTrigger>?
+    public var maxAttempts: UInt32?
+
+    public init(
+        enabled: Bool = false, providers: [String]? = nil,
+        triggers: Set<FallbackTrigger>? = nil, maxAttempts: UInt32? = nil
+    ) {
+        self.enabled = enabled
+        self.providers = providers
+        self.triggers = triggers
+        self.maxAttempts = maxAttempts
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case enabled, providers, triggers
+        case maxAttempts = "max_attempts"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        providers = try values.decodeIfPresent([String].self, forKey: .providers)
+        triggers = try values.decodeIfPresent(Set<FallbackTrigger>.self, forKey: .triggers)
+        maxAttempts = try values.decodeIfPresent(UInt32.self, forKey: .maxAttempts)
+    }
+}
+
 public struct SearchFilters: Codable, Equatable, Sendable {
     public var brand: String?
     public var category: String?
@@ -50,6 +89,7 @@ public struct QueryOptions: Codable, Equatable, Sendable {
     public var providerPriorities: [String: Int32]?
     public var deduplicate: Bool?
     public var bypassCache: Bool?
+    public var fallback: FallbackConfig?
 
     public init(
         providers: [String]? = nil, profile: DataProfile? = nil, fields: Set<FoodField>? = nil,
@@ -57,7 +97,7 @@ public struct QueryOptions: Codable, Equatable, Sendable {
         pageSize: UInt32? = nil, language: String? = nil, languageFallback: LanguageFallback? = nil,
         fallbackLanguages: [String]? = nil, country: String? = nil, filters: SearchFilters? = nil,
         ranking: RankingStrategy? = nil, providerPriorities: [String: Int32]? = nil,
-        deduplicate: Bool? = nil, bypassCache: Bool? = nil
+        deduplicate: Bool? = nil, bypassCache: Bool? = nil, fallback: FallbackConfig? = nil
     ) {
         self.providers = providers
         self.profile = profile
@@ -75,10 +115,11 @@ public struct QueryOptions: Codable, Equatable, Sendable {
         self.providerPriorities = providerPriorities
         self.deduplicate = deduplicate
         self.bypassCache = bypassCache
+        self.fallback = fallback
     }
 
     private enum CodingKeys: String, CodingKey {
-        case providers, profile, fields, nutrients, language, country, filters, ranking, deduplicate
+        case providers, profile, fields, nutrients, language, country, filters, ranking, deduplicate, fallback
         case includeExtensions = "include_extensions"
         case includeRawData = "include_raw_data"
         case pageSize = "page_size"

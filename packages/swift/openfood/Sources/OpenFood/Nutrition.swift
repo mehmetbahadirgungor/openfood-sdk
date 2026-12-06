@@ -64,6 +64,11 @@ public enum StandardNutrient: String, CaseIterable, Sendable {
 public enum NutritionBasis: String, Codable, Sendable {
     case standardAmount = "standard_amount"
     case serving, custom, unknown
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: raw) ?? .unknown
+    }
 }
 
 public enum NutrientValueKind: String, Codable, Sendable {
@@ -72,6 +77,11 @@ public enum NutrientValueKind: String, Codable, Sendable {
     case estimated
     case sdkCalculated = "sdk_calculated"
     case unknown
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: raw) ?? .unknown
+    }
 }
 
 private struct NutritionLabel: Codable {
@@ -162,7 +172,7 @@ public struct NutrientAmount: Codable, Equatable, Sendable {
         value: Double, unit: Unit, kind: NutrientValueKind = .unknown,
         originalKind: NutrientValueKind? = nil, source: NutritionSource? = nil, qualifier: NutrientQualifier? = nil
     ) {
-        self.value = value
+        self.value = value == 0.0 ? 0.0 : value
         self.unit = unit
         self.kind = kind
         self.originalKind = originalKind
@@ -177,7 +187,11 @@ public struct NutrientAmount: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        value = try values.decode(Double.self, forKey: .value)
+        let decodedValue = try values.decode(Double.self, forKey: .value)
+        guard decodedValue.isFinite, decodedValue >= 0.0 else {
+            throw DecodingError.dataCorruptedError(forKey: .value, in: values, debugDescription: "Nutrient value must be finite and nonnegative")
+        }
+        value = decodedValue == 0.0 ? 0.0 : decodedValue
         unit = try values.decode(Unit.self, forKey: .unit)
         kind = try values.decodeIfPresent(NutrientValueKind.self, forKey: .kind) ?? .unknown
         originalKind = try values.decodeIfPresent(NutrientValueKind.self, forKey: .originalKind)
@@ -201,7 +215,7 @@ public struct NutritionSet: Codable, Equatable, Sendable {
         preparation: PreparationState = .unknown, source: NutritionSource? = nil,
         servingId: String? = nil, providerRecommended: Bool = false, nutrients: [String: NutrientAmount]
     ) {
-        self.amount = amount
+        self.amount = amount.map { $0 == 0.0 ? 0.0 : $0 }
         self.unit = unit
         self.basis = basis
         self.preparation = preparation
@@ -214,6 +228,29 @@ public struct NutritionSet: Codable, Equatable, Sendable {
     public subscript(_ nutrient: StandardNutrient) -> NutrientAmount? { nutrients[nutrient.rawValue] }
     public subscript(_ id: String) -> NutrientAmount? { nutrients[id] }
 
+    public var energyKcal: NutrientAmount? { self[.energyKcal] }
+    public var energyKj: NutrientAmount? { self[.energyKj] }
+    public var energyAtwaterGeneral: NutrientAmount? { self[.energyAtwaterGeneral] }
+    public var energyAtwaterSpecific: NutrientAmount? { self[.energyAtwaterSpecific] }
+    public var protein: NutrientAmount? { self[.protein] }
+    public var fat: NutrientAmount? { self[.fat] }
+    public var saturatedFat: NutrientAmount? { self[.saturatedFat] }
+    public var cholesterol: NutrientAmount? { self[.cholesterol] }
+    public var carbohydrates: NutrientAmount? { self[.carbohydrates] }
+    public var carbohydrateByDifference: NutrientAmount? { self[.carbohydrateByDifference] }
+    public var sugars: NutrientAmount? { self[.sugars] }
+    public var fiber: NutrientAmount? { self[.fiber] }
+    public var salt: NutrientAmount? { self[.salt] }
+    public var sodium: NutrientAmount? { self[.sodium] }
+    public var alcohol: NutrientAmount? { self[.alcohol] }
+    public var calcium: NutrientAmount? { self[.calcium] }
+    public var iron: NutrientAmount? { self[.iron] }
+    public var magnesium: NutrientAmount? { self[.magnesium] }
+    public var phosphorus: NutrientAmount? { self[.phosphorus] }
+    public var potassium: NutrientAmount? { self[.potassium] }
+    public var vitaminB12: NutrientAmount? { self[.vitaminB12] }
+    public var vitaminC: NutrientAmount? { self[.vitaminC] }
+
     private enum CodingKeys: String, CodingKey {
         case amount, unit, basis, preparation, source, nutrients
         case servingId = "serving_id"
@@ -222,7 +259,15 @@ public struct NutritionSet: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        amount = try values.decodeIfPresent(Double.self, forKey: .amount)
+        let decodedAmount = try values.decodeIfPresent(Double.self, forKey: .amount)
+        if let decodedAmount {
+            guard decodedAmount.isFinite, decodedAmount >= 0.0 else {
+                throw DecodingError.dataCorruptedError(forKey: .amount, in: values, debugDescription: "Reference amount must be finite and nonnegative")
+            }
+            amount = decodedAmount == 0.0 ? 0.0 : decodedAmount
+        } else {
+            amount = nil
+        }
         unit = try values.decodeIfPresent(Unit.self, forKey: .unit)
         basis = try values.decodeIfPresent(NutritionBasis.self, forKey: .basis) ?? .unknown
         preparation = try values.decodeIfPresent(PreparationState.self, forKey: .preparation) ?? .unknown
@@ -237,4 +282,29 @@ public struct Nutrition: Codable, Equatable, Sendable {
     public let sets: [NutritionSet]
 
     public init(sets: [NutritionSet]) { self.sets = sets }
+
+    public var per100g: NutritionSet? {
+        preferred { $0.basis == .standardAmount && $0.amount == 100.0 && $0.unit == .gram }
+    }
+
+    public var per100ml: NutritionSet? {
+        preferred { $0.basis == .standardAmount && $0.amount == 100.0 && $0.unit == .milliliter }
+    }
+
+    public var perServing: NutritionSet? {
+        preferred { $0.basis == .serving }
+    }
+
+    public func serving(_ id: String) -> NutritionSet? {
+        preferred { $0.basis == .serving && $0.servingId == id }
+    }
+
+    private func preferred(_ matches: (NutritionSet) -> Bool) -> NutritionSet? {
+        var first: NutritionSet?
+        for set in sets where matches(set) {
+            if set.providerRecommended { return set }
+            if first == nil { first = set }
+        }
+        return first
+    }
 }

@@ -24,9 +24,18 @@ struct ModelConsumer {
 
         let nutrition = try require(food.nutrition, "missing nutrition")
         try check(nutrition.sets.count == 3, "distinct source bases")
+        try check(nutrition.per100g?.unit == .gram && nutrition.per100g?.calcium?.value == 8, "per100g helper and calcium property")
+        try check(nutrition.per100ml?.unit == .milliliter && nutrition.per100ml?.protein?.value == 51.248178375505404, "per100ml helper")
+        try check(nutrition.perServing?.servingId == "glass" && nutrition.serving("glass")?.basis == .serving, "perServing and serving(_:) helpers")
+        try check(nutrition.serving("missing") == nil, "missing serving helper")
+        let preferredNutrition = Nutrition(sets: [
+            NutritionSet(amount: 100, unit: .gram, basis: .standardAmount, nutrients: ["protein": NutrientAmount(value: 1, unit: .gram)]),
+            NutritionSet(amount: 100, unit: .gram, basis: .standardAmount, providerRecommended: true, nutrients: ["protein": NutrientAmount(value: 2, unit: .gram)]),
+        ])
+        try check(preferredNutrition.per100g?.protein?.value == 2, "providerRecommended precedence")
         let mass = nutrition.sets[0]
         try check(mass.amount == 100 && mass.unit == .gram && mass.basis == .standardAmount, "mass basis")
-        try check(mass[.protein]?.value == 0 && mass[.sodium] == nil, "reported zero versus missing")
+        try check(mass[.protein]?.value == 0 && mass.protein?.value == 0 && mass[.sodium] == nil, "reported zero versus missing")
         let serving = nutrition.sets[2]
         try check(serving["fixture:unmapped"]?.unit == .internationalUnit, "dynamic nutrient lookup")
         try check(serving["fixture:unmapped"]?.kind == .unknown, "missing value kind")
@@ -90,6 +99,22 @@ struct ModelConsumer {
             )
         )
         try check(try decoder.decode(Food.self, from: encoder.encode(custom)) == custom, "host-created provider food")
+        try check(JSONValue.signed(42) == JSONValue.unsigned(42) && JSONValue.unsigned(42) == JSONValue.signed(42), "JSONValue signed/unsigned equality")
+        try check(JSONValue.signed(-1) != JSONValue.unsigned(0), "JSONValue negative inequality")
+        let negativeZero = NutrientAmount(value: -0.0, unit: .gram)
+        try check(negativeZero.value.sign == .plus && negativeZero.value == 0.0, "-0.0 normalized")
+        let unknownEnum = try decoder.decode(NutritionSet.self, from: Data(#"{"basis":"future_basis","nutrients":{"protein":{"value":1,"unit":"g","kind":"future_kind"}}}"#.utf8))
+        try check(unknownEnum.basis == .unknown && unknownEnum.protein?.kind == .unknown, "unknown NutritionBasis/NutrientValueKind fallback")
+        do {
+            _ = try decoder.decode(NutrientAmount.self, from: Data(#"{"value":-1,"unit":"g"}"#.utf8))
+            throw CheckFailure(message: "negative nutrient accepted")
+        } catch is DecodingError {}
+        let fallbackQuery = try roundTrip(
+            #"{"fallback":{"enabled":true,"providers":["usda"],"triggers":["timeout","provider_unavailable"],"max_attempts":2}}"#,
+            as: QueryOptions.self, decoder: decoder, encoder: encoder
+        )
+        try check(fallbackQuery.fallback == FallbackConfig(enabled: true, providers: ["usda"], triggers: [.timeout, .providerUnavailable], maxAttempts: 2), "FallbackConfig round trip")
+        try check(SDKError(.invalidRequest, details: ErrorDetails(invalidRequest: .emptyQuery)).description == "OpenFood invalid_request (empty_query)", "SDKError description preserves reason")
         print("PASS OpenFood Swift common models")
     }
 

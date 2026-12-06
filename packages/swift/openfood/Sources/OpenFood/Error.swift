@@ -56,7 +56,12 @@ public struct SDKError: Error, Codable, Equatable, Sendable, CustomStringConvert
         self.details = details
     }
 
-    public var description: String { "OpenFood \(code.rawValue)" }
+    public var description: String {
+        if let reason = details.invalidRequest {
+            return "OpenFood \(code.rawValue) (\(reason.rawValue))"
+        }
+        return "OpenFood \(code.rawValue)"
+    }
 
     private enum CodingKeys: String, CodingKey { case code, details }
 
