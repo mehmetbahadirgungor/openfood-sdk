@@ -7,6 +7,14 @@ artifacts depend on the same core and register into an application-owned
 client. Use `scripts/package/jvm.sh` to build local host-specific artifacts.
 An installed artifact includes the native Rust library for its build host.
 
+Android applications use `org.openfood:openfood-android:0.1.0` and can add
+`org.openfood:openfood-off-android:0.1.0` or
+`org.openfood:openfood-usda-android:0.1.0`. Build the three AARs with
+`scripts/package/jvm.sh --android <output-directory>`. The AARs declare API
+24 and bundle `x86_64` and `arm64-v8a` libraries. Their Maven dependencies
+select the Android JNA artifact. The validation ledger records the Android
+runtimes exercised.
+
 Kotlin uses suspend requests and supports cancellation through its coroutine
 job. Close the client to release its registered providers and cancel its
 requests.

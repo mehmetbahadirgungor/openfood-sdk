@@ -14,8 +14,8 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
 | M08 JavaScript and TypeScript | Node.js and direct browser SDKs, typed policies, and independent OFF and USDA packages implemented | Local roadmap acceptance passed on Linux x86_64, Chromium and Firefox. The release matrix remains open. |
 | M09 Swift | Production UniFFI SDK and independent SwiftPM packages implemented. | Local SwiftPM and native integration passed on Linux x86_64. Apple XCFramework, simulator, physical device and release measurements are open. |
-| M10 Kotlin and Java | Active | Production JVM and Android validation pending. |
-| M11 C# | Pending | Pending |
+| M10 Kotlin and Java | Production Kotlin and Java SDK, separate Maven packages and Android AARs implemented. | Linux x86_64 JVM and Android API 36 x86_64 and translated ARM64 passed. Physical Android ARM64, minimum API and the release matrix are open. |
+| M11 C# | Active | Production C ABI and .NET/NuGet validation pending. |
 | M12 Release Readiness | Pending M01–M11 | Full production matrix, physical Android ARM64/iOS and maintainer approval pending |
 
 ## M01 checkpoints
@@ -781,7 +781,7 @@ unneeded or explicitly closed continuation handles.
 
 ## M10 Maven core and independent providers
 
-`Package the JVM core and independent Maven providers` advances M10-T01
+`e048edb` (`Package the JVM core and independent Maven providers`) advances M10-T01
 for FR-018–034, FR-043 and NFR-018–025. The JVM artifacts use the
 `org.openfood` group. Both provider JARs depend on the core and contain
 one native library each. JNA resolves the packaged resources and the
@@ -801,9 +801,38 @@ shared ABI confirms the provider identity before passing configuration.
 - Production Android AARs, device verification, other desktop JVM targets,
   a multi-platform JVM release artifact and release measurements remain open.
 
+## M10 Android AAR packaging and device integration
+
+`Bundle the Kotlin and Java SDK and providers for Android` completes
+local M10 integration acceptance for M10-T01. Three independently
+packaged AARs contain the core, OFF, and USDA components. Android uses
+its class loader to locate the absolute path of each installed provider
+inside the uncompressed APK. Rust still verifies the ABI and provider
+identity. Generated Android bindings select UniFFI's Java 8 compatible
+ownership support so they do not need the newer Android reference fence.
+
+- `timeout 150s bash scripts/package/jvm.sh --android <output-directory>`
+  linked Rust x86_64 and ARM64 with NDK 28.2.13676358 and confirmed 16 KiB
+  ELF segment alignment. The Gradle consumer assembled with Kotlin 2.2.21,
+  AGP 9.3.1, Gradle 9.5.0, and JNA 5.17.0. `zipalign -c -P 16 4`
+  passed on the consumer APK. Neither consumer build nor runtime needed Rust.
+- `ANDROID_TEST_ABIS='x86_64 arm64-v8a' timeout 200s bash
+  scripts/test/jvm-android.sh <archives>` passed both installs on an
+  Android API 36 x86_64 emulator. `primaryCpuAbi` confirmed the selected
+  architecture for each run. The Kotlin production client fixture passed
+  on ART, and Java verified its future callback and separate OFF/USDA
+  provider dispatch. ARM64 used emulator translation. The host had no
+  physical Android device connected.
+- The first emulator run exposed the need to supply an absolute path for
+  bundled libraries. The corrected version passed on both architectures.
+  Self-review and Bash syntax and diff checks passed. Physical ARM64,
+  minimum API 24 runtime, 16 KiB page-size runtime, and broader release
+  matrix validation remain open.
+
 ## Next eligible work
 
-Continue M10-T01 with Android AAR installation and integration validation.
+Continue [M11-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/19)
+with production C ABI, .NET SDK and NuGet provider packages.
 
 ## Hosted validation and recovery
 

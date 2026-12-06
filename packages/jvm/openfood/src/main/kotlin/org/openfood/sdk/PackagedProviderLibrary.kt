@@ -11,16 +11,27 @@ class PackagedProviderLibrary(private val libraryName: String, private val resou
     }
 
     internal val path: String by lazy {
-        val fileName = System.mapLibraryName(libraryName)
         if (Platform.isAndroid()) {
-            // The Android linker resolves installed JNI libraries in the app namespace.
-            fileName
+            androidLibraryPath()
         } else {
+            val fileName = System.mapLibraryName(libraryName)
             try {
                 Native.extractFromResourcePath("/${Platform.RESOURCE_PREFIX}/$fileName", resourceOwner.classLoader).absolutePath
             } catch (_: IOException) {
                 throw SDKException(ErrorCode.PROVIDER_UNAVAILABLE)
             }
         }
+    }
+
+    private fun androidLibraryPath(): String {
+        // Use the Android API without introducing an Android dependency in the desktop JAR.
+        val path = try {
+            Class.forName("dalvik.system.BaseDexClassLoader")
+                .getMethod("findLibrary", String::class.java)
+                .invoke(resourceOwner.classLoader, libraryName) as? String
+        } catch (_: ReflectiveOperationException) {
+            null
+        }
+        return path?.takeIf { it.startsWith('/') } ?: throw SDKException(ErrorCode.PROVIDER_UNAVAILABLE)
     }
 }

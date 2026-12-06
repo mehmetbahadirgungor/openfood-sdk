@@ -1,0 +1,16 @@
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        maven {
+            url = uri(providers.gradleProperty('openFoodRepository').get())
+            content { includeGroup 'org.openfood' }
+        }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'OpenFoodAndroidFixture'

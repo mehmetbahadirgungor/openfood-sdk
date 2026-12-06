@@ -3,8 +3,17 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
+platform=jvm
+packaging=jar
+jvm_target=17
+if [[ ${1:-} == --android ]]; then
+    shift
+    platform=android
+    packaging=aar
+    jvm_target=1.8
+fi
 if [[ $# != 1 ]]; then
-    printf 'Usage: %s <new-output-directory>\n' "$0" >&2
+    printf 'Usage: %s [--android] <new-output-directory>\n' "$0" >&2
     exit 2
 fi
 mkdir -- "$1"
@@ -38,12 +47,36 @@ cargo build --locked --release -p openfood-uniffi -p openfood-off-native -p open
 cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
 target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
 generated="$work/generated"
+binding_config=()
+if [[ $platform == android ]]; then
+    binding_config=(--config "$root/scripts/package/uniffi-android.toml")
+fi
 "$target/debug/openfood-bindgen" generate "$target/release/${prefix}openfood_uniffi.$suffix" \
-    --language kotlin --out-dir "$generated" --no-format
+    --language kotlin --out-dir "$generated" --no-format "${binding_config[@]}"
+
+if [[ $platform == android ]]; then
+    : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
+    ndk=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}
+    case "$os" in
+        linux) ndk_bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" ;;
+        darwin) ndk_bin="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin" ;;
+        *) printf '%s\n' 'Android AAR builds require a Linux or macOS host.' >&2; exit 1 ;;
+    esac
+    export CC_x86_64_linux_android="$ndk_bin/x86_64-linux-android24-clang"
+    export CC_aarch64_linux_android="$ndk_bin/aarch64-linux-android24-clang"
+    export AR_x86_64_linux_android="$ndk_bin/llvm-ar"
+    export AR_aarch64_linux_android="$ndk_bin/llvm-ar"
+    export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$CC_x86_64_linux_android"
+    export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+    for triplet in x86_64-linux-android aarch64-linux-android; do
+        cargo build --locked --release --target "$triplet" \
+            -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
+    done
+fi
 
 write_pom() {
     local name=$1 description=$2 core=$3
-    local artifact="${name}-jvm"
+    local artifact="$name-$platform"
     local pom="$output/$artifact-$version.pom"
     cat > "$pom" <<POM
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -52,7 +85,7 @@ write_pom() {
   <groupId>org.openfood</groupId>
   <artifactId>$artifact</artifactId>
   <version>$version</version>
-  <packaging>jar</packaging>
+  <packaging>$packaging</packaging>
   <name>$description</name>
   <licenses>
     <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
@@ -65,20 +98,49 @@ POM
     <dependency><groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-stdlib</artifactId><version>2.2.21</version></dependency>
     <dependency><groupId>org.jetbrains.kotlinx</groupId><artifactId>kotlinx-coroutines-core-jvm</artifactId><version>1.8.0</version></dependency>
     <dependency><groupId>org.jetbrains.kotlinx</groupId><artifactId>kotlinx-serialization-json-jvm</artifactId><version>1.9.0</version></dependency>
-    <dependency><groupId>net.java.dev.jna</groupId><artifactId>jna</artifactId><version>5.17.0</version></dependency>
+POM
+        cat >> "$pom" <<POM
+    <dependency><groupId>net.java.dev.jna</groupId><artifactId>jna</artifactId><version>5.17.0</version><type>$packaging</type></dependency>
 POM
     else
         cat >> "$pom" <<POM
-    <dependency><groupId>org.openfood</groupId><artifactId>openfood-jvm</artifactId><version>$version</version></dependency>
+    <dependency><groupId>org.openfood</groupId><artifactId>openfood-$platform</artifactId><version>$version</version><type>$packaging</type></dependency>
 POM
     fi
     printf '  </dependencies>\n</project>\n' >> "$pom"
 }
 
+android_archive() {
+    local name=$1 rust_library=$2 destination=$3 artifact=$4
+    local abi triplet library alignments alignment manifest_package=org.openfood.sdk permission=''
+    for abi in x86_64 arm64-v8a; do
+        case "$abi" in x86_64) triplet=x86_64-linux-android ;; arm64-v8a) triplet=aarch64-linux-android ;; esac
+        library="$target/$triplet/release/lib$rust_library.so"
+        alignments=$("$ndk_bin/llvm-readelf" -lW "$library" | awk '$1 == "LOAD" { print $NF }')
+        if [[ -z $alignments ]]; then printf 'Missing ELF load segments in %s\n' "$library" >&2; return 1; fi
+        while IFS= read -r alignment; do
+            if (( alignment < 16384 )); then printf 'Unsupported ELF alignment in %s\n' "$library" >&2; return 1; fi
+        done <<< "$alignments"
+        mkdir -p "$destination/archive/jni/$abi"
+        cp -- "$library" "$destination/archive/jni/$abi/"
+    done
+    if [[ $name == openfood ]]; then
+        permission='<uses-permission android:name="android.permission.INTERNET" />'
+        printf '%s\n' '-keep class org.openfood.sdk.internal.bridge.** { *; }' > "$destination/archive/proguard.txt"
+    else
+        manifest_package+=".${name#openfood-}"
+    fi
+    printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s">\n<uses-sdk android:minSdkVersion="24" />\n%s\n</manifest>\n' \
+        "$manifest_package" "$permission" > "$destination/archive/AndroidManifest.xml"
+    touch "$destination/archive/R.txt"
+    "$jar" --create --file "$destination/archive/classes.jar" -C "$destination/classes" .
+    "$jar" --create --no-manifest --file "$artifact" -C "$destination/archive" .
+}
+
 pack() {
     local name=$1 rust_library=$2 description=$3
     local destination="$work/$name" core=no
-    local artifact="$output/$name-jvm-$version.jar"
+    local artifact="$output/$name-$platform-$version.$packaging"
     local sources=("$root/packages/jvm/$name/src/main/kotlin")
     local compiler_classpath=$runtime
     mkdir -p "$destination/classes"
@@ -86,14 +148,21 @@ pack() {
         core=yes
         sources+=("$generated")
     else
-        compiler_classpath+="$separator$output/openfood-jvm-$version.jar"
+        compiler_classpath+="$separator$work/openfood/classes"
     fi
-    "$kotlinc" "${sources[@]}" -jvm-target 17 -Werror -classpath "$compiler_classpath" \
+    "$kotlinc" "${sources[@]}" -jvm-target "$jvm_target" -Werror -classpath "$compiler_classpath" \
         -Xplugin="$SERIALIZATION_PLUGIN" -d "$destination/classes"
-    mkdir -p "$destination/classes/$resource" "$destination/classes/META-INF"
-    cp -- "$target/release/${prefix}${rust_library}.$suffix" "$destination/classes/$resource/"
-    cp -- LICENSE-MIT LICENSE-APACHE "$destination/classes/META-INF/"
-    "$jar" --create --file "$artifact" -C "$destination/classes" .
+    if [[ $platform == android ]]; then
+        mkdir -p "$destination/classes/META-INF/$name"
+        cp -- LICENSE-MIT LICENSE-APACHE "$destination/classes/META-INF/$name/"
+        android_archive "$name" "$rust_library" "$destination" "$artifact"
+    else
+        mkdir -p "$destination/classes/META-INF"
+        cp -- LICENSE-MIT LICENSE-APACHE "$destination/classes/META-INF/"
+        mkdir -p "$destination/classes/$resource"
+        cp -- "$target/release/${prefix}${rust_library}.$suffix" "$destination/classes/$resource/"
+        "$jar" --create --file "$artifact" -C "$destination/classes" .
+    fi
     write_pom "$name" "$description" "$core"
     printf '%s\n' "$artifact"
 }
