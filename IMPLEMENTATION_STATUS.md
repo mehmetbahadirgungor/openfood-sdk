@@ -720,7 +720,7 @@ and NFR-018–025 for this installation path.
 
 ## M10 Kotlin and Java UniFFI bridge
 
-`Verify the shared UniFFI bridge from Kotlin and Java` advances
+`ffdb51a` (`Verify the shared UniFFI bridge from Kotlin and Java`) advances
 [M10-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/18)
 for the JVM FFI, lifecycle and callback portions of FR-018–039 and
 NFR-008–018. The internal Rust bridge names async shutdown separately
@@ -728,7 +728,7 @@ from UniFFI's generated `AutoCloseable.close()`. This resolves a
 reproduced Kotlin compilation error and preserves Swift's public `close()`.
 
 - `timeout 100s bash scripts/test/kotlin-uniffi.sh` with Kotlin 2.2.21,
-  JNA 5.17.0, the compiler's coroutines runtime and OpenJDK 17.0.21.1
+  JNA 5.17.0, coroutines 1.8.0 and OpenJDK 17.0.21.1
   passed both generated consumers on Linux x86_64 and a Rust-free runtime
   PATH. Kotlin verified paging, exact counts and scores, typed errors,
   explicit cancellation and coroutine cancellation after provider removal.
@@ -740,10 +740,28 @@ reproduced Kotlin compilation error and preserves Swift's public `close()`.
 - The typed Kotlin API, Java CompletableFuture facade, provider packages,
   Maven installation and production Android validation remain open.
 
+## M10 Kotlin and Java data model
+
+`Expose the typed Kotlin and Java food model` advances M10-T01 for
+FR-001–017, FR-026–034 and NFR-008–010. The public JVM types retain
+provenance, exact unsigned counters through `BigInteger`, custom units
+and nutrient IDs, distinct nutrition bases, and explicit zero values.
+Kotlin and Java share these types and Kotlin serialization 1.9.0 handles
+their wire representation. Java has direct constructors and a query builder.
+
+- `timeout 95s bash scripts/test/kotlin-models.sh` passed the common food
+  fixture and a separately compiled Java consumer on OpenJDK 17. The
+  checks cover source timestamps, zero and missing values, native query
+  field names, tagged partial and batch outcomes, redacted inspection,
+  round-trip preservation of `UInt64.max`, and overflow rejection.
+  Kotlin and Java compiled with warnings treated as errors.
+- These changes received self-review. The public async clients and
+  provider contract integration remain open.
+
 ## Next eligible work
 
-Continue M10-T01 with typed Kotlin models and client and a Java
-CompletableFuture facade, then Maven and Android package validation.
+Continue M10-T01 with the typed Kotlin client, provider callbacks and
+the Java CompletableFuture facade, then Maven and Android package validation.
 
 ## Hosted validation and recovery
 
