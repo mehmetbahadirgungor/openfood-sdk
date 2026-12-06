@@ -178,7 +178,7 @@ private struct Consumer {
             let result = try decode(Lookup.self, lookup).provider_results[0]
             try check(result.provider_id == id && result.outcome.error.code == "invalid_request", "installed provider dispatch")
         }
-        await client.close()
+        await client.shutdown()
         try check(client.lifecycle() == "closed", "closed lifecycle")
         print("PASS OpenFood Swift UniFFI bridge")
     }

@@ -688,7 +688,7 @@ Rust implementation as the other SDKs.
 
 ## M09 SwiftPM distribution and independent native providers
 
-`Package the SwiftPM core and independent native providers` completes
+`34a2d95` (`Package the SwiftPM core and independent native providers`) completes
 local M09 roadmap acceptance for M09-T01. The three archives carry their
 own source wrapper, prebuilt native component and dual code licenses.
 OFF and USDA share the caller's OpenFood client, and each loads the
@@ -718,11 +718,32 @@ and NFR-018–025 for this installation path.
   installation, coverage, benchmarks and public SwiftPM distribution remain
   unverified. Xcode and an iOS device were unavailable on this host.
 
+## M10 Kotlin and Java UniFFI bridge
+
+`Verify the shared UniFFI bridge from Kotlin and Java` advances
+[M10-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/18)
+for the JVM FFI, lifecycle and callback portions of FR-018–039 and
+NFR-008–018. The internal Rust bridge names async shutdown separately
+from UniFFI's generated `AutoCloseable.close()`. This resolves a
+reproduced Kotlin compilation error and preserves Swift's public `close()`.
+
+- `timeout 100s bash scripts/test/kotlin-uniffi.sh` with Kotlin 2.2.21,
+  JNA 5.17.0, the compiler's coroutines runtime and OpenJDK 17.0.21.1
+  passed both generated consumers on Linux x86_64 and a Rust-free runtime
+  PATH. Kotlin verified paging, exact counts and scores, typed errors,
+  explicit cancellation and coroutine cancellation after provider removal.
+  Java verified an asynchronous callback on a JVM worker and Rust shutdown.
+- `timeout 140s bash scripts/test/swift-uniffi.sh` reran the raw and
+  public Swift 6.4.3 consumers successfully. Rust formatting, strict
+  Clippy for the bridge and generator, and `git diff --check` passed.
+  These changes received self-review.
+- The typed Kotlin API, Java CompletableFuture facade, provider packages,
+  Maven installation and production Android validation remain open.
+
 ## Next eligible work
 
-Continue [M10](https://github.com/mehmetbahadirgungor/openfood-sdk/milestone/10)
-with Kotlin and Java consumers of the UniFFI bridge, then Maven and Android
-package validation.
+Continue M10-T01 with typed Kotlin models and client and a Java
+CompletableFuture facade, then Maven and Android package validation.
 
 ## Hosted validation and recovery
 

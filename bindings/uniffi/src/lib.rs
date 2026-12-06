@@ -142,7 +142,7 @@ impl BridgeClient {
         .to_owned()
     }
 
-    pub async fn close(&self) {
+    pub async fn shutdown(&self) {
         self.client.close().await;
     }
 

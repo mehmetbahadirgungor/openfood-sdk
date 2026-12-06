@@ -36,7 +36,7 @@ public final class OpenFoodClient: Sendable {
     public var lifecycle: ClientLifecycle { ClientLifecycle(rawValue: native.lifecycle()) ?? .unknown }
 
     /// Cancels outstanding client operations and releases registered providers.
-    public func close() async { await native.close() }
+    public func close() async { await native.shutdown() }
 
     /// Registers a provider that implements its capabilities in Swift.
     public func register(_ provider: any FoodProvider, policy: ProviderPolicy = ProviderPolicy()) throws {
