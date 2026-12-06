@@ -3,6 +3,20 @@
 The `openfood` package provides a typed asynchronous client backed by the
 shared Rust SDK. The Node.js package uses a prebuilt native addon.
 
+```js
+import { OpenFoodClient } from "openfood";
+
+const client = new OpenFoodClient({ providers: [pantryProvider] });
+try {
+  const result = await client.search("rolled oats", { profile: "nutrition" });
+  for (const { primary } of result.items) {
+    console.log(primary.name);
+  }
+} finally {
+  await client.close();
+}
+```
+
 Register an application-owned `FoodProvider` to search a local pantry or other
 data source. Declare its capabilities so the client can route requests and
 preserve source restrictions. Use an `AbortSignal` to cancel a request and

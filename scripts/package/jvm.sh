@@ -88,7 +88,7 @@ write_pom() {
   <packaging>$packaging</packaging>
   <name>$description</name>
   <description>$description</description>
-  <url>https://github.com/openfood-sdk/openfood-sdk</url>
+  <url>https://github.com/mehmetbahadirgungor/openfood-sdk</url>
   <licenses>
     <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
     <license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license>
@@ -97,8 +97,8 @@ write_pom() {
     <developer><id>openfood</id><name>OpenFood SDK contributors</name></developer>
   </developers>
   <scm>
-    <url>https://github.com/openfood-sdk/openfood-sdk</url>
-    <connection>scm:git:https://github.com/openfood-sdk/openfood-sdk.git</connection>
+    <url>https://github.com/mehmetbahadirgungor/openfood-sdk</url>
+    <connection>scm:git:https://github.com/mehmetbahadirgungor/openfood-sdk.git</connection>
   </scm>
   <dependencies>
 POM
@@ -189,7 +189,7 @@ pack() {
         cp -R -- "$generated/." "$destination/sources-stage/"
     fi
     "$jar" --create --file "$output/$name-$platform-$version-sources.jar" -C "$destination/sources-stage" .
-    printf 'API documentation for %s is published at https://github.com/openfood-sdk/openfood-sdk\n' "$name-$platform" \
+    printf 'API documentation for %s is published at https://github.com/mehmetbahadirgungor/openfood-sdk\n' "$name-$platform" \
         > "$destination/javadoc-stage/README.txt"
     "$jar" --create --file "$output/$name-$platform-$version-javadoc.jar" -C "$destination/javadoc-stage" .
     write_pom "$name" "$description" "$core"

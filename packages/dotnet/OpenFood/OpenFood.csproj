@@ -11,8 +11,8 @@
     <Description>The OpenFood .NET SDK backed by its shared Rust core.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <PackageProjectUrl>https://github.com/openfood-sdk/openfood-sdk</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/openfood-sdk/openfood-sdk</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/mehmetbahadirgungor/openfood-sdk</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mehmetbahadirgungor/openfood-sdk</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 </Project>

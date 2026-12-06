@@ -39,8 +39,15 @@ continuation and can be closed when the caller has finished paging.
 
 ```java
 var client = new org.openfood.sdk.JavaOpenFoodClient();
-new org.openfood.sdk.usda.UsdaProvider(apiKey).register(client);
-var food = client.getById("usda", "171077");
+try {
+    new org.openfood.sdk.usda.UsdaProvider(apiKey).register(client);
+    var lookup = client.getById("usda", "171077").join();
+    for (var group : lookup.getItems()) {
+        System.out.println(group.getPrimary().getName());
+    }
+} finally {
+    client.closeAsync().join();
+}
 ```
 
 Supply FoodData Central credentials through local configuration, or use

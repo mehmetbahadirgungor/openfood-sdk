@@ -78,5 +78,5 @@ limits scripts and network requests to the app's origin.
 Use `bash scripts/test/dart-packages.sh --web` to verify installed archives
 with both official providers. Set `FIREFOX_BIN` to enable the Firefox check.
 
-See the [implementation ledger](../../../IMPLEMENTATION_STATUS.md) for verified
-platforms and remaining distribution gates.
+See the [implementation ledger](https://github.com/mehmetbahadirgungor/openfood-sdk/blob/main/IMPLEMENTATION_STATUS.md)
+for verified platforms and remaining distribution gates.

@@ -43,3 +43,12 @@ Private MVP candidate. Release readiness is tracked in [IMPLEMENTATION_STATUS.md
 - Expose the typed C# food, nutrition, and request model (`d3b32aa`)
 - Connect C# tasks, provider callbacks, and SDK policies (`4461250`)
 - Package and verify the independent OpenFood NuGet providers (`ad9260c`)
+
+### Audit remediation (pre-release hardening)
+
+- Implement configurable fallback routing (`FR-028`) in Rust core and all six host SDKs
+- Harden circuit breaker half-open recovery, custom-provider quota accounting, localization selection, cache byte bounds, and OFF/USDA normalization and header-based credential isolation
+- Enforce bounded wire framing and `catch_unwind` ABI guards across native and browser callback bridges
+- Align cross-SDK model validation, public JSON codecs, typed `NutritionSet` accessors, lifecycle cleanup, and error diagnostics across Dart, Python, JS/TS, Swift, Kotlin/Java, and C#
+- Add multi-platform packaging scripts, `deny.toml` / `.cargo/audit.toml`, `THIRD_PARTY_NOTICES.txt` bundling across all seven ecosystems, ODbL/CC0 notices, and manual-dispatch CI workflows
+- Add shared offline ephemeral-TLS cross-language compatibility suite, expand parser/wire fuzzing, verify coverage across all workspace and language SDKs, fix multi-thread benchmark concurrency, and add standalone Swift, JVM, and C# pantry examples

@@ -10,8 +10,8 @@
     <Description>USDA FoodData Central for the OpenFood .NET SDK.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <PackageProjectUrl>https://github.com/openfood-sdk/openfood-sdk</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/openfood-sdk/openfood-sdk</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/mehmetbahadirgungor/openfood-sdk</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mehmetbahadirgungor/openfood-sdk</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <ItemGroup Condition="'$(OpenFoodNativeLibrary)' == '' and '$(OpenFoodNativeDir)' == ''">

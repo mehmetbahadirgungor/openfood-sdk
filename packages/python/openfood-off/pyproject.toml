@@ -20,9 +20,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/openfood-sdk/openfood-sdk"
-Repository = "https://github.com/openfood-sdk/openfood-sdk"
-Issues = "https://github.com/openfood-sdk/openfood-sdk/issues"
+Homepage = "https://github.com/mehmetbahadirgungor/openfood-sdk"
+Repository = "https://github.com/mehmetbahadirgungor/openfood-sdk"
+Issues = "https://github.com/mehmetbahadirgungor/openfood-sdk/issues"
 
 [tool.setuptools]
 packages = ["openfood_off"]

@@ -22,7 +22,23 @@ client and select `RankingStrategy.CUSTOM` in query options. Return one signed
 64-bit integer score per candidate in request order. Higher scores come first,
 with ties kept in input order. The request includes a cancellation signal.
 
+```python
+import asyncio
+from openfood import OpenFoodClient, QueryOptions, DataProfile
+
+async def main(provider) -> None:
+    async with OpenFoodClient(providers=[provider]) as client:
+        page = await client.search(
+            "rolled oats",
+            options=QueryOptions(profile=DataProfile.NUTRITION),
+        )
+        for group in page.items:
+            print(group.primary.name)
+
+asyncio.run(main(provider))
+```
+
 The repository's Python checks install the compiled wheel into a fresh virtual
 environment and run the standalone pantry example. See the
-[implementation ledger](../../../IMPLEMENTATION_STATUS.md) for the verified
-interpreter and package matrix.
+[implementation ledger](https://github.com/mehmetbahadirgungor/openfood-sdk/blob/main/IMPLEMENTATION_STATUS.md)
+for the verified interpreter and package matrix.

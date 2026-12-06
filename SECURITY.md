@@ -2,7 +2,7 @@
 
 Report suspected vulnerabilities privately rather than opening a public issue:
 
-- **Primary channel (GitHub Security Advisories):** [Open a private security advisory](https://github.com/openfood-sdk/openfood-sdk/security/advisories/new).
+- **Primary channel (GitHub Security Advisories):** [Open a private security advisory](https://github.com/mehmetbahadirgungor/openfood-sdk/security/advisories/new).
 - **Private pre-public development:** Use the maintainer's private repository feedback channel directly until public release.
 
 Include the SDK ecosystem and version, native library version, operating system,

@@ -82,7 +82,7 @@ fn independent_provider_crates_share_a_core_registry() {
         let providers: [ProviderRef; 2] = [
             Arc::new(
                 OpenFoodFacts::new(
-                    "OpenFoodSDK/0.1.0 (https://github.com/openfood-sdk/openfood-sdk)",
+                    "OpenFoodSDK/0.1.0 (https://github.com/mehmetbahadirgungor/openfood-sdk)",
                 )
                 .unwrap(),
             ),
@@ -135,7 +135,7 @@ fn independent_provider_crates_share_a_core_registry() {
 fn live_off_search_and_product() {
     runtime().block_on(async {
         let user_agent = std::env::var("OPENFOOD_OFF_USER_AGENT").unwrap_or_else(|_| {
-            "OpenFoodSDK/0.1.0 (https://github.com/openfood-sdk/openfood-sdk)".to_string()
+            "OpenFoodSDK/0.1.0 (https://github.com/mehmetbahadirgungor/openfood-sdk)".to_string()
         });
         let provider = OpenFoodFacts::new(&user_agent).unwrap();
         let client = client(Arc::new(provider));
