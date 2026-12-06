@@ -1605,12 +1605,15 @@ dependencies = [
 name = "openfood-provider-live-checks"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "futures",
  "http",
  "openfood-core",
  "openfood-off",
  "openfood-provider",
  "openfood-types",
  "openfood-usda",
+ "serde_json",
  "tokio",
 ]
 

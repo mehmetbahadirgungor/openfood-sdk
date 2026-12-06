@@ -13,9 +13,33 @@ var fixture = JsonSerializer.Deserialize<Food>(File.ReadAllText(args.Single()), 
     ?? throw new InvalidOperationException("Missing common food fixture");
 Check(FoodUtilities.Normalize(fixture).Provenance == fixture.Provenance, "Rust normalization");
 Check(FoodUtilities.Convert(2, Unit.Kilogram, Unit.Gram) == 2000, "Rust measurement conversion");
+try { _ = FoodUtilities.Convert(1, Unit.Liter, Unit.Gram); throw new InvalidOperationException("Incompatible units converted"); }
+catch (OpenFoodException error) when (error.Code == ErrorCode.UnsupportedOperation) { }
+try
+{
+    _ = new OpenFoodClient(new ClientConfiguration(Cache: new CachePolicy(Ttl: TimeSpan.FromSeconds(-1))));
+    throw new InvalidOperationException("Invalid duration was accepted");
+}
+catch (OpenFoodException error) when (error.Code == ErrorCode.InvalidRequest) { }
 var derived = FoodUtilities.CalculateNutrition(fixture.Nutrition!, 200, Unit.Gram);
 Check(derived[StandardNutrient.Protein]?.Value == 0 && derived[StandardNutrient.Sodium] is null
     && derived[StandardNutrient.Calcium]?.Value == 16, "Rust nutrition calculation and missing values");
+
+var trace = new NutrientAmount(0, Unit.Microgram, Qualifier: NutrientQualifier.Other("trace"));
+var limit = new NutrientAmount(0.5, Unit.Microgram, Qualifier: NutrientQualifier.LessThanOrEqual);
+var reported = new NutritionSet(new Dictionary<string, NutrientAmount> { ["vitamin_b12"] = trace, ["fixture:limit"] = limit })
+{
+    Basis = NutritionBasis.StandardAmount,
+    Amount = 100,
+    Unit = Unit.Gram,
+    Preparation = PreparationState.Other("roasted"),
+    Source = new NutritionSource("Fixture panel", ulong.MaxValue),
+};
+var normalized = FoodUtilities.Normalize(fixture with { Nutrition = new Nutrition([reported]) });
+var normalizedSet = normalized.Nutrition!.Sets.Single();
+Check(normalizedSet.Preparation == reported.Preparation && normalizedSet.Source == reported.Source
+    && normalizedSet[StandardNutrient.VitaminB12] == trace && normalizedSet["fixture:limit"] == limit,
+    "Host-created source labels, qualifiers and exact indices survive Rust normalization");
 
 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(18));
 var pantry = new Pantry(fixture);
@@ -32,6 +56,9 @@ await using var client = new OpenFoodClient(new ClientConfiguration(
 Check(client.Lifecycle == ClientLifecycle.Created, "Created lifecycle");
 client.Register(pantry, new ProviderPolicy(Priority: -3));
 Check(client.GetProvider("pantry")?.Priority == -3, "Provider policy");
+Check(client.GetProvider("missing") is null, "Unknown provider inspection");
+try { client.Register(pantry); throw new InvalidOperationException("Duplicate provider registered"); }
+catch (OpenFoodException error) when (error.Details?.InvalidRequest == InvalidRequestReason.DuplicateProvider) { }
 client.DisableProvider("pantry");
 Check(!client.Providers()[0].Enabled, "Provider disablement");
 client.EnableProvider("pantry");
@@ -58,6 +85,9 @@ using (var partial = await client.SearchAsync("partial", cancellation: deadline.
     Check(partial.Result.IsPartial && partial.Result.ProviderResults[0].Outcome is ProviderOutcome.Partial, "Partial provider result");
 using (var failed = await client.SearchAsync("private", cancellation: deadline.Token))
     Check(failed.Result.ProviderResults[0].Outcome is ProviderOutcome.Failed { Error.Code: ErrorCode.Parse }, "Sanitized provider error");
+using (var failed = await client.SearchAsync("typed failure", cancellation: deadline.Token))
+    Check(failed.Result.ProviderResults[0].Outcome is ProviderOutcome.Failed
+        { Error: { Code: ErrorCode.UnsupportedOperation, Details.HttpStatus: 418 } }, "Typed host failure details");
 
 Check((await client.GetByBarcodeAsync("036000291452", cancellation: deadline.Token)).Items[0].Primary.Gtin == fixture.Gtin,
     "Canonical barcode callback");
@@ -124,6 +154,7 @@ sealed class Pantry(Food fixture) : IFoodProvider
                 finally { Stopped.SetResult(); }
                 return new([]);
             case "private": throw new InvalidOperationException("private upstream text");
+            case "typed failure": throw new OpenFoodException(ErrorCode.UnsupportedOperation, new ErrorDetails(HttpStatus: 418));
             case "rank": return new([Item("ordinary"), Item("preferred")]);
             case "partial": return new([Item("usable")], PartialError: new SdkError(ErrorCode.Timeout));
             case "pages":

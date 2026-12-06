@@ -16,7 +16,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M09 Swift | Production UniFFI SDK and independent SwiftPM packages implemented. | Local SwiftPM and native integration passed on Linux x86_64. Apple XCFramework, simulator, physical device and release measurements are open. |
 | M10 Kotlin and Java | Production Kotlin and Java SDK, separate Maven packages and Android AARs implemented. | Linux x86_64 JVM and Android API 36 x86_64 and translated ARM64 passed. Physical Android ARM64, minimum API and the release matrix are open. |
 | M11 C# | Production C ABI SDK and independent NuGet packages implemented. | Local NuGet, .NET 10 and native integration passed on Linux x86_64. The production release matrix remains open. |
-| M12 Release Readiness | Pending M01–M11 | Full production matrix, physical Android ARM64/iOS and maintainer approval pending |
+| M12 Release Readiness | Local quality checks and release documentation in progress | Rust core coverage, full production matrix, physical Android ARM64/iOS, independent final review and approval are open. |
 
 ## M01 checkpoints
 
@@ -911,9 +911,43 @@ directories and Rust validates the provider identity before opening it.
   language and ABI coverage, release measurements, and public packaging
   remain release validation items.
 
+## M12 local release validation
+
+`Establish M12 release validation and record open gates` covers the local
+release-readiness checkpoint in [M12-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/20).
+The acceptance slice covers native provider and binding parity (FR-018–034,
+FR-043), performance (NFR-005–007), safety and reliability (NFR-008–018), and
+coverage, packaging and documentation (NFR-019–034). The
+[release validation report](docs/release-validation.md) records the measured
+evidence and open requirements separately.
+
+- Added root contribution, security and changelog documentation and linked
+  all seven SDK guides from the README. `cmp CHANGELOG.md <(bash
+  scripts/release/changelog.sh cf3e356 ad9260c)` passed. That range is the
+  implementation baseline before the M12 validation checkpoint.
+- `bash scripts/test/rust.sh`, `bash scripts/test/provider-native.sh`, the
+  Swift model and client consumers, `bash scripts/test/jvm-client.sh` and
+  `bash scripts/test/csharp-client.sh` passed. Rust common model and both
+  provider coverage thresholds passed. Swift, JVM and managed C# cleared
+  their measured Linux SDK thresholds. Rust core remains below its gate.
+- `bash scripts/test/rust-packages.sh` initially used stale unpacked Cargo
+  registry contents. A fresh verification target per run resolved the package
+  build failure. All six crate builds and the two offline consumer checks
+  passed on the rerun.
+- The M12 report records the native benchmark, common-model fuzzing, Miri,
+  history secret scan, dependency audit and workflow lint. Independent review
+  examined the tests, harnesses and contribution documentation. It confirmed
+  benchmark and fuzz scope, and review feedback led to clearer throughput
+  labeling and an assertion for the expected grouping workload. Its separate
+  NuGet review reran the installed-package test on the M11 code baseline.
+- Local checks are partial M12 evidence. The full matrix, physical devices,
+  deployment and final independent review and approval remain open.
+
 ## Next eligible work
 
-Continue M12 with release evidence, platform validation and independent review.
+Continue M12 with the core and remaining binding coverage, controlled
+end-to-end benchmarks, and release-candidate artifact verification. Complete
+the device and platform gates when the required hosts and devices are available.
 
 ## Hosted validation and recovery
 

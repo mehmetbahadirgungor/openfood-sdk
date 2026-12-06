@@ -11,6 +11,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 
 private val maxCount = BigInteger("18446744073709551615")
+private val fixtureJson = Json { ignoreUnknownKeys = true }
 
 private class Pantry(private val food: Food) : FoodProvider {
     override val id = "pantry"
@@ -164,7 +165,7 @@ private suspend fun testCancellation(fixture: Food, closeClient: Boolean) = coro
 
 fun main(args: Array<String>) = runBlocking {
     withTimeout(15_000) {
-        val fixture = Json { ignoreUnknownKeys = true }.decodeFromString<Food>(File(args.single()).readText())
+        val fixture = fixtureJson.decodeFromString<Food>(File(args.single()).readText())
         check(FoodUtilities.normalize(fixture) == fixture)
         check(FoodUtilities.convert(2.0, MeasurementUnit.KILOGRAM, MeasurementUnit.GRAM) == 2000.0)
         val scaled = FoodUtilities.calculateNutrition(checkNotNull(fixture.nutrition), 200.0, MeasurementUnit.GRAM)

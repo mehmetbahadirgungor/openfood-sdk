@@ -69,6 +69,25 @@ struct ModelConsumer {
             as: BatchItem.self, decoder: decoder, encoder: encoder
         )
         try check(failure.outcome == .failed(SDKError(.invalidRequest, details: ErrorDetails(invalidRequest: .invalidExternalId))), "typed batch failure")
+
+        let custom = Food(
+            identity: FoodIdentity(providerId: "pantry", externalId: "local-oats"), name: "Local oats",
+            provenance: Provenance(retrievedAt: "2026-01-01T00:00:00.123456789Z", license: "CC0-1.0"),
+            details: FoodDetails(
+                brands: ["Fixture"], foodType: .generic,
+                nutrition: Nutrition(sets: [NutritionSet(
+                    amount: 100, unit: .gram, basis: .standardAmount, preparation: .prepared,
+                    source: NutritionSource(name: "fixture", index: .max),
+                    nutrients: ["protein": NutrientAmount(value: 0, unit: .gram, kind: .reported, qualifier: .approximate)]
+                )]),
+                servings: [Serving(id: "dish", amount: 1, unit: .gram, weightG: 100)],
+                ingredients: Ingredients(items: ["oats"]), allergens: Allergens(contains: ["oats"]),
+                media: [FoodImage(url: "https://example.invalid/oats.png", role: "front")],
+                packaging: [Packaging(shape: "box", material: "paper")],
+                localization: Localization(language: "en", variants: ["fr": LocalizedFood(name: "Avoine")])
+            )
+        )
+        try check(try decoder.decode(Food.self, from: encoder.encode(custom)) == custom, "host-created provider food")
         print("PASS OpenFood Swift common models")
     }
 

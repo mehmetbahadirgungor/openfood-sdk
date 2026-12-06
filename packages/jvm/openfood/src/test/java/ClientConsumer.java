@@ -4,6 +4,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import org.openfood.sdk.BatchItem;
+import org.openfood.sdk.BatchItemOutcome;
 import org.openfood.sdk.ClientLifecycle;
 import org.openfood.sdk.ErrorCode;
 import org.openfood.sdk.Food;
@@ -11,11 +13,14 @@ import org.openfood.sdk.FoodIdentity;
 import org.openfood.sdk.JavaFoodProvider;
 import org.openfood.sdk.JavaOpenFoodClient;
 import org.openfood.sdk.ProviderCapabilities;
+import org.openfood.sdk.ProviderBarcodeResult;
 import org.openfood.sdk.ProviderContext;
+import org.openfood.sdk.ProviderPolicy;
 import org.openfood.sdk.ProviderSearchPage;
 import org.openfood.sdk.ProviderSearchRequest;
 import org.openfood.sdk.Provenance;
 import org.openfood.sdk.QueryOptions;
+import org.openfood.sdk.RankingStrategy;
 import org.openfood.sdk.SDKException;
 
 public final class ClientConsumer {
@@ -36,7 +41,7 @@ public final class ClientConsumer {
         public String getId() { return "pantry"; }
 
         @Override
-        public ProviderCapabilities getCapabilities() { return new ProviderCapabilities(true, false, true, false, true); }
+        public ProviderCapabilities getCapabilities() { return new ProviderCapabilities(true, true, true, true, true); }
 
         @Override
         public CompletionStage<ProviderSearchPage> search(ProviderSearchRequest request, ProviderContext context) {
@@ -54,16 +59,38 @@ public final class ClientConsumer {
             return CompletableFuture.completedFuture(id.equals("missing") ? null : record(id));
         }
 
+        @Override
+        public CompletionStage<ProviderBarcodeResult> getByBarcode(String gtin, ProviderContext context) {
+            var food = new Food(new FoodIdentity(getId(), "barcode", gtin), "Java pantry", record("barcode").getProvenance());
+            return CompletableFuture.completedFuture(new ProviderBarcodeResult(List.of(food)));
+        }
+
+        @Override
+        public CompletionStage<List<BatchItem>> getBatch(List<String> ids, ProviderContext context) {
+            return CompletableFuture.completedFuture(ids.stream().map(id -> new BatchItem(id, id.equals("missing")
+                    ? BatchItemOutcome.NotFound.INSTANCE : new BatchItemOutcome.Found(record(id)))).toList());
+        }
+
         private Food record(String id) {
             return new Food(new FoodIdentity("pantry", id), "Java pantry", new Provenance("2026-01-01T00:00:00.123456789Z"));
         }
     }
 
     public static void main(String[] args) throws Exception {
-        var client = new JavaOpenFoodClient();
+        var client = new JavaOpenFoodClient(null, (foods, query, cancellation) -> {
+            check(query.equals("oats") && !cancellation.isCancelled(), "custom Java ranker context");
+            return CompletableFuture.completedFuture(foods.stream().map(food -> Long.MIN_VALUE).toList());
+        });
         var pantry = new Pantry();
-        client.register(pantry);
-        var options = new QueryOptions.Builder().deduplicate(false).build();
+        client.register(pantry, new ProviderPolicy(true, 5));
+        check(client.provider("pantry").getPriority() == 5, "Java registration policy");
+        client.disableProvider("pantry");
+        check(!client.providers().get(0).getEnabled(), "Java disabled source");
+        client.enableProvider("pantry");
+        client.setProviderPriority("pantry", -7);
+        check(client.provider("pantry").getPriority() == -7, "Java priority override");
+        client.clearCache();
+        var options = new QueryOptions.Builder().deduplicate(false).ranking(RankingStrategy.CUSTOM).build();
         try (var page = get(client.search("oats", options))) {
             check(page.getResult().getTotalCount().equals(MAX_COUNT), "page count");
             check(page.getResult().getItems().get(0).getPrimary().getProvenance().getRetrievedAt()
@@ -73,7 +100,13 @@ public final class ClientConsumer {
                 check(get(next.nextPage()) == null, "exhausted cursor");
             }
         }
+        var lookup = get(client.getByBarcode("036000291452"));
+        check(lookup.getItems().get(0).getPrimary().getGtin().equals("00036000291452"), "Java barcode and source identity");
         check(get(client.getById("pantry", "missing")).getItems().isEmpty(), "missing ID");
+        var ids = List.of("one", "missing", "one");
+        var batch = get(client.getBatch("pantry", ids));
+        check(batch.getItems().stream().map(BatchItem::getExternalId).toList().equals(ids)
+                && batch.getItems().get(1).getOutcome() == BatchItemOutcome.NotFound.INSTANCE, "Java ordered batch and missing record");
         var pending = client.search("hold");
         get(pantry.entered);
         client.removeProvider("pantry");

@@ -9,11 +9,19 @@ publish = false
 name = "live"
 path = "live.rs"
 
+[[bench]]
+name = "production_core"
+path = "benchmark.rs"
+harness = false
+
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+async-trait.workspace = true
+futures.workspace = true
 http.workspace = true
 openfood-core = { version = "0.1.0", path = "../../../crates/openfood-core" }
 openfood-off = { version = "0.1.0", path = "../../../crates/providers/openfood-off" }
 openfood-provider.workspace = true
 openfood-types.workspace = true
 openfood-usda = { version = "0.1.0", path = "../../../crates/providers/openfood-usda" }
+serde_json.workspace = true
 tokio = { version = "=1.54.1", default-features = false, features = ["net", "rt", "time"] }

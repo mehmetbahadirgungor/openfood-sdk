@@ -13,7 +13,10 @@ if [[ "$dependency_tree" == *'openfood-off '* || "$dependency_tree" == *'openfoo
     exit 1
 fi
 
-export CARGO_TARGET_DIR="$root/target"
+package_test=$(mktemp -d)
+trap 'rm -rf -- "$package_test"' EXIT
+# Cargo can reuse an unpacked sibling crate with the same version from a previous run.
+export CARGO_TARGET_DIR="$package_test/target"
 cargo package --locked --workspace --exclude openfood-provider-live-checks \
     --exclude openfood-client-wire --exclude openfood-csharp --exclude openfood-dart-bridge --exclude openfood-javascript \
     --exclude openfood-python --exclude openfood-uniffi \
@@ -22,8 +25,6 @@ cargo package --locked --workspace --exclude openfood-provider-live-checks \
     --exclude openfood-provider-web --exclude openfood-off-web --exclude openfood-usda-web \
     --exclude openfood-provider-wire --allow-dirty
 
-package_test=$(mktemp -d)
-trap 'rm -rf -- "$package_test"' EXIT
 for crate in openfood openfood-core openfood-provider openfood-types openfood-off openfood-usda; do
     tar -xzf "$CARGO_TARGET_DIR/package/$crate-$version.crate" -C "$package_test"
 done
@@ -65,3 +66,8 @@ EOF
 
 cargo test --offline --manifest-path "$package_test/Cargo.toml" --test providers \
     independent_provider_crates_share_a_core_registry -- --exact
+
+mkdir -p "$root/target/package"
+for crate in openfood openfood-core openfood-provider openfood-types openfood-off openfood-usda; do
+    cp -- "$CARGO_TARGET_DIR/package/$crate-$version.crate" "$root/target/package/"
+done

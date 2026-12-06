@@ -30,6 +30,7 @@ enum Mode {
     SearchError,
     CancelsItself,
     WrongIdentity,
+    MixedIdentity,
     BrokenBatch,
     Wait(Mutex<Option<oneshot::Receiver<()>>>),
 }
@@ -128,6 +129,22 @@ impl FoodProvider for Fixture {
             _ => {}
         }
         let first = request.cursor.is_none();
+        if matches!(self.mode, Mode::MixedIdentity) {
+            let good = self.food("1");
+            let foreign = Food::new(
+                FoodIdentity::new("foreign-source", "2", good.gtin().cloned()).unwrap(),
+                good.name(),
+                good.provenance().clone(),
+                good.details().clone(),
+            )
+            .unwrap();
+            return Ok(ProviderSearchPage {
+                foods: vec![good, foreign],
+                total_count: Some(2),
+                next_cursor: Some(ProviderCursor::new("second")),
+                partial_error: None,
+            });
+        }
         Ok(ProviderSearchPage {
             foods: vec![self.food(if first { "1" } else { "2" })],
             total_count: Some(2),
@@ -184,6 +201,111 @@ impl FoodProvider for Fixture {
             })
             .collect())
     }
+}
+
+#[test]
+fn invalid_configuration_leaves_the_client_open_without_registering_a_source() {
+    let ranker_error = SdkError::invalid_request(InvalidRequestReason::MissingCustomRanker);
+    assert!(matches!(OpenFoodClient::new(ClientConfig {
+        defaults: QueryOptions { ranking: Some(RankingStrategy::Custom), ..QueryOptions::default() },
+        ..ClientConfig::default()
+    }), Err(error) if error == ranker_error));
+    let client = OpenFoodClient::new(ClientConfig::default()).unwrap();
+    let (provider, calls) = Fixture::new("fixture").share();
+    assert_eq!(
+        client.register_provider_with_config(
+            provider.clone(),
+            ProviderConfig {
+                defaults: QueryOptions {
+                    providers: Some(vec!["fixture".into()]),
+                    ..QueryOptions::default()
+                },
+                ..ProviderConfig::default()
+            }
+        ),
+        Err(SdkError::invalid_request(
+            InvalidRequestReason::InvalidProviderDefaults
+        ))
+    );
+    assert!(client.providers().is_empty());
+    assert_eq!(client.lifecycle(), ClientLifecycle::Created);
+    let token = CancellationToken::new();
+    assert!(
+        matches!(block_on(client.search(search(QueryOptions::default()), &token)), Err(error)
+        if error == SdkError::invalid_request(InvalidRequestReason::NoEligibleProvider))
+    );
+    client.register_provider(provider).unwrap();
+    assert!(matches!(block_on(client.search(search(QueryOptions {
+        ranking: Some(RankingStrategy::Custom), ..QueryOptions::default()
+    }), &token)), Err(error) if error == ranker_error));
+    assert!(calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn explicit_source_selection_reports_unknown_sources_and_retains_exact_single_source_counts() {
+    let (provider, calls) = Fixture::new("fixture").share();
+    let token = CancellationToken::new();
+    let client = OpenFoodClient::with_providers(ClientConfig::default(), [provider]).unwrap();
+    let run = |providers| {
+        block_on(client.search(
+            search(QueryOptions {
+                providers: Some(providers),
+                deduplicate: Some(false),
+                ranking: Some(RankingStrategy::DataCompleteness),
+                ..QueryOptions::default()
+            }),
+            &token,
+        ))
+    };
+
+    let valid = run(vec!["fixture".into()]).unwrap();
+    assert_eq!(valid.result().total_count(), Some(2));
+    let rejected = run(vec!["missing".into(), "fixture".into()]).unwrap();
+    assert!(rejected.result().is_partial());
+    assert_eq!(rejected.result().items().len(), 1);
+    assert_eq!(rejected.result().total_count(), None);
+    assert!(
+        rejected
+            .result()
+            .provider_results()
+            .iter()
+            .any(|outcome| outcome.provider_id() == "missing"
+                && outcome.outcome().error()
+                    == Some(&SdkError::invalid_request(
+                        InvalidRequestReason::UnknownProvider
+                    )))
+    );
+    client.remove_provider("fixture").unwrap();
+    let next = block_on(valid.next_page(&token)).unwrap().unwrap();
+    assert!(next.result().items().is_empty());
+    assert!(!next.result().has_next_page());
+    assert_eq!(calls.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn malformed_search_records_and_repeated_cursors_are_reported_without_discarding_valid_food() {
+    let mut provider = Fixture::new("fixture");
+    provider.mode = Mode::MixedIdentity;
+    let token = CancellationToken::new();
+    let client =
+        OpenFoodClient::with_providers(ClientConfig::default(), [provider.share().0]).unwrap();
+    let first = block_on(client.search(search(QueryOptions::default()), &token)).unwrap();
+    assert!(first.result().has_next_page());
+    let next = block_on(first.next_page(&token)).unwrap().unwrap();
+    for page in [&first, &next] {
+        let result = page.result();
+        assert_eq!(
+            result.items()[0].primary().identity().provider_id(),
+            "fixture"
+        );
+        assert!(
+            matches!(result.provider_results()[0].outcome(), ProviderOutcome::Partial {
+            retrieved_count: 1, error, ..
+        } if error.code() == ErrorCode::Parse)
+        );
+    }
+    assert!(!next.result().has_next_page());
+    assert!(block_on(next.next_page(&token)).unwrap().is_none());
 }
 
 fn gtin() -> Gtin {

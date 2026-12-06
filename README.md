@@ -21,6 +21,21 @@ The [Open Food Facts](crates/providers/openfood-off/README.md) and
 [USDA FoodData Central](crates/providers/openfood-usda/README.md) adapters
 can be installed independently.
 
+## Other SDKs
+
+| Ecosystem | Local package and API guide |
+|---|---|
+| Dart and Flutter | [OpenFood for Dart](packages/dart/openfood/README.md) |
+| Python | [OpenFood for Python](packages/python/openfood/README.md) |
+| JavaScript and TypeScript | [OpenFood for JavaScript](packages/javascript/openfood/README.md) |
+| Swift | [OpenFood for Swift](packages/swift/openfood/README.md) |
+| Kotlin and Java | [OpenFood for the JVM](packages/jvm/README.md) |
+| C# | [OpenFood for .NET](packages/dotnet/OpenFood/README.md) |
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and the
+[development changelog](CHANGELOG.md). Follow current checks in the
+[release validation report](docs/release-validation.md).
+
 ## Licensing
 
 The SDK is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
