@@ -3,7 +3,8 @@ use std::{future::Future, io, sync::OnceLock};
 use tracing::{Dispatch, instrument::WithSubscriber};
 use tracing_subscriber::{Layer, filter::filter_fn, fmt, prelude::*};
 
-pub(crate) fn local_diagnostics<F: Future>(future: F) -> impl Future<Output = F::Output> {
+/// Scope local diagnostic output to the supplied future and the shared core's events.
+pub fn local_diagnostics<F: Future>(future: F) -> impl Future<Output = F::Output> {
     static DISPATCH: OnceLock<Dispatch> = OnceLock::new();
     let dispatch = DISPATCH.get_or_init(|| {
         let output = fmt::layer()

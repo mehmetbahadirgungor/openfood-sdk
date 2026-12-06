@@ -4,6 +4,7 @@ import type { Food, Nutrition, NutritionSet, Unit } from "./dist/models.js";
 export * from "./dist/models.js";
 export { NativeProvider } from "./dist/client.js";
 export type { Batch, ClientLifecycle, ClientOptions, Lookup, ProviderLookupOptions, RequestOptions, SearchPage } from "./dist/client.js";
+export type { CacheConfig, ClientConfig, LogLevel, ProviderConfig, RateLimit, ResilienceConfig } from "./dist/config.js";
 export type { FoodProvider, FoodRanker, ProviderBarcodeResult, ProviderRequestOptions, ProviderSearchPage, ProviderSearchRequest, RankingCandidate, RankingRequest } from "./dist/host.js";
 
 export declare class OpenFoodClient extends CoreClient {

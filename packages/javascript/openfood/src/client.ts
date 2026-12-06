@@ -7,6 +7,7 @@ import {
 } from "./models.js";
 import { hostProvider, hostRanker, type FoodProvider, type FoodRanker, type HostCallback, type NativeCancellation } from "./host.js";
 import { object } from "./models/wire.js";
+import { clientConfigJson, providerConfigJson, type ClientConfig, type ProviderConfig } from "./config.js";
 
 export type ClientLifecycle = "created" | "active" | "closing" | "closed";
 export type RequestOptions = QueryOptions & { readonly signal?: AbortSignal };
@@ -19,6 +20,7 @@ export type Lookup = LookupResult & { readonly isPartial: boolean };
 export type Batch = BatchResult & { readonly isPartial: boolean };
 
 export interface ClientOptions {
+  readonly config?: ClientConfig;
   readonly defaultOptions?: QueryOptions;
   readonly providers?: Iterable<FoodProvider | NativeProvider>;
   readonly ranker?: FoodRanker;
@@ -32,8 +34,8 @@ interface NativeSearchPage {
 interface NativeClient {
   readonly lifecycle: ClientLifecycle;
   close(): Promise<void>;
-  registerHost(id: string, capabilities: string, callback: HostCallback): void;
-  registerNative(id: string, library: string, configuration: string): void;
+  registerHost(id: string, capabilities: string, callback: HostCallback, policy?: string): void;
+  registerNative(id: string, library: string, configuration: string, policy?: string): void;
   removeProvider(id: string): void;
   enableProvider(id: string): void;
   disableProvider(id: string): void;
@@ -48,7 +50,7 @@ interface NativeClient {
 }
 
 export interface NativeBinding {
-  readonly Client: new (defaults?: string, ranker?: HostCallback) => NativeClient;
+  readonly Client: new (configuration?: string, ranker?: HostCallback) => NativeClient;
   readonly Cancellation: new () => NativeCancellation;
   normalizeFoodJson(json: string): string;
   convertUnit(amount: number, from: string, to: string): number;
@@ -101,8 +103,8 @@ export class CoreClient {
     this.#binding = binding;
     this.#ranker = options.ranker;
     const ranker = this.#ranker === undefined ? undefined : hostRanker(this.#ranker);
-    const defaults = options.defaultOptions === undefined ? undefined : queryOptions(options.defaultOptions);
-    this.#native = native(() => new binding.Client(defaults, ranker));
+    const configuration = clientConfigJson(options.config, options.defaultOptions);
+    this.#native = native(() => new binding.Client(configuration, ranker));
     for (const provider of options.providers ?? []) this.registerProvider(provider);
   }
 
@@ -117,12 +119,13 @@ export class CoreClient {
     return result === null ? null : decodeProviderInfo(JSON.parse(result));
   }
 
-  registerProvider(provider: FoodProvider | NativeProvider): void {
+  registerProvider(provider: FoodProvider | NativeProvider, config?: ProviderConfig): void {
     const id = provider.id;
+    const policy = providerConfigJson(config);
     if (provider instanceof NativeProvider) {
       const installed = libraries.get(provider);
       if (installed === undefined) throw new SdkError("invalid_request");
-      native(() => this.#native.registerNative(id, installed.library, installed.configuration));
+      native(() => this.#native.registerNative(id, installed.library, installed.configuration, policy));
       return;
     }
     let capabilities: string;
@@ -131,7 +134,7 @@ export class CoreClient {
     } catch {
       throw new SdkError("invalid_request");
     }
-    native(() => this.#native.registerHost(id, capabilities, hostProvider(provider)));
+    native(() => this.#native.registerHost(id, capabilities, hostProvider(provider), policy));
     this.#providers.set(id, provider);
   }
 

@@ -7,11 +7,12 @@ use std::{path::Path, sync::Arc};
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 use openfood::{
-    BarcodeRequest, BatchRequest, CancellationToken, ClientConfig, ClientLifecycle, ErrorCode,
-    Food, FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Nutrition, NutritionError,
-    OpenFoodClient, ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, SdkError,
+    BarcodeRequest, BatchRequest, CancellationToken, ClientLifecycle, ErrorCode, Food,
+    FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Nutrition, NutritionError, OpenFoodClient,
+    ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, ResilienceConfig, SdkError,
     SearchPage, SearchRequest, Unit, UnitError,
 };
+use openfood_client_wire::{client_config, diagnostics::local_diagnostics, provider_config};
 use openfood_provider_wire::javascript::{decode, encode};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -67,8 +68,7 @@ impl NativeSearchPage {
     ) -> Result<Option<NativeSearchPage>> {
         let token = operation_token(cancellation);
         let _cancel_on_drop = token.clone().drop_guard();
-        self.0
-            .next_page(&token)
+        local_diagnostics(self.0.next_page(&token))
             .await
             .map(|page| page.map(NativeSearchPage))
             .map_err(error)
@@ -76,16 +76,17 @@ impl NativeSearchPage {
 }
 
 #[napi(js_name = "Client")]
-pub struct NativeClient(OpenFoodClient);
+pub struct NativeClient {
+    client: OpenFoodClient,
+    resilience: ResilienceConfig,
+}
 
 #[napi]
 impl NativeClient {
     #[napi(constructor)]
-    pub fn new(default_options: Option<String>, ranker: Option<JsCallback<'_>>) -> Result<Self> {
-        let config = ClientConfig {
-            defaults: options(default_options.as_deref())?,
-            ..ClientConfig::default()
-        };
+    pub fn new(configuration: Option<String>, ranker: Option<JsCallback<'_>>) -> Result<Self> {
+        let config = client_config(configuration.as_deref()).map_err(error)?;
+        let resilience = config.resilience;
         match ranker {
             Some(ranker) => OpenFoodClient::new_with_async_ranker(
                 config,
@@ -93,13 +94,13 @@ impl NativeClient {
             ),
             None => OpenFoodClient::new(config),
         }
-        .map(Self)
+        .map(|client| Self { client, resilience })
         .map_err(error)
     }
 
     #[napi(getter)]
     pub fn lifecycle(&self) -> String {
-        match self.0.lifecycle() {
+        match self.client.lifecycle() {
             ClientLifecycle::Created => "created",
             ClientLifecycle::Active => "active",
             ClientLifecycle::Closing => "closing",
@@ -110,19 +111,32 @@ impl NativeClient {
 
     #[napi]
     pub async fn close(&self) -> Result<()> {
-        self.0.close().await;
+        self.client.close().await;
         Ok(())
     }
 
     #[napi]
-    pub fn register_native(&self, id: String, path: String, configuration: String) -> Result<()> {
-        validate_registration(&self.0, &id)?;
+    pub fn register_native(
+        &self,
+        id: String,
+        path: String,
+        configuration: String,
+        policy: Option<String>,
+    ) -> Result<()> {
+        validate_registration(&self.client, &id)?;
+        let (config, limits) =
+            provider_config(policy.as_deref(), self.resilience).map_err(error)?;
+        if limits.max_cache_ttl.is_some() || limits.quota.is_some() {
+            return Err(invalid_input(()));
+        }
         // SAFETY: the application chooses an installed, trusted provider library.
         let provider = unsafe {
             openfood_provider_native::load_provider(Path::new(&path), &id, configuration.as_bytes())
         }
         .map_err(error)?;
-        self.0.register_provider(provider).map_err(error)
+        self.client
+            .register_provider_with_config(provider, config)
+            .map_err(error)
     }
 
     #[napi]
@@ -131,32 +145,39 @@ impl NativeClient {
         id: String,
         capabilities: String,
         function: JsCallback<'_>,
+        policy: Option<String>,
     ) -> Result<()> {
-        validate_registration(&self.0, &id)?;
+        validate_registration(&self.client, &id)?;
         let capabilities: ProviderCapabilities = decode(&capabilities).map_err(invalid_input)?;
+        let (config, limits) =
+            provider_config(policy.as_deref(), self.resilience).map_err(error)?;
         let callback = callback::new(function)?;
-        self.0
-            .register_provider(Arc::new(provider::NodeProvider {
-                id,
-                capabilities,
-                callback,
-            }))
+        self.client
+            .register_provider_with_config(
+                Arc::new(provider::NodeProvider {
+                    id,
+                    capabilities,
+                    limits,
+                    callback,
+                }),
+                config,
+            )
             .map_err(error)
     }
 
     #[napi]
     pub fn remove_provider(&self, id: String) -> Result<()> {
-        self.0.remove_provider(&id).map(drop).map_err(error)
+        self.client.remove_provider(&id).map(drop).map_err(error)
     }
 
     #[napi]
     pub fn enable_provider(&self, id: String) -> Result<()> {
-        self.0.enable_provider(&id).map_err(error)
+        self.client.enable_provider(&id).map_err(error)
     }
 
     #[napi]
     pub fn disable_provider(&self, id: String) -> Result<()> {
-        self.0.disable_provider(&id).map_err(error)
+        self.client.disable_provider(&id).map_err(error)
     }
 
     #[napi]
@@ -166,7 +187,7 @@ impl NativeClient {
         {
             return Err(invalid_input(()));
         }
-        self.0
+        self.client
             .set_provider_priority(&id, priority as i32)
             .map_err(error)
     }
@@ -175,7 +196,7 @@ impl NativeClient {
     pub fn providers_json(&self) -> Result<String> {
         output(
             &self
-                .0
+                .client
                 .providers()
                 .into_iter()
                 .map(provider_info)
@@ -185,7 +206,7 @@ impl NativeClient {
 
     #[napi]
     pub fn get_provider_json(&self, id: String) -> Result<Option<String>> {
-        self.0
+        self.client
             .get_provider(&id)
             .map(|info| output(&provider_info(info)))
             .transpose()
@@ -193,7 +214,7 @@ impl NativeClient {
 
     #[napi]
     pub fn clear_cache(&self) -> Result<()> {
-        self.0.clear_cache().map_err(error)
+        self.client.clear_cache().map_err(error)
     }
 
     #[napi]
@@ -209,8 +230,7 @@ impl NativeClient {
         };
         let token = operation_token(cancellation);
         let _cancel_on_drop = token.clone().drop_guard();
-        self.0
-            .search(request, &token)
+        local_diagnostics(self.client.search(request, &token))
             .await
             .map(NativeSearchPage)
             .map_err(error)
@@ -229,9 +249,7 @@ impl NativeClient {
         };
         let token = operation_token(cancellation);
         let _cancel_on_drop = token.clone().drop_guard();
-        let result = self
-            .0
-            .get_by_barcode(request, &token)
+        let result = local_diagnostics(self.client.get_by_barcode(request, &token))
             .await
             .map_err(error)?;
         output(&PartialResult::new(&result, result.is_partial()))
@@ -252,7 +270,9 @@ impl NativeClient {
         };
         let token = operation_token(cancellation);
         let _cancel_on_drop = token.clone().drop_guard();
-        let result = self.0.get_by_id(request, &token).await.map_err(error)?;
+        let result = local_diagnostics(self.client.get_by_id(request, &token))
+            .await
+            .map_err(error)?;
         output(&PartialResult::new(&result, result.is_partial()))
     }
 
@@ -271,7 +291,9 @@ impl NativeClient {
         };
         let token = operation_token(cancellation);
         let _cancel_on_drop = token.clone().drop_guard();
-        let result = self.0.get_batch(request, &token).await.map_err(error)?;
+        let result = local_diagnostics(self.client.get_batch(request, &token))
+            .await
+            .map_err(error)?;
         output(&PartialResult::new(&result, result.is_partial()))
     }
 }

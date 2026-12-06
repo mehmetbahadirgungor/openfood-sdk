@@ -3,8 +3,6 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 mod callback;
-mod config;
-mod diagnostics;
 mod provider;
 mod ranking;
 
@@ -20,13 +18,12 @@ use openfood::{
     ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, ResilienceConfig, SdkError,
     SearchPage, SearchRequest, Unit, UnitError,
 };
+use openfood_client_wire::{client_config, diagnostics::local_diagnostics, provider_config};
 use pyo3::{PyTraverseError, PyVisit, create_exception, exceptions::PyException, prelude::*};
 use pyo3_async_runtimes::tokio::future_into_py;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use config::{client_config, provider_config};
-use diagnostics::local_diagnostics;
 use provider::PythonProvider;
 use ranking::PythonRanker;
 

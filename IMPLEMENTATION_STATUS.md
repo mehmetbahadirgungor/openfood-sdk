@@ -12,7 +12,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
-| M08 JavaScript and TypeScript | Shared models and independent Node.js core, OFF and USDA packages implemented | Linux x86_64 Node.js addon and offline npm checks passed. Typed policies, browser and release targets remain open. |
+| M08 JavaScript and TypeScript | Shared models and independent Node.js core, OFF and USDA packages with typed policies implemented | Linux x86_64 Node.js addon and offline npm checks passed. Browser and release targets remain open. |
 | M09 Swift | Pending | Pending |
 | M10 Kotlin and Java | Pending | Pending |
 | M11 C# | Pending | Pending |
@@ -536,7 +536,7 @@ The npm entry point loads the addon lazily for the executing platform.
   along with the browser entry point, official provider npm packages and
   production platform and performance validation.
 
-`Retain admitted JavaScript callbacks across provider removal` protects
+`79cbba5` (`Retain admitted JavaScript callbacks across provider removal`) protects
 registrations admitted after a pending operation starts. Independent review
 reproduced garbage collection of a provider before its native callback could
 dispatch. The new regression failed against the earlier installed package and
@@ -546,7 +546,7 @@ five installed core tests, the declaration check, and the standalone example.
 
 ## M08 independent Node.js provider packages
 
-`Verify independent OFF and USDA npm installs` covers the Node portion of
+`b04f4d0` (`Verify independent OFF and USDA npm installs`) covers the Node portion of
 [M08-T02](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/16) for
 FR-018–025 and NFR-014–025. Each provider has its own package and native
 library. Both declare the compatible core as a peer so registration uses a
@@ -566,11 +566,28 @@ single shared core instance. USDA configuration is kept out of inspection.
 - The Node portion of M08-T02 passed on Linux x86_64. The browser modules and
   remaining target matrix still require verification.
 
+## M08 Node.js policies and local diagnostics
+
+`Share Python and JavaScript client policies` advances M08-T01 for
+FR-020–022, FR-026–034, FR-037–043 and NFR-008–018. Node.js takes typed
+settings in whole milliseconds and uses the same Rust decoder, policy
+validation and scoped redacted diagnostics as Python.
+
+- `bash scripts/test/javascript-native.sh --providers` passed six addon
+  tests, seven installed Node.js tests, the declaration check, the pantry
+  example and all three provider installation modes. Regression tests cover
+  registration defaults and priority, cache bounds and invalidation, source
+  quotas, typed invalid policy values and redacted diagnostics per client.
+- `bash scripts/test/python.sh` passed all 31 installed CPython 3.14 tests
+  and the pantry example after moving the shared decoder. `bash scripts/test/rust.sh`
+  passed strict Clippy, 117 tests, one doctest and the workspace build.
+  `cargo audit --no-fetch` and `git diff --check` passed.
+
 ## Next eligible work
 
 Continue [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15)
-with the direct browser entry point, shared typed policy settings and
-diagnostics. Finish M08-T02 with independent browser provider modules.
+with the direct browser entry point and browser diagnostics. Finish M08-T02
+with independent browser provider modules.
 
 ## Hosted validation and recovery
 

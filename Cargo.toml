@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "bindings/client-wire",
     "bindings/dart",
     "bindings/javascript",
     "bindings/python",

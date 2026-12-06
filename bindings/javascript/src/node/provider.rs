@@ -1,7 +1,7 @@
 use openfood::{
     BatchItem, Food, FoodProvider, Gtin, ProviderCapabilities, SdkError, async_trait,
     provider::{
-        ProviderBarcodeResult, ProviderCursor, ProviderOptions, ProviderSearchPage,
+        ProviderBarcodeResult, ProviderCursor, ProviderLimits, ProviderOptions, ProviderSearchPage,
         ProviderSearchRequest,
     },
 };
@@ -17,6 +17,7 @@ use super::callback::{Callback, invoke, parse_error};
 pub(super) struct NodeProvider {
     pub(super) id: String,
     pub(super) capabilities: ProviderCapabilities,
+    pub(super) limits: ProviderLimits,
     pub(super) callback: Callback,
 }
 
@@ -42,6 +43,10 @@ impl FoodProvider for NodeProvider {
 
     fn capabilities(&self) -> ProviderCapabilities {
         self.capabilities
+    }
+
+    fn limits(&self) -> ProviderLimits {
+        self.limits.clone()
     }
 
     async fn search(

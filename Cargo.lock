@@ -1221,6 +1221,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "openfood-client-wire"
+version = "0.1.0"
+dependencies = [
+ "openfood",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "openfood-core"
 version = "0.1.0"
 dependencies = [
@@ -1264,14 +1275,18 @@ dependencies = [
 name = "openfood-javascript"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "napi",
  "napi-build",
  "napi-derive",
  "openfood",
+ "openfood-client-wire",
  "openfood-provider-native",
  "openfood-provider-wire",
  "serde",
  "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -1385,14 +1400,13 @@ name = "openfood-python"
 version = "0.1.0"
 dependencies = [
  "openfood",
+ "openfood-client-wire",
  "openfood-provider-native",
  "openfood-provider-wire",
  "pyo3",
  "pyo3-async-runtimes",
  "serde",
  "serde_json",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

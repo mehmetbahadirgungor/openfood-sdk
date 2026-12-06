@@ -9,14 +9,23 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-napi = { version = "=3.16.3", features = ["napi8", "tokio_rt"] }
-napi-derive = "=3.7.2"
+[dependencies]
 openfood.workspace = true
-openfood-provider-native = { path = "../provider-native" }
+openfood-client-wire = { path = "../client-wire" }
 openfood-provider-wire = { path = "../provider-wire" }
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+napi = { version = "=3.16.3", features = ["napi8", "tokio_rt"] }
+napi-derive = "=3.7.2"
+openfood-client-wire = { path = "../client-wire", features = ["native-diagnostics"] }
+openfood-provider-native = { path = "../provider-native" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "=0.3.107"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
 
 [build-dependencies]
 napi-build = "=2.7.0"

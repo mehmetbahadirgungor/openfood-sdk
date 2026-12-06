@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import { OpenFoodClient, SdkError, Unit, convertUnit } from "openfood";
@@ -164,4 +165,59 @@ test("partial results retain successful foods and typed failure details", async 
   } finally {
     await client.close();
   }
+});
+
+test("client and registration policies set precedence, cache bounds and source limits", async () => {
+  const languages = [];
+  const provider = {
+    id: source,
+    capabilities: { idLookup: true, localization: { language: true }, restrictions: { allowCaching: true } },
+    getById(id, { query }) {
+      languages.push(query.language);
+      return food(id);
+    },
+  };
+  const client = new OpenFoodClient({ config: { defaults: { language: "en" }, cache: { maxEntries: 1 } } });
+  try {
+    client.registerProvider(provider, { enabled: false, priority: -2, defaults: { language: "tr" } });
+    assert.equal(client.getProvider(source).enabled, false);
+    assert.equal(client.getProvider(source).priority, -2);
+    client.enableProvider(source);
+    await client.getById("one", { provider: source });
+    await client.getById("one", { provider: source });
+    await client.getById("two", { provider: source, language: "fr" });
+    await client.getById("one", { provider: source });
+    client.clearCache();
+    await client.getById("one", { provider: source });
+    assert.deepEqual(languages, ["tr", "fr", "tr", "tr"]);
+    client.removeProvider(source);
+    client.registerProvider(provider, { maxCacheTtl: 0, quota: { maxAttempts: 1, window: 60_000 }, resilience: { timeout: 500 } });
+    await client.getById("one", { provider: source });
+    const limited = await client.getById("one", { provider: source });
+    assert.equal(limited.providerResults[0].outcome.error.code, "rate_limit");
+    assert.equal(languages.at(-1), "en");
+    assert.equal(languages.length, 5);
+  } finally {
+    await client.close();
+  }
+  assert.throws(() => new OpenFoodClient({ config: { resilience: { timeout: -1 } } }), { code: "invalid_request" });
+  assert.throws(() => new OpenFoodClient({ config: { resilience: { timeout: 0 } } }), { code: "invalid_request" });
+});
+
+test("diagnostics are local, editable per client and redacted", () => {
+  const execution = spawnSync(process.execPath, ["--input-type=module", "--eval", `
+    import { OpenFoodClient, SdkError } from 'openfood';
+    async function query(id, logLevel) {
+      const client = new OpenFoodClient({ config: { logLevel }, providers: [{
+        id, capabilities: { idLookup: true }, getById() { throw new SdkError('authentication'); },
+      }] });
+      try { await client.getById('private-record-fixture', { provider: id }); }
+      finally { await client.close(); }
+    }
+    await Promise.all([query('audible', 'debug'), query('quiet', 'none')]);
+  `], { encoding: "utf8", timeout: 10_000 });
+  assert.equal(execution.status, 0, execution.stderr);
+  assert.match(execution.stderr, /food provider selected.*provider="audible"/);
+  assert.match(execution.stderr, /provider="audible" code="authentication"/);
+  assert.doesNotMatch(execution.stderr, /quiet|private-record-fixture/);
 });

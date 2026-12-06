@@ -119,7 +119,8 @@ impl ResilienceSettings {
     }
 }
 
-pub(crate) fn client_config(json: Option<&str>) -> Result<ClientConfig, SdkError> {
+/// Apply supplied client settings over the shared SDK defaults.
+pub fn client_config(json: Option<&str>) -> Result<ClientConfig, SdkError> {
     let settings: ClientSettings = decode(json)?;
     let mut config = ClientConfig::default();
     config.defaults = settings.defaults.unwrap_or_default();
@@ -138,7 +139,8 @@ pub(crate) fn client_config(json: Option<&str>) -> Result<ClientConfig, SdkError
     Ok(config)
 }
 
-pub(crate) fn provider_config(
+/// Resolve registration settings and source limits without inspecting credentials.
+pub fn provider_config(
     json: Option<&str>,
     default_resilience: ResilienceConfig,
 ) -> Result<(ProviderConfig, ProviderLimits), SdkError> {

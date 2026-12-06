@@ -159,7 +159,7 @@ test("host callbacks handle exact paged and batched data and custom ranking", { 
     return JSON.stringify({ status: "success", scores: candidates.map(({ priority }) =>
       priority > 0 ? "9223372036854775807" : "-9223372036854775808") });
   };
-  const client = new addon.Client(JSON.stringify({ ranking: "custom", profile: "basic" }), ranker);
+  const client = new addon.Client(JSON.stringify({ defaults: { ranking: "custom", profile: "basic" } }), ranker);
   try {
     client.registerHost("a", capabilities, hostProvider("a"));
     client.registerHost("b", capabilities, hostProvider("b"));
