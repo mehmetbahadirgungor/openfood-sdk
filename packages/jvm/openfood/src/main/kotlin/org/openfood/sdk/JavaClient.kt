@@ -3,24 +3,43 @@ package org.openfood.sdk
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.future.future
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /** Java-facing futures over the same Kotlin and Rust client. */
 class JavaOpenFoodClient @JvmOverloads constructor(configuration: ClientConfiguration? = null, ranker: JavaRanker? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val closing = AtomicReference<CompletableFuture<Void?>?>()
     private val client = OpenFoodClient(configuration, ranker?.let { Ranker { candidates, query, cancellation ->
         it.score(candidates, query, cancellation).await()
     } })
 
     val lifecycle: ClientLifecycle get() = client.lifecycle
 
-    fun closeAsync(): CompletableFuture<Void?> = scope.future {
-        client.close()
-        null
+    fun closeAsync(): CompletableFuture<Void?> {
+        closing.get()?.let { return it }
+        val result = CompletableFuture<Void?>()
+        if (!closing.compareAndSet(null, result)) {
+            return closing.get()!!
+        }
+        scope.launch {
+            try {
+                client.close()
+                result.complete(null)
+            } catch (error: Throwable) {
+                result.completeExceptionally(error)
+            } finally {
+                scope.cancel()
+            }
+        }
+        return result
     }
 
     @JvmOverloads
@@ -43,34 +62,43 @@ class JavaOpenFoodClient @JvmOverloads constructor(configuration: ClientConfigur
     fun provider(id: String): ProviderInfo? = client.provider(id)
 
     @JvmOverloads
-    fun search(query: String, options: QueryOptions? = null): CompletableFuture<JavaSearchPage> = scope.future {
-        JavaSearchPage(client.search(query, options), scope)
+    fun search(query: String, options: QueryOptions? = null): CompletableFuture<JavaSearchPage> {
+        if (closing.get() != null || !scope.isActive) return closedFuture()
+        return scope.future { JavaSearchPage(client.search(query, options), scope) }
     }
 
     @JvmOverloads
-    fun getByBarcode(gtin: String, options: QueryOptions? = null): CompletableFuture<LookupResult> = scope.future {
-        client.getByBarcode(gtin, options)
+    fun getByBarcode(gtin: String, options: QueryOptions? = null): CompletableFuture<LookupResult> {
+        if (closing.get() != null || !scope.isActive) return closedFuture()
+        return scope.future { client.getByBarcode(gtin, options) }
     }
 
     @JvmOverloads
-    fun getById(providerId: String, externalId: String, options: QueryOptions? = null): CompletableFuture<LookupResult> = scope.future {
-        client.getById(providerId, externalId, options)
+    fun getById(providerId: String, externalId: String, options: QueryOptions? = null): CompletableFuture<LookupResult> {
+        if (closing.get() != null || !scope.isActive) return closedFuture()
+        return scope.future { client.getById(providerId, externalId, options) }
     }
 
     @JvmOverloads
-    fun getBatch(providerId: String, externalIds: List<String>, options: QueryOptions? = null): CompletableFuture<BatchResult> = scope.future {
-        client.getBatch(providerId, externalIds, options)
+    fun getBatch(providerId: String, externalIds: List<String>, options: QueryOptions? = null): CompletableFuture<BatchResult> {
+        if (closing.get() != null || !scope.isActive) return closedFuture()
+        return scope.future { client.getBatch(providerId, externalIds, options) }
     }
 }
 
 class JavaSearchPage internal constructor(private val page: SearchPage, private val scope: CoroutineScope) : AutoCloseable {
     val result: SearchResult get() = page.result
 
-    fun nextPage(): CompletableFuture<JavaSearchPage?> = scope.future {
-        page.nextPage()?.let { JavaSearchPage(it, scope) }
+    fun nextPage(): CompletableFuture<JavaSearchPage?> {
+        if (!scope.isActive) return closedFuture()
+        return scope.future { page.nextPage()?.let { JavaSearchPage(it, scope) } }
     }
 
     override fun close() = page.close()
+}
+
+private fun <T> closedFuture(): CompletableFuture<T> = CompletableFuture<T>().apply {
+    completeExceptionally(SDKException(ErrorCode.CLIENT_CLOSED))
 }
 
 /** Futures returned by these callbacks are cancelled when their request is cancelled. */

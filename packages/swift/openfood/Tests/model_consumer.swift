@@ -35,7 +35,9 @@ struct ModelConsumer {
         try check(food.details.rawData?.contains("0.00") == true, "exact raw payload")
         try check(food.details.extensions?["fixture"]?["source_grade"] == .string("example"), "dynamic extension key")
         try check(!String(reflecting: food).contains("upstream"), "food debug output redacts raw payload")
+        try check(!String(describing: food).contains("upstream"), "food description output redacts raw payload")
         try check(!String(reflecting: food.details).contains("source_grade"), "detail debug output redacts extensions")
+        try check(!String(describing: food.details).contains("source_grade"), "detail description output redacts extensions")
         try check(try decoder.decode(Food.self, from: encoder.encode(food)) == food, "food wire round trip")
 
         let updated = try roundTrip(

@@ -13,11 +13,21 @@ function providerModule() {
   return loading;
 }
 
+const internal = Symbol("openfood-usda-browser");
+
 export class UsdaProvider extends WebProvider {
-  static async withProxy({ baseUrl }) {
+  constructor(token, id, identify, open, configuration) {
+    if (token !== internal) throw new SdkError("unsupported_operation");
+    super(id, identify, open, configuration);
+  }
+
+  static async withProxy(options) {
+    if (options === null || typeof options !== "object" || typeof options.baseUrl !== "string") {
+      throw new SdkError("invalid_request");
+    }
     const module = await providerModule();
-    return new UsdaProvider("usda", module.openfood_provider_id, module.openfood_provider_open, {
-      access: "proxy", base_url: baseUrl,
+    return new UsdaProvider(internal, "usda", module.openfood_provider_id, module.openfood_provider_open, {
+      access: "proxy", base_url: options.baseUrl,
     });
   }
 }

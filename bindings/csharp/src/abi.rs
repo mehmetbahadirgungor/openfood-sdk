@@ -63,6 +63,14 @@ impl Reply {
         }
     }
 
+    pub const fn empty_failure() -> Self {
+        Self {
+            data: ptr::null_mut(),
+            length: 0,
+            status: FAILURE,
+        }
+    }
+
     /// # Safety
     /// `self` must be an unmodified reply returned by this library, freed exactly once.
     pub unsafe fn free(self) {

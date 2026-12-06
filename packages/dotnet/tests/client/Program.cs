@@ -118,12 +118,26 @@ using (var token = CancellationTokenSource.CreateLinkedTokenSource(deadline.Toke
 
 var replacement = new Pantry(fixture);
 client.Register(replacement);
+
+using (var token = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token))
+{
+    var pending = client.SearchAsync("hold-throw", cancellation: token.Token);
+    await replacement.Entered.Task.WaitAsync(deadline.Token);
+    await token.CancelAsync();
+    try { using var page = await pending; throw new InvalidOperationException("Cancelled request completed"); }
+    catch (OperationCanceledException error) { Check(error.CancellationToken == token.Token, "Throwing cancellation callback preserved cancellation"); }
+    await replacement.Stopped.Task.WaitAsync(deadline.Token);
+}
+
+var held = new Pantry(fixture);
+client.RemoveProvider("pantry");
+client.Register(held);
 var closing = client.SearchAsync("hold", cancellation: deadline.Token);
-await replacement.Entered.Task.WaitAsync(deadline.Token);
+await held.Entered.Task.WaitAsync(deadline.Token);
 await client.CloseAsync();
 try { using var page = await closing; throw new InvalidOperationException("Closing request completed"); }
 catch (OpenFoodException error) when (error.Code == ErrorCode.Cancelled) { }
-await replacement.Stopped.Task.WaitAsync(deadline.Token);
+await held.Stopped.Task.WaitAsync(deadline.Token);
 Check(client.Lifecycle == ClientLifecycle.Closed, "Closed lifecycle");
 try { using var page = await client.SearchAsync("closed"); throw new InvalidOperationException("Closed client admitted work"); }
 catch (OpenFoodException error) when (error.Code == ErrorCode.ClientClosed) { }
@@ -152,6 +166,14 @@ sealed class Pantry(Food fixture) : IFoodProvider
                 Entered.SetResult();
                 try { await Task.Delay(Timeout.Infinite, context.Cancellation); }
                 finally { Stopped.SetResult(); }
+                return new([]);
+            case "hold-throw":
+                using (context.Cancellation.Register(() => throw new InvalidOperationException("cancel hook boom")))
+                {
+                    Entered.SetResult();
+                    try { await Task.Delay(Timeout.Infinite, context.Cancellation); }
+                    finally { Stopped.SetResult(); }
+                }
                 return new([]);
             case "private": throw new InvalidOperationException("private upstream text");
             case "typed failure": throw new OpenFoodException(ErrorCode.UnsupportedOperation, new ErrorDetails(HttpStatus: 418));

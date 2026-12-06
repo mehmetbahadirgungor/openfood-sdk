@@ -2,6 +2,7 @@ package org.openfood.sdk
 
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.openfood.sdk.internal.bridge.BridgeClient
@@ -16,49 +17,108 @@ enum class ClientLifecycle { CREATED, ACTIVE, CLOSING, CLOSED }
 /** The Kotlin coroutine API. A client owns its provider registrations until removed or closed. */
 class OpenFoodClient @JvmOverloads constructor(configuration: ClientConfiguration? = null, ranker: Ranker? = null) {
     private val native = bridgeCall { BridgeClient(configuration?.let(::encodeWire), ranker?.let(::RankerCallback)) }
+    private val destroyed = AtomicBoolean()
+    private val closeLock = Any()
+    private var closeSignal: CompletableDeferred<Unit>? = null
 
-    val lifecycle: ClientLifecycle get() = ClientLifecycle.valueOf(native.lifecycle().uppercase())
+    val lifecycle: ClientLifecycle
+        get() = if (destroyed.get()) {
+            ClientLifecycle.CLOSED
+        } else {
+            try {
+                ClientLifecycle.valueOf(native.lifecycle().uppercase())
+            } catch (error: IllegalStateException) {
+                if (destroyed.get()) ClientLifecycle.CLOSED else throw error
+            }
+        }
 
-    /** Cancels outstanding work and releases the provider registry. */
-    suspend fun close() { withContext(NonCancellable) { native.shutdown() } }
+    /** Cancels outstanding work and releases the provider registry and native handle. */
+    suspend fun close() {
+        val (signal, owner) = synchronized(closeLock) {
+            closeSignal?.let { it to false } ?: (CompletableDeferred<Unit>().also { closeSignal = it } to true)
+        }
+        if (!owner) {
+            signal.await()
+            return
+        }
+        withContext(NonCancellable) {
+            try {
+                native.shutdown()
+            } finally {
+                try {
+                    if (destroyed.compareAndSet(false, true)) native.destroy()
+                } finally {
+                    signal.complete(Unit)
+                }
+            }
+        }
+    }
 
     @JvmOverloads
-    fun register(provider: FoodProvider, policy: ProviderPolicy? = null) = bridgeCall {
+    fun register(provider: FoodProvider, policy: ProviderPolicy? = null) = activeBridgeCall {
         native.registerHost(provider.id, encodeCapabilities(provider.capabilities), ProviderCallback(provider), encodeHostPolicy(policy, provider.limits))
     }
 
     /** Loads an independently installed, trusted provider library with its versioned native ABI. */
     @JvmOverloads
-    fun registerNativeProvider(id: String, library: File, configuration: String, policy: ProviderPolicy? = null) = bridgeCall {
+    fun registerNativeProvider(id: String, library: File, configuration: String, policy: ProviderPolicy? = null) = activeBridgeCall {
         native.registerNative(id, library.absolutePath, configuration, policy?.let(::encodeWire))
     }
 
     @JvmOverloads
     fun registerNativeProvider(id: String, library: PackagedProviderLibrary, configuration: String, policy: ProviderPolicy? = null) =
-        bridgeCall { native.registerNative(id, library.path, configuration, policy?.let(::encodeWire)) }
+        activeBridgeCall { native.registerNative(id, library.path, configuration, policy?.let(::encodeWire)) }
 
-    fun removeProvider(id: String) = bridgeCall { native.removeProvider(id) }
-    fun disableProvider(id: String) = bridgeCall { native.disableProvider(id) }
-    fun enableProvider(id: String) = bridgeCall { native.enableProvider(id) }
-    fun setProviderPriority(id: String, priority: Int) = bridgeCall { native.setProviderPriority(id, priority) }
-    fun clearCache() = bridgeCall { native.clearCache() }
-    fun providers(): List<ProviderInfo> = bridgeCall { decodeWire(native.providersJson()) }
-    fun provider(id: String): ProviderInfo? = bridgeCall { native.getProviderJson(id)?.let(::decodeWire) }
+    fun removeProvider(id: String) = activeBridgeCall { native.removeProvider(id) }
+    fun disableProvider(id: String) = activeBridgeCall { native.disableProvider(id) }
+    fun enableProvider(id: String) = activeBridgeCall { native.enableProvider(id) }
+    fun setProviderPriority(id: String, priority: Int) = activeBridgeCall { native.setProviderPriority(id, priority) }
+    fun clearCache() = activeBridgeCall { native.clearCache() }
 
-    suspend fun search(query: String, options: QueryOptions? = null): SearchPage = bridgeCall {
+    fun providers(): List<ProviderInfo> = if (destroyed.get()) {
+        emptyList()
+    } else {
+        try {
+            bridgeCall { decodeWire(native.providersJson()) }
+        } catch (error: IllegalStateException) {
+            if (destroyed.get()) emptyList() else throw error
+        }
+    }
+
+    fun provider(id: String): ProviderInfo? = if (destroyed.get()) {
+        null
+    } else {
+        try {
+            bridgeCall { native.getProviderJson(id)?.let(::decodeWire) }
+        } catch (error: IllegalStateException) {
+            if (destroyed.get()) null else throw error
+        }
+    }
+
+    suspend fun search(query: String, options: QueryOptions? = null): SearchPage = activeBridgeCall {
         SearchPage.fromNative(native.search(query, options?.let(::encodeWire), null))
     }
 
-    suspend fun getByBarcode(gtin: String, options: QueryOptions? = null): LookupResult = bridgeCall {
+    suspend fun getByBarcode(gtin: String, options: QueryOptions? = null): LookupResult = activeBridgeCall {
         decodeWire(native.getByBarcode(gtin, options?.let(::encodeWire), null))
     }
 
-    suspend fun getById(providerId: String, externalId: String, options: QueryOptions? = null): LookupResult = bridgeCall {
+    suspend fun getById(providerId: String, externalId: String, options: QueryOptions? = null): LookupResult = activeBridgeCall {
         decodeWire(native.getById(providerId, externalId, options?.let(::encodeWire), null))
     }
 
-    suspend fun getBatch(providerId: String, externalIds: List<String>, options: QueryOptions? = null): BatchResult = bridgeCall {
+    suspend fun getBatch(providerId: String, externalIds: List<String>, options: QueryOptions? = null): BatchResult = activeBridgeCall {
         decodeWire(native.getBatch(providerId, externalIds, options?.let(::encodeWire), null))
+    }
+
+    private inline fun <T> activeBridgeCall(operation: () -> T): T {
+        if (destroyed.get()) throw SDKException(ErrorCode.CLIENT_CLOSED)
+        return try {
+            bridgeCall(operation)
+        } catch (error: IllegalStateException) {
+            if (destroyed.get()) throw SDKException(ErrorCode.CLIENT_CLOSED)
+            throw error
+        }
     }
 }
 

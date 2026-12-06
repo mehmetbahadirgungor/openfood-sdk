@@ -136,22 +136,24 @@ internal static class NativeBridge
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Finish(nuint context, uint status, NativeBytes bytes, nint nativePage)
     {
-        var completion = (Completion)GCHandle.FromIntPtr((nint)context).Target!;
-        PageHandle? page = nativePage == 0 ? null : new PageHandle(nativePage);
+        Completion? completion = null;
+        PageHandle? page = null;
         try
         {
+            completion = GCHandle.FromIntPtr((nint)context).Target as Completion;
+            page = nativePage == 0 ? null : new PageHandle(nativePage);
             var payload = bytes.Copy();
             if (status != 0) throw new NativeFailure(payload);
-            completion.SetResult(new(payload, page));
+            completion?.SetResult(new(payload, page));
         }
         catch (Exception error)
         {
-            page?.Dispose();
-            completion.SetException(error);
+            try { page?.Dispose(); } catch { }
+            try { completion?.SetException(error); } catch { }
         }
         finally
         {
-            completion.Free();
+            try { completion?.Free(); } catch { }
         }
     }
 }
@@ -171,21 +173,29 @@ internal sealed class HostCallback(PacketCallback callback)
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Start(nuint context, ulong id, NativeBytes packet)
     {
-        var host = (HostCallback)GCHandle.FromIntPtr((nint)context).Target!;
+        HostCallback? host = null;
+        Invocation? invocation = null;
+        var added = false;
         try
         {
+            host = (HostCallback)GCHandle.FromIntPtr((nint)context).Target!;
             var payload = packet.Copy();
-            var invocation = new Invocation();
-            if (!host.pending.TryAdd(id, invocation))
+            var active = new Invocation();
+            invocation = active;
+            if (!host.pending.TryAdd(id, active))
             {
-                _ = invocation.FinishAsync();
+                invocation = null;
+                _ = active.FinishAsync();
                 throw new InvalidOperationException("Duplicate OpenFood callback identifier");
             }
-            _ = Task.Run(() => host.Invoke(id, payload, invocation));
+            added = true;
+            _ = Task.Run(() => host.Invoke(id, payload, active));
         }
         catch (Exception)
         {
-            Send(id, 1, """{"code":"parse"}"""u8);
+            if (added && host is not null) host.pending.TryRemove(id, out _);
+            if (invocation is not null) _ = invocation.FinishAsync();
+            try { Send(id, 1, """{"code":"parse"}"""u8); } catch { }
         }
     }
 
@@ -225,8 +235,18 @@ internal sealed class HostCallback(PacketCallback callback)
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Cancel(nuint context, ulong id)
     {
-        var host = (HostCallback)GCHandle.FromIntPtr((nint)context).Target!;
-        if (host.pending.TryGetValue(id, out var invocation)) invocation.Cancel();
+        try
+        {
+            if (GCHandle.FromIntPtr((nint)context).Target is HostCallback host
+                && host.pending.TryGetValue(id, out var invocation))
+            {
+                invocation.Cancel();
+            }
+        }
+        catch (Exception)
+        {
+            // Unmanaged entry points must never unwind managed exceptions into native frames.
+        }
     }
 
     private sealed class Invocation
@@ -258,7 +278,7 @@ internal sealed class HostCallback(PacketCallback callback)
             {
                 if (pendingCancellation is not null) await pendingCancellation.ConfigureAwait(false);
             }
-            catch (AggregateException)
+            catch (Exception)
             {
                 // Exceptions from consumer cancellation handlers stay on the managed side.
             }
@@ -270,5 +290,15 @@ internal sealed class HostCallback(PacketCallback callback)
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void Release(nuint context) => GCHandle.FromIntPtr((nint)context).Free();
+    private static void Release(nuint context)
+    {
+        try
+        {
+            GCHandle.FromIntPtr((nint)context).Free();
+        }
+        catch (Exception)
+        {
+            // Unmanaged entry points must never unwind managed exceptions into native frames.
+        }
+    }
 }

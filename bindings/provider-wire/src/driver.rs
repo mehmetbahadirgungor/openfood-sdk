@@ -82,6 +82,16 @@ pub struct ProviderFrame {
     pub step: ProviderStep,
 }
 
+#[cfg(test)]
+impl ProviderFrame {
+    pub(crate) fn new(step: ProviderStep) -> Self {
+        Self {
+            version: PacketVersion,
+            step,
+        }
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 type OperationFuture = Pin<Box<dyn Future<Output = Result<ProviderReply, SdkError>> + Send>>;
 #[cfg(target_arch = "wasm32")]

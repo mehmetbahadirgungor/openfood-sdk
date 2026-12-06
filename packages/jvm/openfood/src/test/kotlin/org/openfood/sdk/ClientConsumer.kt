@@ -127,7 +127,11 @@ private suspend fun testClient(fixture: Food) {
     client.search("cache").close()
     check(provider.searches == initial + 2)
     client.close()
+    client.close()
     check(client.lifecycle == ClientLifecycle.CLOSED)
+    check(client.providers().isEmpty())
+    check(client.provider("pantry") == null)
+    check((runCatching { client.clearCache() }.exceptionOrNull() as SDKException).code == ErrorCode.CLIENT_CLOSED)
     check((runCatching { client.search("closed") }.exceptionOrNull() as SDKException).code == ErrorCode.CLIENT_CLOSED)
 }
 

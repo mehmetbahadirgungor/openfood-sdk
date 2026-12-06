@@ -58,6 +58,14 @@ impl Reply {
         Self::new(FAILURE, encode(&error).unwrap_or_default())
     }
 
+    pub(crate) const fn empty_failure() -> Self {
+        Self {
+            data: ptr::null_mut(),
+            len: 0,
+            status: FAILURE,
+        }
+    }
+
     fn new(status: u32, bytes: Vec<u8>) -> Self {
         let len = bytes.len();
         let data = if len == 0 {

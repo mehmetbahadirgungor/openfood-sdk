@@ -215,7 +215,11 @@ async fn invoke(
     if token.is_cancelled() {
         return Err(SdkError::new(ErrorCode::Cancelled));
     }
-    callback.call(request, token).await
+    token
+        .clone()
+        .run_until_cancelled(callback.call(request, token))
+        .await
+        .ok_or_else(|| SdkError::new(ErrorCode::Cancelled))?
 }
 
 fn encode(value: &impl serde::Serialize) -> Result<String, SdkError> {
@@ -231,4 +235,42 @@ fn decode<T: serde::de::DeserializeOwned>(packet: &str) -> Result<T, SdkError> {
 
 fn parse_error(_: impl Sized) -> SdkError {
     SdkError::new(ErrorCode::Parse)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        future::pending,
+        pin::Pin,
+        task::{Context, Poll, Waker},
+    };
+
+    use super::*;
+
+    struct StalledCallback;
+
+    #[async_trait]
+    impl HostPacketCallback for StalledCallback {
+        async fn call(
+            &self,
+            _packet: String,
+            _cancellation: CancellationToken,
+        ) -> Result<String, SdkError> {
+            pending().await
+        }
+    }
+
+    #[test]
+    fn cancellation_interrupts_a_callback_that_ignores_the_token() {
+        let callback: Arc<dyn HostPacketCallback> = Arc::new(StalledCallback);
+        let cancellation = CancellationToken::new();
+        let mut future: Pin<Box<_>> = Box::pin(invoke(&callback, String::new(), &cancellation));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(matches!(future.as_mut().poll(&mut cx), Poll::Pending));
+        cancellation.cancel();
+        match future.as_mut().poll(&mut cx) {
+            Poll::Ready(Err(error)) => assert_eq!(error.code(), ErrorCode::Cancelled),
+            other => panic!("expected cancellation failure, got {other:?}"),
+        }
+    }
 }

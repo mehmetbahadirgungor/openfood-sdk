@@ -110,12 +110,14 @@ pub fn complete(id: u64, status: u32, packet: Result<&[u8], SdkError>) {
         return;
     };
     let malformed = || SdkError::new(ErrorCode::Parse);
-    let result = packet.and_then(|bytes| match status {
-        SUCCESS => std::str::from_utf8(bytes)
-            .map(str::to_owned)
-            .map_err(|_| malformed()),
-        FAILURE => Err(serde_json::from_slice(bytes).unwrap_or_else(|_| malformed())),
-        _ => Err(malformed()),
-    });
+    let result = packet
+        .map_err(|_| malformed())
+        .and_then(|bytes| match status {
+            SUCCESS => std::str::from_utf8(bytes)
+                .map(str::to_owned)
+                .map_err(|_| malformed()),
+            FAILURE => Err(serde_json::from_slice(bytes).unwrap_or_else(|_| malformed())),
+            _ => Err(malformed()),
+        });
     let _ = reply.send(result);
 }

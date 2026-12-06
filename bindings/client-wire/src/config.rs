@@ -5,7 +5,9 @@ use openfood::{
     RateLimit, ResilienceConfig, RetryConfig, SdkError,
     provider::{ProviderLimits, RequestQuota},
 };
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+
+const MAX_CONFIG_BYTES: usize = 64 * 1024;
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,7 +67,16 @@ struct ResilienceSettings {
     timeout: Option<Duration>,
     retry: Option<RetrySettings>,
     circuit_breaker: Option<CircuitBreakerSettings>,
-    rate_limit: Option<RequestQuota>,
+    #[serde(default, deserialize_with = "deserialize_nullable")]
+    rate_limit: Option<Option<RequestQuota>>,
+}
+
+fn deserialize_nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -87,33 +98,54 @@ impl ResilienceSettings {
     fn resolve(self, defaults: ResilienceConfig) -> Result<ResilienceConfig, SdkError> {
         let mut retry = defaults.retry();
         if let Some(settings) = self.retry {
+            let max_retries = settings.max_retries.unwrap_or(retry.max_retries());
+            let fallback = RetryConfig::default();
+            let default_initial = if max_retries > 0 && retry.max_retries() == 0 {
+                fallback.initial_backoff()
+            } else {
+                retry.initial_backoff()
+            };
+            let default_max = if max_retries > 0 && retry.max_retries() == 0 {
+                fallback.max_backoff()
+            } else {
+                retry.max_backoff()
+            };
             retry = RetryConfig::new(
-                settings.max_retries.unwrap_or(retry.max_retries()),
-                settings.initial_backoff.unwrap_or(retry.initial_backoff()),
-                settings.max_backoff.unwrap_or(retry.max_backoff()),
+                max_retries,
+                settings.initial_backoff.unwrap_or(default_initial),
+                settings.max_backoff.unwrap_or(default_max),
             )
             .map_err(invalid_config)?;
         }
         let mut circuit_breaker = defaults.circuit_breaker();
         if let Some(settings) = self.circuit_breaker {
+            let failure_threshold = settings
+                .failure_threshold
+                .unwrap_or(circuit_breaker.failure_threshold());
+            let default_cooldown =
+                if failure_threshold > 0 && circuit_breaker.failure_threshold() == 0 {
+                    CircuitBreakerConfig::default().cooldown()
+                } else {
+                    circuit_breaker.cooldown()
+                };
             circuit_breaker = CircuitBreakerConfig::new(
-                settings
-                    .failure_threshold
-                    .unwrap_or(circuit_breaker.failure_threshold()),
-                settings.cooldown.unwrap_or(circuit_breaker.cooldown()),
+                failure_threshold,
+                settings.cooldown.unwrap_or(default_cooldown),
             )
             .map_err(invalid_config)?;
         }
-        let rate_limit = self
-            .rate_limit
-            .map(|limit| RateLimit::new(limit.max_attempts.get(), limit.window))
-            .transpose()
-            .map_err(invalid_config)?;
+        let rate_limit = match self.rate_limit {
+            None => defaults.rate_limit(),
+            Some(None) => None,
+            Some(Some(limit)) => Some(
+                RateLimit::new(limit.max_attempts.get(), limit.window).map_err(invalid_config)?,
+            ),
+        };
         ResilienceConfig::new(
             self.timeout.unwrap_or(defaults.timeout()),
             retry,
             circuit_breaker,
-            rate_limit.or(defaults.rate_limit()),
+            rate_limit,
         )
         .map_err(invalid_config)
     }
@@ -145,6 +177,9 @@ pub fn provider_config(
     default_resilience: ResilienceConfig,
 ) -> Result<(ProviderConfig, ProviderLimits), SdkError> {
     let settings: ProviderSettings = decode(json)?;
+    if let Some(quota) = &settings.quota {
+        RateLimit::new(quota.max_attempts.get(), quota.window).map_err(invalid_config)?;
+    }
     Ok((
         ProviderConfig {
             enabled: settings.enabled.unwrap_or(true),
@@ -167,10 +202,71 @@ pub fn provider_config(
 fn decode<T: Default + DeserializeOwned>(json: Option<&str>) -> Result<T, SdkError> {
     json.map_or_else(
         || Ok(T::default()),
-        |json| serde_json::from_str(json).map_err(invalid_config),
+        |json| {
+            if json.len() > MAX_CONFIG_BYTES {
+                return Err(invalid_config(()));
+            }
+            serde_json::from_str(json).map_err(invalid_config)
+        },
     )
 }
 
 fn invalid_config(_: impl Sized) -> SdkError {
     SdkError::new(ErrorCode::InvalidRequest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enforces_config_size_quota_validation_and_resilience_overrides() {
+        let oversized = format!(r#"{{"log_level":"{}"}}"#, "a".repeat(MAX_CONFIG_BYTES));
+        assert_eq!(
+            client_config(Some(&oversized)).err().unwrap().code(),
+            ErrorCode::InvalidRequest
+        );
+
+        let disabled_retry = ResilienceConfig::new(
+            Duration::from_secs(5),
+            RetryConfig::disabled(),
+            CircuitBreakerConfig::default(),
+            Some(RateLimit::new(3, Duration::from_secs(10)).unwrap()),
+        )
+        .unwrap();
+
+        let (provider_cfg, _) = provider_config(
+            Some(
+                r#"{"resilience":{"retry":{"max_retries":2},"circuit_breaker":{"failure_threshold":3},"rate_limit":null}}"#,
+            ),
+            disabled_retry,
+        )
+        .unwrap();
+        let resolved = provider_cfg.resilience.unwrap();
+        assert_eq!(resolved.retry().max_retries(), 2);
+        assert!(resolved.retry().initial_backoff() > Duration::ZERO);
+        assert_eq!(resolved.circuit_breaker().failure_threshold(), 3);
+        assert!(resolved.circuit_breaker().cooldown() > Duration::ZERO);
+        assert!(resolved.rate_limit().is_none());
+
+        let (inherited, _) = provider_config(Some(r#"{"resilience":{}}"#), disabled_retry).unwrap();
+        assert_eq!(
+            inherited
+                .resilience
+                .unwrap()
+                .rate_limit()
+                .map(|limit| limit.max_attempts()),
+            Some(3)
+        );
+
+        assert_eq!(
+            provider_config(
+                Some(r#"{"quota":{"max_attempts":1,"window":{"secs":0,"nanos":0}}}"#),
+                disabled_retry
+            )
+            .unwrap_err()
+            .code(),
+            ErrorCode::InvalidRequest
+        );
+    }
 }

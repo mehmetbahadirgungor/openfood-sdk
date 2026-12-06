@@ -114,7 +114,16 @@ public final class ClientConsumer {
         get(pantry.stopped);
         check(pantry.waiting.isCancelled(), "provider future cancellation");
         get(client.closeAsync());
+        get(client.closeAsync());
         check(client.getLifecycle() == ClientLifecycle.CLOSED, "closed lifecycle");
+        check(client.providers().isEmpty(), "empty providers after close");
+        check(client.provider("pantry") == null, "null provider lookup after close");
+        try {
+            client.clearCache();
+            throw new AssertionError("Closed Java SDK client admitted clearCache");
+        } catch (SDKException error) {
+            check(error.getCode() == ErrorCode.CLIENT_CLOSED, "closed clearCache error code");
+        }
         try {
             get(client.search("closed"));
             throw new AssertionError("Closed Java SDK client accepted a request");

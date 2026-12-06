@@ -4,10 +4,12 @@ use std::num::{NonZeroU64, NonZeroUsize};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
-use openfood_provider::{HttpRequest, HttpResponse};
+use openfood_provider::{DEFAULT_MAX_RESPONSE_BYTES, HttpRequest, HttpResponse};
 use openfood_types::{ErrorCode, SdkError};
 use serde::{Deserialize, Serialize};
 use url::Url;
+
+const MAX_HEADERS: usize = 128;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -43,6 +45,9 @@ impl TryFrom<TransportRequest> for HttpRequest {
         let url = Url::parse(&request.url).map_err(invalid_request)?;
         let max_response_bytes =
             NonZeroUsize::try_from(request.max_response_bytes).map_err(invalid_request)?;
+        if max_response_bytes > DEFAULT_MAX_RESPONSE_BYTES {
+            return Err(invalid_request(()));
+        }
         let mut decoded = HttpRequest::new(method, url)?
             .with_headers(decode_headers(request.headers, ErrorCode::InvalidRequest)?)
             .with_max_response_bytes(max_response_bytes);
@@ -115,6 +120,9 @@ fn encode_headers(headers: &HeaderMap) -> Vec<Header> {
 }
 
 fn decode_headers(headers: Vec<Header>, error: ErrorCode) -> Result<HeaderMap, SdkError> {
+    if headers.len() > MAX_HEADERS {
+        return Err(SdkError::new(error));
+    }
     let mut decoded = HeaderMap::new();
     for header in headers {
         let name =
@@ -203,6 +211,25 @@ mod tests {
             value: STANDARD.encode(b"value"),
             sensitive: false,
         });
+        assert_eq!(
+            HttpRequest::try_from(packet).unwrap_err().code(),
+            ErrorCode::InvalidRequest
+        );
+        let mut packet = TransportRequest::from(&request);
+        packet.max_response_bytes =
+            NonZeroU64::new(DEFAULT_MAX_RESPONSE_BYTES.get() as u64 + 1).unwrap();
+        assert_eq!(
+            HttpRequest::try_from(packet).unwrap_err().code(),
+            ErrorCode::InvalidRequest
+        );
+        let mut packet = TransportRequest::from(&request);
+        for index in 0..=MAX_HEADERS {
+            packet.headers.push(Header {
+                name: format!("x-header-{index}"),
+                value: STANDARD.encode(b"v"),
+                sensitive: false,
+            });
+        }
         assert_eq!(
             HttpRequest::try_from(packet).unwrap_err().code(),
             ErrorCode::InvalidRequest

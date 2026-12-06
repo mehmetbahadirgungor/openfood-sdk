@@ -13,14 +13,25 @@ function providerModule() {
   return loading;
 }
 
+const internal = Symbol("openfood-off-browser");
+
 export class OpenFoodFactsProvider extends WebProvider {
-  static async create({ userAgent, productBase, searchBase }) {
+  constructor(token, id, identify, open, configuration) {
+    if (token !== internal) throw new SdkError("unsupported_operation");
+    super(id, identify, open, configuration);
+  }
+
+  static async create(options) {
+    if (options === null || typeof options !== "object" || typeof options.userAgent !== "string") {
+      throw new SdkError("invalid_request");
+    }
+    const { userAgent, productBase, searchBase } = options;
     if ((productBase === undefined) !== (searchBase === undefined)) throw new SdkError("invalid_request");
     const configuration = { user_agent: userAgent };
     if (productBase !== undefined) {
       configuration.endpoints = { product_base: productBase, search_base: searchBase };
     }
     const module = await providerModule();
-    return new OpenFoodFactsProvider("off", module.openfood_provider_id, module.openfood_provider_open, configuration);
+    return new OpenFoodFactsProvider(internal, "off", module.openfood_provider_id, module.openfood_provider_open, configuration);
   }
 }

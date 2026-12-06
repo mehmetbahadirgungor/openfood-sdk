@@ -36,7 +36,6 @@ fn runtime() -> Result<&'static Runtime, SdkError> {
     RUNTIME
         .get_or_init(|| {
             Builder::new_multi_thread()
-                .worker_threads(2)
                 .enable_all()
                 .build()
                 .map_err(|_| unavailable())
@@ -46,23 +45,31 @@ fn runtime() -> Result<&'static Runtime, SdkError> {
 }
 
 fn guarded(operation: impl FnOnce() -> Result<Vec<u8>, SdkError>) -> Reply {
-    Reply::from_result(
-        catch_unwind(AssertUnwindSafe(operation)).unwrap_or_else(|_| Err(unavailable())),
-    )
+    let result = catch_unwind(AssertUnwindSafe(operation)).unwrap_or_else(|_| Err(unavailable()));
+    catch_unwind(AssertUnwindSafe(|| Reply::from_result(result)))
+        .unwrap_or_else(|_| Reply::empty_failure())
 }
 
-fn spawn<F>(
+/// # Safety
+/// `output` must be a valid writable caller slot. `completed` and `context` stay live until `completed` returns.
+unsafe fn spawn<F>(
+    output: *mut *mut OperationHandle,
     context: usize,
     completed: Option<Completed>,
     start: impl FnOnce(CancellationToken) -> F,
-) -> Result<OperationHandle, SdkError>
+) -> Result<(), SdkError>
 where
     F: Future<Output = Result<Outcome, SdkError>> + Send + 'static,
 {
+    // SAFETY: `output` is a caller-owned writable slot validated here.
+    let output = unsafe { output.as_mut() }.ok_or_else(|| invalid(()))?;
+    *output = ptr::null_mut();
     let completed = completed.ok_or_else(|| invalid(()))?;
+    let rt = runtime()?;
     let token = CancellationToken::new();
     let future = start(token.clone());
-    runtime()?.spawn(async move {
+    *output = Box::into_raw(Box::new(OperationHandle(token)));
+    rt.spawn(async move {
         let result = AssertUnwindSafe(future)
             .catch_unwind()
             .await
@@ -80,7 +87,7 @@ where
         // The bytes are borrowed for this call. The receiver owns a nonnull page handle.
         unsafe { completed(context, status, ByteSpan::from_bytes(&bytes), page) };
     });
-    Ok(OperationHandle(token))
+    Ok(())
 }
 
 /// # Safety
@@ -144,18 +151,17 @@ pub unsafe extern "C" fn openfood_csharp_v1_start(
     output: *mut *mut OperationHandle,
 ) -> Reply {
     guarded(|| {
-        // SAFETY: the caller owns both borrowed handles during this invocation.
-        let output = unsafe { output.as_mut() }.ok_or_else(|| invalid(()))?;
-        *output = ptr::null_mut();
+        // SAFETY: the caller owns borrowed handles during this invocation and writable `output`.
         let client = unsafe { client.as_ref() }
             .ok_or_else(|| invalid(()))?
             .0
             .clone();
         let request = parse(unsafe { packet.bytes() }?)?;
-        let operation = spawn(context, completed, move |token| async move {
-            client.request(request, &token).await
-        })?;
-        *output = Box::into_raw(Box::new(operation));
+        unsafe {
+            spawn(output, context, completed, move |token| async move {
+                client.request(request, &token).await
+            })
+        }?;
         Ok(Vec::new())
     })
 }
@@ -172,16 +178,15 @@ pub unsafe extern "C" fn openfood_csharp_v1_next(
 ) -> Reply {
     guarded(|| {
         // SAFETY: clone the borrowed page before starting the background operation.
-        let output = unsafe { output.as_mut() }.ok_or_else(|| invalid(()))?;
-        *output = ptr::null_mut();
         let page = unsafe { page.as_ref() }
             .ok_or_else(|| invalid(()))?
             .0
             .clone();
-        let operation = spawn(context, completed, move |token| async move {
-            page.next(&token).await
-        })?;
-        *output = Box::into_raw(Box::new(operation));
+        unsafe {
+            spawn(output, context, completed, move |token| async move {
+                page.next(&token).await
+            })
+        }?;
         Ok(Vec::new())
     })
 }
@@ -190,10 +195,12 @@ pub unsafe extern "C" fn openfood_csharp_v1_next(
 /// A nonnull operation must be live throughout this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openfood_csharp_v1_cancel(operation: *const OperationHandle) {
-    // SAFETY: the caller holds a live operation handle during this call.
-    if let Some(operation) = unsafe { operation.as_ref() } {
-        operation.0.cancel();
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller holds a live operation handle during this call.
+        if let Some(operation) = unsafe { operation.as_ref() } {
+            operation.0.cancel();
+        }
+    }));
 }
 
 /// # Safety
@@ -204,36 +211,44 @@ pub unsafe extern "C" fn openfood_csharp_v1_callback_complete(
     status: u32,
     packet: ByteSpan,
 ) {
-    // SAFETY: completion copies the caller's borrowed buffer before returning.
-    host::complete(id, status, unsafe { packet.bytes() });
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: completion copies the caller's borrowed buffer before returning.
+        host::complete(id, status, unsafe { packet.bytes() });
+    }));
 }
 
 /// # Safety
 /// Return an unmodified reply previously allocated by this library, once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openfood_csharp_v1_reply_free(reply: Reply) {
-    // SAFETY: the caller transfers back the original native allocation once.
-    unsafe { reply.free() };
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller transfers back the original native allocation once.
+        unsafe { reply.free() };
+    }));
 }
 
 /// # Safety
 /// A nonnull client must be returned exactly once and must not be used again.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openfood_csharp_v1_client_free(client: *mut ClientHandle) {
-    if !client.is_null() {
-        // SAFETY: the caller transfers ownership of the original boxed handle.
-        drop(unsafe { Box::from_raw(client) });
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !client.is_null() {
+            // SAFETY: the caller transfers ownership of the original boxed handle.
+            drop(unsafe { Box::from_raw(client) });
+        }
+    }));
 }
 
 /// # Safety
 /// A nonnull page must be returned exactly once and must not be used again.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openfood_csharp_v1_page_free(page: *mut PageHandle) {
-    if !page.is_null() {
-        // SAFETY: the caller transfers ownership of the original boxed handle.
-        drop(unsafe { Box::from_raw(page) });
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !page.is_null() {
+            // SAFETY: the caller transfers ownership of the original boxed handle.
+            drop(unsafe { Box::from_raw(page) });
+        }
+    }));
 }
 
 /// # Safety
@@ -241,9 +256,11 @@ pub unsafe extern "C" fn openfood_csharp_v1_page_free(page: *mut PageHandle) {
 /// Freeing requests cancellation. The terminal callback still occurs.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openfood_csharp_v1_operation_free(operation: *mut OperationHandle) {
-    if !operation.is_null() {
-        // SAFETY: the caller transfers ownership of the original boxed handle.
-        let operation = unsafe { Box::from_raw(operation) };
-        operation.0.cancel();
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !operation.is_null() {
+            // SAFETY: the caller transfers ownership of the original boxed handle.
+            let operation = unsafe { Box::from_raw(operation) };
+            operation.0.cancel();
+        }
+    }));
 }

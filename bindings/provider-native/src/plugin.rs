@@ -14,6 +14,10 @@ use openfood_types::{ErrorCode, SdkError};
 
 use crate::abi::{Command, Opened, Reply, decode, encode, packet};
 
+const MAX_CONFIG_BYTES: usize = 64 * 1024;
+const MAX_PROVIDERS: usize = 1024;
+const MAX_OPERATIONS: usize = 4096;
+
 /// The loader-owned path of a dynamically linked provider. The package
 /// imports its own named symbol so this works with several providers linked.
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]
@@ -79,13 +83,15 @@ impl Plugin {
         }))
         .unwrap_or_else(|_| Err(SdkError::new(ErrorCode::ProviderUnavailable)));
         match result {
-            Ok(bytes) => Reply::success(bytes),
+            Ok(bytes) => catch_unwind(AssertUnwindSafe(|| Reply::success(bytes)))
+                .unwrap_or_else(|_| Reply::empty_failure()),
             Err(error) => {
                 if advancing {
                     // A caller cannot resume after a malformed or failed frame.
                     let _ = catch_unwind(AssertUnwindSafe(|| self.cancel(handle)));
                 }
-                Reply::failure(error)
+                catch_unwind(AssertUnwindSafe(|| Reply::failure(error)))
+                    .unwrap_or_else(|_| Reply::empty_failure())
             }
         }
     }
@@ -112,16 +118,30 @@ impl Plugin {
         match command {
             Command::Identify => encode(&self.id),
             Command::Open => {
-                if handle != 0 {
+                if handle != 0 || bytes.len() > MAX_CONFIG_BYTES {
                     return Err(invalid_handle());
+                }
+                if self.state()?.providers.len() >= MAX_PROVIDERS {
+                    return Err(SdkError::new(ErrorCode::ProviderUnavailable));
                 }
                 let provider = (self.open)(bytes)?;
                 let manifest = ProviderManifest::from_provider(provider.as_ref());
-                let mut state = self.state()?;
-                let handle = state.handle()?;
-                let reply = encode(&Opened { handle, manifest })?;
-                state.providers.insert(handle.get(), provider);
-                Ok(reply)
+                let handle = {
+                    let mut state = self.state()?;
+                    if state.providers.len() >= MAX_PROVIDERS {
+                        return Err(SdkError::new(ErrorCode::ProviderUnavailable));
+                    }
+                    let handle = state.handle()?;
+                    state.providers.insert(handle.get(), provider);
+                    handle
+                };
+                match encode(&Opened { handle, manifest }) {
+                    Ok(reply) => Ok(reply),
+                    Err(error) => {
+                        let _ = self.state()?.providers.remove(&handle.get());
+                        Err(error)
+                    }
+                }
             }
             Command::Close => {
                 let provider = self.state()?.providers.remove(&handle);
@@ -130,19 +150,38 @@ impl Plugin {
             }
             Command::Start => {
                 let request = decode(bytes)?;
-                let mut state = self.state()?;
-                let provider = state
-                    .providers
-                    .get(&handle)
-                    .ok_or_else(invalid_handle)?
-                    .clone();
+                let provider = {
+                    let state = self.state()?;
+                    if state.operations.len() >= MAX_OPERATIONS {
+                        return Err(SdkError::new(ErrorCode::ProviderUnavailable));
+                    }
+                    state
+                        .providers
+                        .get(&handle)
+                        .ok_or_else(invalid_handle)?
+                        .clone()
+                };
                 let operation = ProviderOperation::start(provider, request);
-                let operation_id = state.handle()?;
-                let reply = encode(&operation_id)?;
-                state
-                    .operations
-                    .insert(operation_id.get(), Arc::new(Mutex::new(Some(operation))));
-                Ok(reply)
+                let operation_id = {
+                    let mut state = self.state()?;
+                    if state.operations.len() >= MAX_OPERATIONS {
+                        drop(state);
+                        drop(operation);
+                        return Err(SdkError::new(ErrorCode::ProviderUnavailable));
+                    }
+                    let operation_id = state.handle()?;
+                    state
+                        .operations
+                        .insert(operation_id.get(), Arc::new(Mutex::new(Some(operation))));
+                    operation_id
+                };
+                match encode(&operation_id) {
+                    Ok(reply) => Ok(reply),
+                    Err(error) => {
+                        let _ = self.cancel(operation_id.get());
+                        Err(error)
+                    }
+                }
             }
             Command::Advance => {
                 let replies = decode(bytes)?;
@@ -200,7 +239,9 @@ macro_rules! export_provider {
         /// The reply must come from this library and must be released exactly once.
         pub unsafe extern "C" fn openfood_provider_v1_free(reply: $crate::abi::Reply) {
             // SAFETY: the exported function requires exactly the library-owned allocation.
-            unsafe { reply.free() }
+            let _ = ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| unsafe {
+                reply.free();
+            }));
         }
     };
 }
@@ -286,5 +327,58 @@ mod tests {
         );
         // SAFETY: free exactly once in the library that allocated the reply.
         unsafe { reply.free() };
+    }
+
+    #[test]
+    fn enforces_config_and_registry_bounds_and_releases_lock_across_factory() {
+        let plugin = Plugin::new("fixture", |_| Ok(Arc::new(Fixture)));
+        let oversized = vec![b'{'; MAX_CONFIG_BYTES + 1];
+        let (status, error) = invoke(&plugin, Command::Open, 0, &oversized);
+        assert_eq!(status, FAILURE);
+        assert_eq!(
+            decode::<SdkError>(&error).unwrap().code(),
+            ErrorCode::InvalidRequest
+        );
+
+        let opened = invoke(&plugin, Command::Open, 0, &[]);
+        assert_eq!(opened.0, SUCCESS);
+        let opened: Opened = decode(&opened.1).unwrap();
+
+        {
+            let mut state = plugin.state().unwrap();
+            let existing = state.providers.get(&opened.handle.get()).unwrap().clone();
+            for offset in 1..MAX_PROVIDERS as u64 {
+                state.providers.insert(10_000 + offset, existing.clone());
+            }
+        }
+        let (status, full) = invoke(&plugin, Command::Open, 0, &[]);
+        assert_eq!(status, FAILURE);
+        assert_eq!(
+            decode::<SdkError>(&full).unwrap().code(),
+            ErrorCode::ProviderUnavailable
+        );
+
+        let request = encode(&ProviderCallPacket::new(
+            ProviderCall::Id {
+                external_id: "fixture".into(),
+            },
+            CallOptions::default(),
+        ))
+        .unwrap();
+        {
+            let mut state = plugin.state().unwrap();
+            let placeholder = Arc::new(Mutex::new(None));
+            for offset in 0..MAX_OPERATIONS as u64 {
+                state
+                    .operations
+                    .insert(100_000 + offset, placeholder.clone());
+            }
+        }
+        let (status, op_full) = invoke(&plugin, Command::Start, opened.handle.get(), &request);
+        assert_eq!(status, FAILURE);
+        assert_eq!(
+            decode::<SdkError>(&op_full).unwrap().code(),
+            ErrorCode::ProviderUnavailable
+        );
     }
 }
