@@ -16,7 +16,7 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M09 Swift | Production UniFFI SDK and independent SwiftPM packages implemented. | Local SwiftPM and native integration passed on Linux x86_64. Apple XCFramework, simulator, physical device and release measurements are open. |
 | M10 Kotlin and Java | Production Kotlin and Java SDK, separate Maven packages and Android AARs implemented. | Linux x86_64 JVM and Android API 36 x86_64 and translated ARM64 passed. Physical Android ARM64, minimum API and the release matrix are open. |
 | M11 C# | Production C ABI SDK and independent NuGet packages implemented. | Local NuGet, .NET 10 and native integration passed on Linux x86_64. The production release matrix remains open. |
-| M12 Release Readiness | Local quality checks and release documentation in progress | Rust core coverage, full production matrix, physical Android ARM64/iOS, independent final review and approval are open. |
+| M12 Release Readiness | Local quality and artifact review in progress | Linux core coverage passed. Full production matrix, physical Android ARM64/iOS, independent final review and readiness approval are open. |
 
 ## M01 checkpoints
 
@@ -943,10 +943,33 @@ evidence and open requirements separately.
 - Local checks are partial M12 evidence. The full matrix, physical devices,
   deployment and final independent review and approval remain open.
 
+### M12 isolated coverage and verified package artifacts
+
+`Verify local release artifacts and Flutter Android ARM64` adds independent
+artifact and mobile validation evidence for M12-T01 (NFR-010, NFR-019–026 and
+NFR-029–034).
+
+- Isolating `CARGO_TARGET_DIR` for the same Rust core tests resolved the
+  shared coverage directory's low result. `cargo llvm-cov --locked -p
+  openfood-core --summary-only --fail-under-lines 90` passed at 96.96%.
+  The Linux Rust C ABI passed its 80% target at 84.94% when exercised by
+  the typed C# consumer.
+- Retained exact Dart, npm and Python install-test artifacts and assembled
+  the scope-tested packages for all seven ecosystems. `sha256sum --strict
+  --check SHA256SUMS` passed on 35 archives and metadata files, including the
+  standalone Flutter APK. The local set also records 34 embedded native
+  and WASM hashes. Selected local validation logs passed Gitleaks review.
+- `bash scripts/test/flutter-android-release.sh <NDK tools> <output>` built
+  the ARM64 APK. Independent review reran the signature, ZIP alignment and
+  packaged bridge checks. The installed APK checksum matched on Android
+  API 36 with ARM64 translation. The pantry app passed search, pagination and
+  record-ID lookup. The emulator used 4 KiB runtime pages. Physical Android
+  ARM64 and iOS runs remain mandatory.
+
 ## Next eligible work
 
-Continue M12 with the core and remaining binding coverage, controlled
-end-to-end benchmarks, and release-candidate artifact verification. Complete
+Continue M12 with the remaining binding and browser coverage, controlled
+end-to-end benchmarks, and final artifact verification. Complete
 the device and platform gates when the required hosts and devices are available.
 
 ## Hosted validation and recovery

@@ -61,7 +61,15 @@ usda_library="$target/release/libopenfood_usda_native.so"
     fi
 )
 
+retain_wheels() {
+    if [[ -n ${OPENFOOD_VERIFIED_ARCHIVES:-} ]]; then
+        mkdir -p -- "$OPENFOOD_VERIFIED_ARCHIVES"
+        cp -- "$work/wheels/"*.whl "$OPENFOOD_VERIFIED_ARCHIVES/"
+    fi
+}
+
 if [[ ${1:-} != --providers ]]; then
+    retain_wheels
     exit 0
 fi
 
@@ -132,3 +140,5 @@ installed="$work/usda/bin/python"
 OPENFOOD_OFF_LIBRARY=$("$installed" -c 'from openfood_off import OpenFoodFactsProvider; print(OpenFoodFactsProvider(user_agent="OpenFood fixture/0.1 (contact@example.invalid)").library_path)') \
 OPENFOOD_USDA_LIBRARY=$("$installed" -c 'from openfood_usda import UsdaProvider; print(UsdaProvider.with_proxy(base_url="https://127.0.0.1/fdc/v1").library_path)') \
     cargo test --locked -p openfood-provider-native --test libraries -- --ignored
+
+retain_wheels

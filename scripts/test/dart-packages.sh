@@ -193,3 +193,8 @@ fi
 if [[ $flutter == true ]]; then
     bash "$root/scripts/test/flutter-archives.sh" "$work"
 fi
+
+if [[ -n ${OPENFOOD_VERIFIED_ARCHIVES:-} ]]; then
+    mkdir -p -- "$OPENFOOD_VERIFIED_ARCHIVES"
+    cp -- "$work/archives/"{openfood,openfood_off,openfood_usda}.tar.gz "$OPENFOOD_VERIFIED_ARCHIVES/"
+fi

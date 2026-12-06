@@ -82,3 +82,8 @@ runner="$root/tests/integration/dart-packages/browser.py"
 expected='PASS OpenFood JavaScript browser SDK'
 python3 "$runner" "$site" "${CHROMIUM_BIN:-chromium}" "$expected" chromium
 python3 "$runner" "$site" "${FIREFOX_BIN:-firefox}" "$expected" firefox
+
+if [[ -n ${OPENFOOD_VERIFIED_ARCHIVES:-} ]]; then
+    mkdir -p -- "$OPENFOOD_VERIFIED_ARCHIVES"
+    cp -- "${archives[@]}" "$OPENFOOD_VERIFIED_ARCHIVES/"
+fi

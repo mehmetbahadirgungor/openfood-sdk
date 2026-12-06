@@ -10,26 +10,30 @@ governs release acceptance.
 | Component | Local coverage | Required | Status |
 | --- | ---: | ---: | --- |
 | Rust common data model | 95.36% | 90% | Pass |
-| Rust core engine | 64.24% | 90% | Open |
+| Rust core engine on Linux | 96.96% | 90% | Pass |
 | Rust Open Food Facts adapter | 93.08% | 85% | Pass |
 | Rust USDA FoodData Central adapter | 97.37% | 85% | Pass |
 | Swift SDK on Linux | 91.27% | 80% | Pass on measured SDK sources |
 | Kotlin and Java SDK on Linux | 80.46% combined, 80.36% Java facade | 80% | Pass on measured SDK sources |
 | C# SDK on Linux | 82.86% | 80% | Pass on measured SDK sources |
+| Rust C ABI for C# on Linux | 84.94% | 80% | Pass on measured bridge sources |
 
 Rust uses `cargo llvm-cov --locked -p <crate> --summary-only
---fail-under-lines <threshold>`. The LLVM summary can count multiple
-instantiations of the same source lines. An earlier LCOV diagnostic counted
-2,863 of 3,247 unique core lines covered (88.17%) before the latest routing
-tests. The diagnostic and the LLVM gate report different metrics. Earlier
-milestone measurements are retained in the ledger.
+--fail-under-lines <threshold>` with a fresh `CARGO_TARGET_DIR` per measurement.
+The initial shared coverage directory yielded 64.24% for core, and its
+LCOV export yielded 88.94% using distinct source lines. The fresh directory
+reported 96.96% for the same Linux tests and 3,162 counted lines instead of
+4,773. It passed the original gate with the same compiler and test command.
 
 Swift uses `llvm-profdata` and `llvm-cov` with the model and typed client
 consumers. The combined JVM check uses JaCoCo 0.8.14 with the Kotlin and Java
 consumers. C# uses `dotnet-coverage` 18.12.0 with the typed client consumer.
 These host-language measurements exclude generated bindings. They cover the
-core SDK sources measured on Linux x86_64. Separate native bridge and browser
-coverage remain open. The ledger preserves the previously measured Dart,
+core SDK sources measured on Linux x86_64. The typed C# client also passed
+against an instrumented Rust C ABI from `cargo llvm-cov show-env --sh` and
+`cargo build --locked -p openfood-csharp`. `cargo llvm-cov report
+-p openfood-csharp --summary-only --fail-under-lines 80` passed. Remaining
+native bridge and browser coverage is open. The ledger preserves the previously measured Dart,
 Python and Node.js coverage, along with its platform and runtime scope.
 
 `bash scripts/test/rust.sh` passed the workspace formatting, strict Clippy,
@@ -101,7 +105,60 @@ the [performance regression policy](testing-ci-cd-design.md#85-performance-bench
   path and passed fixture validation. The release deployment remains open.
   [USDA API guide](https://fdc.nal.usda.gov/api-guide/)
 
-## 📦 Remaining release gates
+## 📦 Local package integrity
+
+Set `OPENFOOD_VERIFIED_ARCHIVES` to an output directory when running
+`scripts/test/dart-packages.sh`, `scripts/test/javascript-browser.sh` or
+`scripts/test/python.sh`. These checks retain the exact archives from the
+consumer installations after validation succeeds. Use a fresh output
+directory for each platform and configuration. The package smoke tests use
+fixtures and offline or loopback installs.
+
+The local set includes Rust crates, the three Linux and Web Dart packages,
+CPython 3.10 and 3.14 core wheels and separate provider wheels, Node and
+Web npm packages, Linux SwiftPM archives, Linux JVM and Android AAR packages,
+and Linux NuGet packages. The ignored local artifact directory records 35
+archive and metadata SHA-256 hashes, including the Flutter APK, and 34
+embedded native library and WASM hashes.
+From that directory on Linux, generate and verify the archive manifest with
+the following commands.
+
+```sh
+find . -type f ! -name SHA256SUMS ! -name NATIVE-SHA256SUMS -print0 |
+    LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum --strict --check SHA256SUMS
+```
+
+The manifest records verified local builds across milestones. The release
+needs a manifest for the final full matrix.
+
+The Dart archive rerun with `--flutter` compiled the standalone Flutter Linux
+and Web releases and passed four Flutter tests. The local manifest retains
+the three SDK and provider archives from that run. A subsequent `--web` run
+verified that the export copies only these three SDK packages. The Dart and JavaScript Web checks
+passed on Chromium 158 and Firefox 161. The Python recheck passed 31
+installed tests on each CPython version, independent and combined provider
+installs on 3.14, and the exact wheel provider libraries against the Rust
+contract fixture.
+
+## 📱 Standalone Flutter on Android ARM64
+
+`bash scripts/test/flutter-android-release.sh <NDK tools> <output>` built
+the ARM64 APK from the standalone pantry app and production Rust bridge using
+Flutter 3.50.0-0.3.pre, NDK 28.2.13676358, Gradle 9.5 and Android build tools
+36.0.0. The script verified the APK signature, 16 KiB ZIP placement, and the
+packaged bridge against the NDK-stripped build output. The three packaged ELF
+libraries independently passed 16 KiB load-segment alignment checks.
+
+The x86_64 Android API 36 emulator selected `primaryCpuAbi=arm64-v8a` using
+ARM64 translation and ran with 4 KiB runtime pages. The installed APK matched
+the local SHA-256 `cccc5a41857fc2da482d4ed5e3e270823fb3dc9e0fb4434f02f4badaa037455d`.
+The app opened, returned Rolled oats from search, displayed Steel-cut oats on
+the next page, and found Rolled oats by record ID. The [example guide](../examples/flutter/README.md#build-and-run-on-android-arm64)
+records the physical test procedure. Physical Android ARM64 and iOS runs
+remain open.
+
+## ⏳ Remaining release gates
 
 | Gate | Evidence still required |
 | --- | --- |
