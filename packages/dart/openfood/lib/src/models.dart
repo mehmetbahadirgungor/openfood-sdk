@@ -43,6 +43,13 @@ double _finite(double value, String field) {
   return value;
 }
 
+double _nonNegative(double value, String field) {
+  if (_finite(value, field) < 0) {
+    throw FormatException('$field must be nonnegative');
+  }
+  return value == 0 ? 0.0 : value;
+}
+
 double _positive(double value, String field) {
   if (_finite(value, field) <= 0) {
     throw FormatException('$field must be positive');
@@ -72,6 +79,7 @@ String _enumCode(Enum value) => value == RankingStrategy.defaultOrder
 
 double _double(Object? value) => (value as num).toDouble();
 
+const _isWeb = identical(0, 0.0);
 const _maxSafeInteger = 0x1fffffffffffff;
 final _maxUint64 = (BigInt.one << 64) - BigInt.one;
 final _unsignedDecimal = RegExp(r'^[0-9]{1,20}$');
@@ -84,7 +92,9 @@ BigInt _checkedUint64(BigInt value) {
 }
 
 BigInt _decodeUint64(Object value) => switch (value) {
-  int() when value >= 0 && value <= _maxSafeInteger => BigInt.from(value),
+  int() when value >= 0 && (!_isWeb || value <= _maxSafeInteger) => BigInt.from(
+    value,
+  ),
   String() when _unsignedDecimal.stringMatch(value) == value => _checkedUint64(
     BigInt.parse(value),
   ),
@@ -834,7 +844,7 @@ final class NutrientAmount {
     this.originalKind,
     this.source,
     this.qualifier,
-  }) : value = _finite(value, 'Nutrient value');
+  }) : value = _nonNegative(value, 'Nutrient value');
 
   final double value;
   final Unit unit;
@@ -849,10 +859,15 @@ final class NutrientAmount {
     kind: _wireEnum(
       NutrientValueKind.values,
       _defaultIfOmitted(json, 'kind', 'unknown'),
+      fallback: NutrientValueKind.unknown,
     ),
     originalKind: _optional(
       json['original_kind'],
-      (Object value) => _wireEnum(NutrientValueKind.values, value),
+      (Object value) => _wireEnum(
+        NutrientValueKind.values,
+        value,
+        fallback: NutrientValueKind.unknown,
+      ),
     ),
     source: _optional(json['source'], NutritionSource._fromJson),
     qualifier: _optional(json['qualifier'], NutrientQualifier._fromJson),
@@ -868,14 +883,8 @@ final class NutrientAmount {
   };
 }
 
-double _referenceAmount(double value) {
-  if (_finite(value, 'Nutrition reference amount') < 0) {
-    throw const FormatException(
-      'Nutrition reference amount must be nonnegative',
-    );
-  }
-  return value;
-}
+double _referenceAmount(double value) =>
+    _nonNegative(value, 'Nutrition reference amount');
 
 Map<String, NutrientAmount> _nutrients(Map<String, NutrientAmount> values) =>
     Map.unmodifiable({
@@ -956,6 +965,7 @@ final class NutritionSet {
     basis: _wireEnum(
       NutritionBasis.values,
       _defaultIfOmitted(json, 'basis', 'unknown'),
+      fallback: NutritionBasis.unknown,
     ),
     preparation: PreparationState._fromJson(
       _defaultIfOmitted(json, 'preparation', 'unknown') as Object,
@@ -1048,6 +1058,67 @@ enum RankingStrategy {
 
 enum LanguageFallback { original, none }
 
+/// Provider failure categories that can trigger alternative-provider fallback.
+enum FallbackTrigger {
+  network,
+  timeout,
+  rateLimit,
+  providerUnavailable,
+  authentication,
+  unsupportedOperation,
+  parse,
+}
+
+/// Configurable alternative-provider fallback when primary providers fail.
+final class FallbackConfig {
+  FallbackConfig({
+    this.enabled = false,
+    Iterable<String>? providers,
+    Iterable<FallbackTrigger>? triggers,
+    this.maxAttempts,
+  }) : providers = _copyList(providers),
+       triggers = _copySet(triggers) {
+    if (this.providers case final values?) {
+      final seen = <String>{};
+      for (final id in values) {
+        _requiredText(id, 'Fallback provider ID');
+        if (!seen.add(id)) {
+          throw const FormatException('Duplicate fallback provider ID');
+        }
+      }
+    }
+    if (maxAttempts case final attempts? when attempts < 0) {
+      throw const FormatException('maxAttempts must be nonnegative');
+    }
+  }
+
+  final bool enabled;
+  final List<String>? providers;
+  final Set<FallbackTrigger>? triggers;
+  final int? maxAttempts;
+
+  factory FallbackConfig._fromJson(_Json json) => FallbackConfig(
+    enabled: (json['enabled'] as bool?) ?? false,
+    providers: _optional(json['providers'], _strings),
+    triggers: _optional(
+      json['triggers'],
+      (Object value) => _list(
+        value,
+        (String code) => _wireEnum(FallbackTrigger.values, code),
+      ),
+    ),
+    maxAttempts: json['max_attempts'] as int?,
+  );
+
+  _Json _toJson() => {
+    'enabled': enabled,
+    if (providers case final values?) 'providers': values,
+    if (triggers case final values?)
+      'triggers': values.map(_enumCode).toList(),
+    if (maxAttempts case final value?) 'max_attempts': value,
+  };
+}
+
 final class SearchFilters {
   const SearchFilters({this.brand, this.category, this.country});
 
@@ -1087,6 +1158,7 @@ final class QueryOptions {
     Map<String, int>? providerPriorities,
     this.deduplicate,
     this.bypassCache,
+    this.fallback,
   }) : providers = _copyList(providers),
        fields = _copySet(fields),
        nutrients = _copySet(nutrients),
@@ -1111,6 +1183,7 @@ final class QueryOptions {
   final Map<String, int>? providerPriorities;
   final bool? deduplicate;
   final bool? bypassCache;
+  final FallbackConfig? fallback;
 
   factory QueryOptions._fromJson(_Json json) => QueryOptions(
     providers: _optional(json['providers'], _strings),
@@ -1146,6 +1219,7 @@ final class QueryOptions {
         ?.cast<String, int>(),
     deduplicate: json['deduplicate'] as bool?,
     bypassCache: json['bypass_cache'] as bool?,
+    fallback: _optional(json['fallback'], FallbackConfig._fromJson),
   );
 
   _Json _toJson() => {
@@ -1167,6 +1241,7 @@ final class QueryOptions {
     if (providerPriorities case final values?) 'provider_priorities': values,
     if (deduplicate case final value?) 'deduplicate': value,
     if (bypassCache case final value?) 'bypass_cache': value,
+    if (fallback case final value?) 'fallback': value._toJson(),
   };
 }
 
@@ -1388,6 +1463,12 @@ bool _hasPartialProviderResults(List<ProviderResult> results) =>
     results.any((result) => result.outcome.error != null) &&
     results.any((result) => result.outcome is! ProviderFailure);
 
+/// Cooperative cancellation token or signal accepted by paginated lookups.
+abstract interface class RequestCancellation {
+  bool get isCancelled;
+  Future<void> get whenCancelled;
+}
+
 /// One page of grouped search records and their provider outcomes.
 final class SearchResult {
   SearchResult({
@@ -1395,7 +1476,7 @@ final class SearchResult {
     this.totalCount,
     required this.hasNextPage,
     required Iterable<ProviderResult> providerResults,
-    Future<SearchResult?> Function()? nextPage,
+    Future<SearchResult?> Function(RequestCancellation? cancellation)? nextPage,
   }) : items = List.unmodifiable(items),
        providerResults = List.unmodifiable(providerResults),
        _nextPage = nextPage;
@@ -1404,17 +1485,18 @@ final class SearchResult {
   final BigInt? totalCount;
   final bool hasNextPage;
   final List<ProviderResult> providerResults;
-  final Future<SearchResult?> Function()? _nextPage;
+  final Future<SearchResult?> Function(RequestCancellation? cancellation)?
+  _nextPage;
 
   bool get isPartial => _hasPartialProviderResults(providerResults);
 
   /// Retrieves another page on demand, or returns null when exhausted.
-  Future<SearchResult?> nextPage() async =>
-      hasNextPage ? _nextPage?.call() : null;
+  Future<SearchResult?> nextPage({RequestCancellation? cancellation}) async =>
+      hasNextPage ? _nextPage?.call(cancellation) : null;
 
   factory SearchResult._fromJson(
     _Json json, {
-    Future<SearchResult?> Function()? nextPage,
+    Future<SearchResult?> Function(RequestCancellation? cancellation)? nextPage,
   }) => SearchResult(
     items: _list(json['items'], FoodGroup._fromJson),
     totalCount: _optional(json['total_count'], _decodeUint64),
@@ -1731,7 +1813,7 @@ abstract final class ModelCodec {
 
   static SearchResult decodeSearchResult(
     _Json value, {
-    Future<SearchResult?> Function()? nextPage,
+    Future<SearchResult?> Function(RequestCancellation? cancellation)? nextPage,
   }) => SearchResult._fromJson(value, nextPage: nextPage);
   static _Json encodeSearchResult(SearchResult value) => value._toJson();
 

@@ -314,15 +314,19 @@ void main() {
       ModelCodec.encodeUint64(BigInt.from(0x1fffffffffffff)),
       0x1fffffffffffff,
     );
-    for (final invalid in [
-      -1,
-      0x20000000000000,
-      1.5,
-      '1.5',
-      '+1',
-      '18446744073709551616',
-    ]) {
+    for (final invalid in [-1, 1.5, '1.5', '+1', '18446744073709551616']) {
       expect(() => ModelCodec.decodeUint64(invalid), throwsFormatException);
+    }
+    if (identical(0, 0.0)) {
+      expect(
+        () => ModelCodec.decodeUint64(0x20000000000000),
+        throwsFormatException,
+      );
+    } else {
+      expect(
+        ModelCodec.decodeUint64(0x20000000000000),
+        BigInt.from(0x20000000000000),
+      );
     }
     expect(
       () => ModelCodec.encodeUint64(max + BigInt.one),
@@ -408,7 +412,7 @@ void main() {
             },
           },
         ],
-      }, nextPage: () async => next);
+      }, nextPage: (_) async => next);
       expect(search.items.single.alternatives, hasLength(1));
       expect(search.totalCount, isNull);
       expect(search.providerResults.first.outcome.retrievedCount, 0);
@@ -500,6 +504,47 @@ void main() {
       expect(provider.status, ProviderStatus.rateLimited);
       expect(provider.priority, -4);
       expect(provider.enabled, isFalse);
+    },
+  );
+
+  test(
+    'supports FallbackConfig wire format, rejects negative nutrients, and maps unknown basis/kind',
+    () {
+      final options = QueryOptions(
+        fallback: FallbackConfig(
+          enabled: true,
+          providers: ['usda'],
+          triggers: [FallbackTrigger.providerUnavailable, FallbackTrigger.parse],
+          maxAttempts: 1,
+        ),
+      );
+      final encoded = ModelCodec.encodeQueryOptions(options);
+      expect(encoded['fallback'], {
+        'enabled': true,
+        'providers': ['usda'],
+        'triggers': ['provider_unavailable', 'parse'],
+        'max_attempts': 1,
+      });
+      final decoded = ModelCodec.decodeQueryOptions(encoded);
+      expect(decoded.fallback?.enabled, isTrue);
+      expect(decoded.fallback?.providers, ['usda']);
+      expect(decoded.fallback?.maxAttempts, 1);
+
+      expect(
+        () => NutrientAmount(value: -1, unit: Unit.gram),
+        throwsFormatException,
+      );
+      final negZero = NutrientAmount(value: -0.0, unit: Unit.gram);
+      expect(negZero.value.isNegative, isFalse);
+
+      final unknownSet = ModelCodec.decodeNutritionSet({
+        'basis': 'future_basis',
+        'nutrients': {
+          'protein': {'value': 1, 'unit': 'g', 'kind': 'future_kind'},
+        },
+      });
+      expect(unknownSet.basis, NutritionBasis.unknown);
+      expect(unknownSet.protein?.kind, NutrientValueKind.unknown);
     },
   );
 }

@@ -47,12 +47,16 @@ Future<wire.BridgeRankerResponse> _invokeRanker(
               food: Food.fromJson(candidate['food'] as Map<String, Object?>),
               priority: candidate['priority'] as int,
             );
-          });
+          })
+          .toList(growable: false);
       final scores = await ranker(
         RankingRequest._(request.query, candidates, signal),
       );
       return wire.BridgeRankerResponse(
-        scores: scores.map((score) => score.toString()).toList(growable: false),
+        scores: scores
+            .take(candidates.length + 1)
+            .map((score) => score.toString())
+            .toList(growable: false),
       );
     } catch (error) {
       return wire.BridgeRankerResponse(error: _hostFailure(error));

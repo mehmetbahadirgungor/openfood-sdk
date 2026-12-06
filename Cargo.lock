@@ -1524,6 +1524,7 @@ dependencies = [
  "futures",
  "js-sys",
  "openfood",
+ "openfood-client-wire",
  "openfood-provider-native",
  "openfood-provider-wire",
  "serde",

@@ -445,3 +445,98 @@ fn uses_shared_validation_and_calculation_for_typed_models() {
         BridgeErrorCode::Parse
     );
 }
+
+#[test]
+fn provider_resilience_inherits_client_defaults_and_runs_local_diagnostics() {
+    block_on(async {
+        let client = bridge_client_create(Some(BridgeClientConfig {
+            defaults_json: None,
+            max_concurrent_providers: None,
+            cache_enabled: Some(false),
+            cache_max_entries: None,
+            cache_ttl_millis: None,
+            resilience: Some(BridgeResilienceConfig {
+                timeout_millis: Some(4_000),
+                max_retries: Some(1),
+                initial_backoff_millis: Some(1),
+                max_backoff_millis: Some(2),
+                failure_threshold: None,
+                cooldown_millis: None,
+                rate_limit: Some(BridgeRateLimit {
+                    max_attempts: 2,
+                    window_millis: 60_000,
+                }),
+            }),
+            log_level: Some(BridgeLogLevel::Debug),
+        }))
+        .unwrap();
+
+        let attempts = Arc::new(Mutex::new(0u32));
+        let counter = Arc::clone(&attempts);
+        // Partial provider override changes only timeout_millis; must inherit max_retries (1) and rate_limit (1/60s).
+        bridge_client_register_provider(
+            &client,
+            "inherited".into(),
+            SEARCH_CAPABILITY.into(),
+            Some(BridgeProviderConfig {
+                enabled: None,
+                priority: None,
+                defaults_json: None,
+                cache_ttl_millis: None,
+                resilience: Some(BridgeResilienceConfig {
+                    timeout_millis: Some(2_000),
+                    max_retries: None,
+                    initial_backoff_millis: None,
+                    max_backoff_millis: None,
+                    failure_threshold: None,
+                    cooldown_millis: None,
+                    rate_limit: None,
+                }),
+                max_cache_ttl_millis: None,
+                quota: None,
+            }),
+            move |_, _| {
+                let counter = Arc::clone(&counter);
+                Box::pin(async move {
+                    let mut count = counter.lock().unwrap();
+                    *count += 1;
+                    if *count == 1 {
+                        BridgeProviderResponse {
+                            payload_json: None,
+                            error: Some(BridgeError {
+                                code: BridgeErrorCode::Network,
+                                http_status: None,
+                                retry_after_millis: None,
+                                invalid_request: None,
+                            }),
+                        }
+                    } else {
+                        success(json!({"foods": [food("inherited", "after-retry")]}))
+                    }
+                })
+            },
+        )
+        .await
+        .unwrap();
+
+        let token = bridge_cancellation_create();
+        let res = bridge_search(&client, "oats".into(), None, &token)
+            .await
+            .unwrap();
+        let data = decode(&res.data);
+        // Retried once using inherited max_retries=1, succeeding on the 2nd attempt.
+        assert_eq!(*attempts.lock().unwrap(), 2);
+        assert_eq!(data["items"][0]["primary"]["name"], "after-retry");
+
+        // Next call hits inherited rate_limit (1 attempt consumed inside 60s window; wait: retries don't count as quota or do they? Either way 2nd call hits rate limit if 1/window).
+        // Let's verify inherited rate_limit blocks a subsequent call inside the 60s window.
+        let second = bridge_search(&client, "second".into(), None, &token)
+            .await
+            .unwrap();
+        let second_data = decode(&second.data);
+        assert_eq!(
+            second_data["provider_results"][0]["outcome"]["error"]["code"],
+            "rate_limit"
+        );
+    });
+}

@@ -1,9 +1,14 @@
 import initialize, * as openfood from './openfood_dart_bridge.js';
 
 // FRB resolves Rust exports through this global after initialization.
-globalThis.openfoodDartBridgeReady ??= initialize().then(() => {
-  globalThis.openfood_dart_wasm = openfood;
-});
+globalThis.openfoodDartBridgeReady ??= initialize()
+  .then(() => {
+    globalThis.openfood_dart_wasm = openfood;
+  })
+  .catch((error) => {
+    globalThis.openfoodDartBridgeReady = undefined;
+    throw error;
+  });
 
 export const ready = globalThis.openfoodDartBridgeReady;
 

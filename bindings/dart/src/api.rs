@@ -4,8 +4,9 @@ use flutter_rust_bridge::{DartFnFuture, frb};
 use openfood::{
     BarcodeRequest, BatchRequest, CancellationToken, ClientLifecycle, ErrorCode, Food,
     FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Nutrition, NutritionError, OpenFoodClient,
-    ProviderRef, SdkError, SearchPage, SearchRequest, Unit, UnitError,
+    ProviderRef, ResilienceConfig, SdkError, SearchPage, SearchRequest, Unit, UnitError,
 };
+use openfood_client_wire::diagnostics::local_diagnostics;
 use serde::Serialize;
 
 use crate::{
@@ -19,6 +20,7 @@ use crate::{
 #[frb(opaque)]
 pub struct BridgeClient {
     inner: BridgeValue<OpenFoodClient>,
+    resilience: ResilienceConfig,
 }
 
 #[frb(opaque)]
@@ -189,9 +191,12 @@ fn page_result(page: SearchPage) -> Result<BridgePageResult, SdkError> {
 pub fn bridge_client_create(
     config: Option<BridgeClientConfig>,
 ) -> Result<BridgeClient, BridgeError> {
-    let inner = OpenFoodClient::new(client_config(config)?)?;
+    let config = client_config(config)?;
+    let resilience = config.resilience;
+    let inner = OpenFoodClient::new(config)?;
     Ok(BridgeClient {
         inner: BridgeValue::new(inner)?,
+        resilience,
     })
 }
 
@@ -202,12 +207,12 @@ pub async fn bridge_client_create_with_ranker(
     + Sync
     + 'static,
 ) -> Result<BridgeClient, BridgeError> {
-    let inner = OpenFoodClient::new_with_async_ranker(
-        client_config(config)?,
-        DartRanker::into_ranker(callback),
-    )?;
+    let config = client_config(config)?;
+    let resilience = config.resilience;
+    let inner = OpenFoodClient::new_with_async_ranker(config, DartRanker::into_ranker(callback))?;
     Ok(BridgeClient {
         inner: BridgeValue::new(inner)?,
+        resilience,
     })
 }
 
@@ -258,10 +263,10 @@ pub async fn bridge_client_register_provider(
     + Sync
     + 'static,
 ) -> Result<(), BridgeError> {
-    let client = client.inner.get()?;
+    let inner = client.inner.get()?;
     let capabilities = provider_capabilities(&capabilities_json)?;
-    let (config, limits) = provider_config(config)?;
-    client.register_provider_with_config(
+    let (config, limits) = provider_config(config, client.resilience)?;
+    inner.register_provider_with_config(
         DartProvider::into_provider(id, capabilities, limits, callback),
         config,
     )?;
@@ -318,6 +323,7 @@ fn register_installed_provider(
     config: Option<BridgeProviderConfig>,
     load: impl FnOnce() -> Result<ProviderRef, SdkError>,
 ) -> Result<(), BridgeError> {
+    let resilience = client.resilience;
     let client = client.inner.get()?;
     if matches!(
         client.lifecycle(),
@@ -330,7 +336,7 @@ fn register_installed_provider(
     if client.get_provider(id).is_some() {
         return Err(SdkError::invalid_request(InvalidRequestReason::DuplicateProvider).into());
     }
-    let (config, limits) = provider_config(config)?;
+    let (config, limits) = provider_config(config, resilience)?;
     if limits.max_cache_ttl.is_some() || limits.quota.is_some() {
         return Err(invalid_request(()).into());
     }
@@ -406,17 +412,12 @@ pub async fn bridge_search(
     options_json: Option<String>,
     cancellation: &BridgeCancellation,
 ) -> Result<BridgePageResult, BridgeError> {
-    let result = client
-        .inner
-        .get()?
-        .search(
-            SearchRequest {
-                query,
-                options: query_options(options_json)?,
-            },
-            &cancellation.token,
-        )
-        .await?;
+    let inner = client.inner.get()?;
+    let request = SearchRequest {
+        query,
+        options: query_options(options_json)?,
+    };
+    let result = local_diagnostics(inner.search(request, &cancellation.token)).await?;
     Ok(page_result(result)?)
 }
 
@@ -424,7 +425,8 @@ pub async fn bridge_next_page(
     page: &BridgeSearchPage,
     cancellation: &BridgeCancellation,
 ) -> Result<Option<BridgePageResult>, BridgeError> {
-    let next = page.inner.get()?.next_page(&cancellation.token).await?;
+    let inner = page.inner.get()?;
+    let next = local_diagnostics(inner.next_page(&cancellation.token)).await?;
     Ok(next.map(page_result).transpose()?)
 }
 
@@ -434,15 +436,12 @@ pub async fn bridge_get_by_barcode(
     options_json: Option<String>,
     cancellation: &BridgeCancellation,
 ) -> Result<BridgeDataResult, BridgeError> {
+    let inner = client.inner.get()?;
     let request = BarcodeRequest {
         gtin: Gtin::parse(&barcode).map_err(invalid_request)?,
         options: query_options(options_json)?,
     };
-    let result = client
-        .inner
-        .get()?
-        .get_by_barcode(request, &cancellation.token)
-        .await?;
+    let result = local_diagnostics(inner.get_by_barcode(request, &cancellation.token)).await?;
     Ok(BridgeDataResult::new(&result, result.is_partial())?)
 }
 
@@ -453,16 +452,13 @@ pub async fn bridge_get_by_id(
     options_json: Option<String>,
     cancellation: &BridgeCancellation,
 ) -> Result<BridgeDataResult, BridgeError> {
+    let inner = client.inner.get()?;
     let request = IdRequest {
         provider_id,
         external_id,
         options: query_options(options_json)?,
     };
-    let result = client
-        .inner
-        .get()?
-        .get_by_id(request, &cancellation.token)
-        .await?;
+    let result = local_diagnostics(inner.get_by_id(request, &cancellation.token)).await?;
     Ok(BridgeDataResult::new(&result, result.is_partial())?)
 }
 
@@ -473,16 +469,13 @@ pub async fn bridge_get_batch(
     options_json: Option<String>,
     cancellation: &BridgeCancellation,
 ) -> Result<BridgeDataResult, BridgeError> {
+    let inner = client.inner.get()?;
     let request = BatchRequest {
         provider_id,
         external_ids,
         options: query_options(options_json)?,
     };
-    let result = client
-        .inner
-        .get()?
-        .get_batch(request, &cancellation.token)
-        .await?;
+    let result = local_diagnostics(inner.get_batch(request, &cancellation.token)).await?;
     Ok(BridgeDataResult::new(&result, result.is_partial())?)
 }
 

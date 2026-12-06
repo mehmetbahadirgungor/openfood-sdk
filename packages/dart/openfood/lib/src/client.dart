@@ -32,14 +32,16 @@ enum ClientLifecycle { created, active, closing, closed }
 
 /// A read-only cancellation signal. Attempt signals also end when the SDK
 /// finishes a provider or ranking callback successfully.
-sealed class CancellationSignal {
+sealed class CancellationSignal implements RequestCancellation {
   CancellationSignal._(this._bridge);
 
   final wire.BridgeCancellation _bridge;
 
+  @override
   bool get isCancelled =>
       wire.bridgeCancellationIsCancelled(cancellation: _bridge);
 
+  @override
   Future<void> get whenCancelled =>
       wire.bridgeCancellationWait(cancellation: _bridge);
 }
@@ -47,8 +49,21 @@ sealed class CancellationSignal {
 final class CancellationToken extends CancellationSignal {
   CancellationToken._() : super._(wire.bridgeCancellationCreate());
 
+  bool _disposed = false;
+
   /// Requests cooperative cancellation of operations that use this token.
-  void cancel() => wire.bridgeCancellationCancel(cancellation: _bridge);
+  void cancel() {
+    if (!_disposed) {
+      wire.bridgeCancellationCancel(cancellation: _bridge);
+    }
+  }
+
+  void _dispose() {
+    if (!_disposed) {
+      _disposed = true;
+      _bridge.dispose();
+    }
+  }
 }
 
 final class _AttemptCancellation extends CancellationSignal {
@@ -174,66 +189,90 @@ final class OpenFoodClient {
     String query, {
     QueryOptions? options,
     CancellationToken? cancellation,
-  }) => _call(() async {
-    final token = cancellation ?? cancellationToken();
-    final result = await wire.bridgeSearch(
-      client: _bridge,
-      query: query,
-      optionsJson: _optionsJson(options),
-      cancellation: token._bridge,
-    );
-    return _searchResult(result, token);
-  });
+  }) => _withCancellation(
+    cancellation,
+    (token) => _call(() async {
+      final result = await wire.bridgeSearch(
+        client: _bridge,
+        query: query,
+        optionsJson: _optionsJson(options),
+        cancellation: token._bridge,
+      );
+      return _searchResult(result, cancellation);
+    }),
+  );
 
   Future<LookupResult> getByBarcode(
     String barcode, {
     QueryOptions? options,
     CancellationToken? cancellation,
-  }) => _call(() async {
-    final result = await wire.bridgeGetByBarcode(
-      client: _bridge,
-      barcode: barcode,
-      optionsJson: _optionsJson(options),
-      cancellation: (cancellation ?? cancellationToken())._bridge,
-    );
-    return ModelCodec.decodeLookupResult(_object(result.json));
-  });
+  }) => _withCancellation(
+    cancellation,
+    (token) => _call(() async {
+      final result = await wire.bridgeGetByBarcode(
+        client: _bridge,
+        barcode: barcode,
+        optionsJson: _optionsJson(options),
+        cancellation: token._bridge,
+      );
+      return ModelCodec.decodeLookupResult(_object(result.json));
+    }),
+  );
 
   Future<LookupResult> getById(
     String id, {
     required String provider,
     QueryOptions? options,
     CancellationToken? cancellation,
-  }) => _call(() async {
-    final result = await wire.bridgeGetById(
-      client: _bridge,
-      providerId: provider,
-      externalId: id,
-      optionsJson: _optionsJson(options),
-      cancellation: (cancellation ?? cancellationToken())._bridge,
-    );
-    return ModelCodec.decodeLookupResult(_object(result.json));
-  });
+  }) => _withCancellation(
+    cancellation,
+    (token) => _call(() async {
+      final result = await wire.bridgeGetById(
+        client: _bridge,
+        providerId: provider,
+        externalId: id,
+        optionsJson: _optionsJson(options),
+        cancellation: token._bridge,
+      );
+      return ModelCodec.decodeLookupResult(_object(result.json));
+    }),
+  );
 
   Future<BatchResult> getBatch(
     Iterable<String> ids, {
     required String provider,
     QueryOptions? options,
     CancellationToken? cancellation,
-  }) => _call(() async {
-    final result = await wire.bridgeGetBatch(
-      client: _bridge,
-      providerId: provider,
-      externalIds: List.of(ids),
-      optionsJson: _optionsJson(options),
-      cancellation: (cancellation ?? cancellationToken())._bridge,
-    );
-    return ModelCodec.decodeBatchResult(_object(result.json));
-  });
+  }) => _withCancellation(
+    cancellation,
+    (token) => _call(() async {
+      final result = await wire.bridgeGetBatch(
+        client: _bridge,
+        providerId: provider,
+        externalIds: List.of(ids),
+        optionsJson: _optionsJson(options),
+        cancellation: token._bridge,
+      );
+      return ModelCodec.decodeBatchResult(_object(result.json));
+    }),
+  );
+
+  static Future<T> _withCancellation<T>(
+    CancellationToken? supplied,
+    Future<T> Function(CancellationToken token) run,
+  ) async {
+    if (supplied != null) return run(supplied);
+    final ephemeral = CancellationToken._();
+    try {
+      return await run(ephemeral);
+    } finally {
+      ephemeral._dispose();
+    }
+  }
 
   static SearchResult _searchResult(
     wire.BridgePageResult result,
-    CancellationToken token,
+    CancellationToken? defaultToken,
   ) {
     final json = _object(result.data.json);
     final page = result.page;
@@ -243,21 +282,38 @@ final class OpenFoodClient {
     }
     return ModelCodec.decodeSearchResult(
       json,
-      nextPage: _continuation(page, token),
+      nextPage: _continuation(page, defaultToken),
     );
   }
 
-  static Future<SearchResult?> Function() _continuation(
+  static Future<SearchResult?> Function(RequestCancellation? cancellation)
+  _continuation(
     wire.BridgeSearchPage page,
-    CancellationToken token,
-  ) =>
-      () => _call(() async {
+    CancellationToken? defaultToken,
+  ) => (RequestCancellation? cancellation) {
+    if (cancellation != null && cancellation is! CancellationToken) {
+      throw ArgumentError.value(
+        cancellation,
+        'cancellation',
+        'Expected a CancellationToken created by OpenFoodClient.',
+      );
+    }
+    final effective = (cancellation as CancellationToken?) ?? defaultToken;
+    return _withCancellation(
+      effective,
+      (token) => _call(() async {
         final next = await wire.bridgeNextPage(
           page: page,
           cancellation: token._bridge,
         );
-        return next == null ? null : _searchResult(next, token);
-      });
+        if (next == null) {
+          page.dispose();
+          return null;
+        }
+        return _searchResult(next, effective);
+      }),
+    );
+  };
 
   /// Converts between compatible units using the SDK conversion rules.
   double convertUnit(double amount, {required Unit from, required Unit to}) =>
@@ -275,6 +331,55 @@ final class OpenFoodClient {
     double amount,
     Unit unit,
   ) => _callSync(
+    () => ModelCodec.decodeNutritionSet(
+      _object(
+        wire.bridgeCalculateNutrition(
+          nutritionJson: jsonEncode(ModelCodec.encodeNutrition(nutrition)),
+          amount: amount,
+          unit: unit.code,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Validates canonical food JSON through the shared SDK model.
+Future<Food> normalizeFoodJson(
+  String json, {
+  String? nativeLibraryPath,
+}) async {
+  await _initializeBridge(nativeLibraryPath);
+  return _callSync(
+    () => Food.fromJson(_object(wire.bridgeFoodJson(json: json))),
+  );
+}
+
+/// Converts between compatible units using the shared SDK conversion rules.
+Future<double> convertUnit(
+  double amount, {
+  required Unit from,
+  required Unit to,
+  String? nativeLibraryPath,
+}) async {
+  await _initializeBridge(nativeLibraryPath);
+  return _callSync(
+    () => wire.bridgeConvertUnit(
+      amount: amount,
+      source: from.code,
+      target: to.code,
+    ),
+  );
+}
+
+/// Scales nutrition to an amount compatible with an available reference set.
+Future<NutritionSet> calculateNutrition(
+  Nutrition nutrition,
+  double amount,
+  Unit unit, {
+  String? nativeLibraryPath,
+}) async {
+  await _initializeBridge(nativeLibraryPath);
+  return _callSync(
     () => ModelCodec.decodeNutritionSet(
       _object(
         wire.bridgeCalculateNutrition(

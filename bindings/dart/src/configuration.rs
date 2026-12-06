@@ -37,16 +37,34 @@ fn rate_limit(limit: BridgeRateLimit) -> Result<RateLimit, SdkError> {
     .map_err(invalid_request)
 }
 
-fn resilience_config(config: BridgeResilienceConfig) -> Result<ResilienceConfig, SdkError> {
-    let defaults = ResilienceConfig::default();
-    let retry = defaults.retry();
+fn resilience_config(
+    config: BridgeResilienceConfig,
+    defaults: ResilienceConfig,
+) -> Result<ResilienceConfig, SdkError> {
+    let retry_defaults = defaults.retry();
+    let max_retries = config.max_retries.unwrap_or(retry_defaults.max_retries());
+    let fallback_retry = RetryConfig::default();
+    let default_initial = if max_retries > 0 && retry_defaults.max_retries() == 0 {
+        fallback_retry.initial_backoff()
+    } else {
+        retry_defaults.initial_backoff()
+    };
+    let default_max = if max_retries > 0 && retry_defaults.max_retries() == 0 {
+        fallback_retry.max_backoff()
+    } else {
+        retry_defaults.max_backoff()
+    };
     let circuit_breaker = defaults.circuit_breaker();
+    let rate_limit = match config.rate_limit {
+        None => defaults.rate_limit(),
+        Some(limit) => Some(rate_limit(limit)?),
+    };
     ResilienceConfig::new(
         duration(config.timeout_millis, defaults.timeout()),
         RetryConfig::new(
-            config.max_retries.unwrap_or(retry.max_retries()),
-            duration(config.initial_backoff_millis, retry.initial_backoff()),
-            duration(config.max_backoff_millis, retry.max_backoff()),
+            max_retries,
+            duration(config.initial_backoff_millis, default_initial),
+            duration(config.max_backoff_millis, default_max),
         )
         .map_err(invalid_request)?,
         CircuitBreakerConfig::new(
@@ -56,7 +74,7 @@ fn resilience_config(config: BridgeResilienceConfig) -> Result<ResilienceConfig,
             duration(config.cooldown_millis, circuit_breaker.cooldown()),
         )
         .map_err(invalid_request)?,
-        config.rate_limit.map(rate_limit).transpose()?,
+        rate_limit,
     )
     .map_err(invalid_request)
 }
@@ -74,7 +92,7 @@ pub(crate) fn client_config(config: Option<BridgeClientConfig>) -> Result<Client
         resolved.cache.enabled = config.cache_enabled.unwrap_or(resolved.cache.enabled);
         resolved.cache.ttl = duration(config.cache_ttl_millis, resolved.cache.ttl);
         if let Some(resilience) = config.resilience {
-            resolved.resilience = resilience_config(resilience)?;
+            resolved.resilience = resilience_config(resilience, resolved.resilience)?;
         }
         if let Some(log_level) = config.log_level {
             resolved.log_level = match log_level {
@@ -91,6 +109,7 @@ pub(crate) fn client_config(config: Option<BridgeClientConfig>) -> Result<Client
 
 pub(crate) fn provider_config(
     config: Option<BridgeProviderConfig>,
+    default_resilience: ResilienceConfig,
 ) -> Result<(ProviderConfig, ProviderLimits), SdkError> {
     let Some(config) = config else {
         return Ok((ProviderConfig::default(), ProviderLimits::default()));
@@ -112,7 +131,10 @@ pub(crate) fn provider_config(
             priority: config.priority,
             defaults: query_options(config.defaults_json)?,
             cache_ttl: config.cache_ttl_millis.map(Duration::from_millis),
-            resilience: config.resilience.map(resilience_config).transpose()?,
+            resilience: config
+                .resilience
+                .map(|resilience| resilience_config(resilience, default_resilience))
+                .transpose()?,
         },
         ProviderLimits {
             max_cache_ttl: config.max_cache_ttl_millis.map(Duration::from_millis),

@@ -468,4 +468,114 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     },
   );
+
+  test(
+    'supports per-page cancellation, FR-028 fallback, resilience inheritance, bounded ranker, and top-level helpers',
+    () async {
+      final topFood = await normalizeFoodJson(
+        '{"identity":{"provider_id":"pantry","external_id":"top"},"name":"Top Oats","provenance":{"retrieved_at":"2026-01-02T03:04:05Z"}}',
+        nativeLibraryPath: library,
+      );
+      expect(topFood.name, 'Top Oats');
+      expect(
+        await convertUnit(
+          1500,
+          from: Unit.milligram,
+          to: Unit.gram,
+          nativeLibraryPath: library,
+        ),
+        1.5,
+      );
+      final scaled = await calculateNutrition(
+        _Pantry('pantry').food('001').nutrition!,
+        50,
+        Unit.gram,
+        nativeLibraryPath: library,
+      );
+      expect(scaled.protein?.value, 5);
+
+      final page2Entered = Completer<void>();
+      var firstCall = true;
+      final pageClient = await client([
+        _Pantry(
+          'paged',
+          delay: (options) async {
+            if (firstCall) {
+              firstCall = false;
+              return;
+            }
+            page2Entered.complete();
+            await options.cancellation.whenCancelled;
+            throw const SdkError(ErrorCode.cancelled);
+          },
+        ),
+      ]);
+      final firstPage = await pageClient.search('oats');
+      final pageToken = pageClient.cancellationToken();
+      final pendingPage2 = firstPage.nextPage(cancellation: pageToken);
+      await page2Entered.future;
+      pageToken.cancel();
+      await expectLater(
+        pendingPage2,
+        throwsA(_sdkError(ErrorCode.cancelled)),
+      );
+
+      // FR-028 fallback + inherited rate limit + Debug local_diagnostics execution
+      final fallbackClient = await OpenFoodClient.create(
+        nativeLibraryPath: library,
+        config: ClientConfig(
+          cacheEnabled: false,
+          logLevel: LogLevel.debug,
+          resilience: const ResilienceConfig(
+            timeout: Duration(seconds: 4),
+            maxRetries: 1,
+            initialBackoff: Duration(milliseconds: 1),
+            maxBackoff: Duration(milliseconds: 2),
+            rateLimit: RateLimit(maxAttempts: 2, window: Duration(seconds: 30)),
+          ),
+          ranker: (request) => Iterable.generate(
+            1000000000,
+            (index) => BigInt.from(index),
+          ),
+        ),
+        providers: [
+          _Pantry('primary', failure: const SdkError(ErrorCode.providerUnavailable)),
+          _Pantry('backup'),
+        ],
+      );
+      addTearDown(fallbackClient.close);
+      await fallbackClient.registerProvider(
+        _Pantry('custom_rate'),
+        config: const ProviderConfig(
+          enabled: false,
+          resilience: ResilienceConfig(timeout: Duration(seconds: 2)),
+        ),
+      );
+      final routed = await fallbackClient.search(
+        'oats',
+        options: QueryOptions(
+          providers: ['primary'],
+          fallback: FallbackConfig(
+            enabled: true,
+            providers: ['backup'],
+            triggers: [FallbackTrigger.providerUnavailable],
+          ),
+        ),
+      );
+      expect(routed.items.single.primary.identity.providerId, 'backup');
+
+      // Infinite ranker iterable must fail fast with ErrorCode.parse without exhausting memory.
+      await fallbackClient.disableProvider('primary');
+      await expectLater(
+        fallbackClient.search(
+          'oats',
+          options: QueryOptions(
+            providers: ['backup'],
+            ranking: RankingStrategy.custom,
+          ),
+        ),
+        throwsA(_sdkError(ErrorCode.parse)),
+      );
+    },
+  );
 }
