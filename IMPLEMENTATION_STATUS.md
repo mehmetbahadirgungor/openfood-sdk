@@ -619,7 +619,7 @@ assets are separate. Browser policy diagnostics use the local console.
 
 ## M09 shared UniFFI bridge
 
-`Bind the shared OpenFood client through UniFFI` advances
+`d0529a8` (`Bind the shared OpenFood client through UniFFI`) advances
 [M09-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/17)
 for the shared API and lifecycle portions of FR-018–043 and NFR-008–025.
 UniFFI 0.33.0 exposes the Rust client, typed error payloads, search
@@ -644,6 +644,24 @@ versioned provider ABI.
 - The typed Swift API, SwiftPM core and provider package installation,
   native positive retrieval through Swift, and the Apple target and
   device validation remain open. M09 acceptance remains pending.
+
+## M09 typed Swift data model
+
+`Expose typed Swift food, nutrition, and query values` advances M09-T01
+for FR-001–017, FR-026–034 and NFR-008–010. The Swift values use the
+shared Rust wire representation and preserve optional food fields,
+distinct nutrition reference sets, exact source counters and timestamps,
+and reported zero values. Raw source and extension content is available
+explicitly and omitted from ordinary food inspection.
+
+- `SWIFTC=<Swift 6.4.3 compiler> bash scripts/test/swift-models.sh`
+  passed on Linux x86_64 with warnings treated as errors. The fixture
+  application imported a separately built Swift module. The common food
+  fixture, custom units and qualifiers, exact integer boundaries,
+  omitted query overrides, and typed partial and batch outcomes passed.
+- These changes received self-review. Client and callback integration,
+  native unit conversion and scaling through the typed API, SwiftPM
+  package installation and Apple target checks remain open.
 
 ## Next eligible work
 
