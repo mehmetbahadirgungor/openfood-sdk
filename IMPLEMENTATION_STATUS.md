@@ -966,9 +966,19 @@ NFR-029–034).
   record-ID lookup. The emulator used 4 KiB runtime pages. Physical Android
   ARM64 and iOS runs remain mandatory.
 
+`Record Linux coverage for the shared UniFFI bridge` completes the native
+Linux coverage check for the Swift and JVM bridge under M12-T01 (NFR-010,
+NFR-021 and NFR-026). The typed Kotlin and Java consumers passed against an
+instrumented `openfood-uniffi` build and reached 80.13% line coverage. The
+normal Swift client passed. Its first instrumented run failed during process
+startup with library-path substitution. Preloading the instrumented bridge
+let the Swift fixture pass and raised combined coverage to 83.50%.
+`cargo llvm-cov report -p openfood-uniffi --summary-only --fail-under-lines 80`
+passed on Linux x86_64.
+
 ## Next eligible work
 
-Continue M12 with the remaining binding and browser coverage, controlled
+Continue M12 with browser coverage, controlled
 end-to-end benchmarks, and final artifact verification. Complete
 the device and platform gates when the required hosts and devices are available.
 

@@ -15,6 +15,7 @@ governs release acceptance.
 | Rust USDA FoodData Central adapter | 97.37% | 85% | Pass |
 | Swift SDK on Linux | 91.27% | 80% | Pass on measured SDK sources |
 | Kotlin and Java SDK on Linux | 80.46% combined, 80.36% Java facade | 80% | Pass on measured SDK sources |
+| Shared Rust UniFFI bridge on Linux | 83.50% | 80% | Pass across Swift, Kotlin and Java consumers |
 | C# SDK on Linux | 82.86% | 80% | Pass on measured SDK sources |
 | Rust C ABI for C# on Linux | 84.94% | 80% | Pass on measured bridge sources |
 
@@ -32,9 +33,12 @@ These host-language measurements exclude generated bindings. They cover the
 core SDK sources measured on Linux x86_64. The typed C# client also passed
 against an instrumented Rust C ABI from `cargo llvm-cov show-env --sh` and
 `cargo build --locked -p openfood-csharp`. `cargo llvm-cov report
--p openfood-csharp --summary-only --fail-under-lines 80` passed. Remaining
-native bridge and browser coverage is open. The ledger preserves the previously measured Dart,
-Python and Node.js coverage, along with its platform and runtime scope.
+-p openfood-csharp --summary-only --fail-under-lines 80` passed. The Kotlin and
+Java consumers reached 80.13% of the instrumented shared Rust UniFFI bridge.
+The Swift consumer passed with the instrumented bridge preloaded and the
+combined `cargo llvm-cov report -p openfood-uniffi --summary-only
+--fail-under-lines 80` passed at 83.50%. The ledger preserves the previous
+Dart, Python and Node.js measurements. Browser coverage remains open.
 
 `bash scripts/test/rust.sh` passed the workspace formatting, strict Clippy,
 120 tests, one doctest and debug builds. The default suite skips three live
