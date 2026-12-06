@@ -175,7 +175,8 @@ impl SourceFood<'_> {
         let details = FoodDetails {
             brands: nonblank(self.brand_name.as_deref()).map(|value| vec![value.to_owned()]),
             categories: category.map(|value| vec![value.to_owned()]),
-            description: self.additional_descriptions,
+            description: nonblank(self.additional_descriptions.as_deref()).map(str::to_owned),
+            manufacturer: nonblank(self.brand_owner.as_deref()).map(str::to_owned),
             food_type: Some(food_type),
             ingredients: nonblank(self.ingredients.as_deref()).map(|value| Ingredients {
                 text: Some(value.to_owned()),
@@ -196,7 +197,7 @@ impl SourceFood<'_> {
         let details = ServingDetails {
             weight_g: unit.convert(amount, &Unit::GRAM).ok(),
             volume_ml: unit.convert(amount, &Unit::MILLILITER).ok(),
-            description: self.household_serving_full_text.clone(),
+            description: nonblank(self.household_serving_full_text.as_deref()).map(str::to_owned),
         };
         Serving::new("label", amount, unit, details).ok()
     }
@@ -273,7 +274,9 @@ impl SourceFood<'_> {
                 .iter()
                 .filter_map(|(name, label)| {
                     let (id, unit) = label_nutrient(name)?;
-                    let amount = NutrientAmount::new(label.value?, unit).ok()?;
+                    let amount = NutrientAmount::new(label.value?, unit)
+                        .ok()?
+                        .with_kind(NutrientValueKind::Reported);
                     Some((id, amount))
                 })
                 .collect();
@@ -495,6 +498,7 @@ fn standard_nutrient(id: u64, dataset: &str) -> Option<StandardNutrient> {
         }
         1008 if matches!(dataset, "Branded" | "SR Legacy" | "Survey (FNDDS)") => EnergyKcal,
         1018 => Alcohol,
+        1062 if matches!(dataset, "Branded" | "SR Legacy" | "Survey (FNDDS)") => EnergyKj,
         1063 | 2000 => Sugars,
         1079 => Fiber,
         1087 => Calcium,
@@ -520,6 +524,7 @@ fn legacy_id(number: &str) -> Option<u64> {
         "205" => 1005,
         "208" => 1008,
         "221" => 1018,
+        "268" => 1062,
         "269" => 2000,
         "269.3" => 1063,
         "291" => 1079,
@@ -533,6 +538,8 @@ fn legacy_id(number: &str) -> Option<u64> {
         "418" => 1178,
         "601" => 1253,
         "606" => 1258,
+        "957" => 2047,
+        "958" => 2048,
         _ => return None,
     })
 }
@@ -544,11 +551,11 @@ fn label_nutrient(key: &str) -> Option<(NutrientId, Unit)> {
         "fat" => Fat,
         "saturatedFat" => SaturatedFat,
         "cholesterol" => Cholesterol,
-        "carbohydrates" | "transFat" => {
-            let source = if key == "transFat" {
-                "label:trans_fat"
-            } else {
-                "label:carbohydrates"
+        "carbohydrates" | "transFat" | "addedSugar" => {
+            let source = match key {
+                "transFat" => "label:trans_fat",
+                "addedSugar" => "label:added_sugar",
+                _ => "label:carbohydrates",
             };
             return Some((NutrientId::provider_specific(ID, source).ok()?, Unit::GRAM));
         }

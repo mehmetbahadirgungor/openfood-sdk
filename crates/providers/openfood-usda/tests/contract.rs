@@ -129,10 +129,10 @@ fn credentials_are_scoped_and_demo_quotas_are_shared() {
     assert_eq!(request.method(), Method::GET);
     assert_eq!(request.url().host_str(), Some("api.nal.usda.gov"));
     assert_eq!(request.url().path(), "/fdc/v1/food/90001");
-    assert_eq!(
-        request.url().query_pairs().next().unwrap(),
-        ("api_key".into(), "fixture-only-token".into())
-    );
+    assert!(request.url().query().is_none());
+    let key_header = request.headers().get("x-api-key").unwrap();
+    assert_eq!(key_header, "fixture-only-token");
+    assert!(key_header.is_sensitive());
     assert_eq!(request.quota_scope(), Some("fdc"));
     assert!(!format!("{direct:?} {request:?}").contains("fixture-only-token"));
 
@@ -149,6 +149,7 @@ fn credentials_are_scoped_and_demo_quotas_are_shared() {
         "https://proxy.example/?key=value",
         "https://proxy.example/#fragment",
         "https://api.nal.usda.gov/fdc/v1",
+        "https://api.nal.usda.gov./fdc/v1",
     ] {
         assert_eq!(
             UsdaProvider::with_proxy(base).unwrap_err().code(),
@@ -559,4 +560,67 @@ fn rejects_invalid_inputs_and_preserves_sanitized_upstream_errors() {
         ErrorCode::UnsupportedOperation
     );
     assert_eq!(fixture.requests.lock().unwrap().len(), 5);
+}
+
+#[test]
+fn maps_energy_kj_legacy_atwater_manufacturer_label_nutrients_and_barcode_cancellation() {
+    let provider = UsdaProvider::with_proxy("https://proxy.example/fdc/v1").unwrap();
+    let payload = json!({
+        "fdcId": 90010,
+        "dataType": "Branded",
+        "description": "Oat cereal",
+        "brandOwner": "Example Holdings",
+        "additionalDescriptions": "   ",
+        "householdServingFullText": " ",
+        "servingSize": 40,
+        "servingSizeUnit": "g",
+        "foodNutrients": [
+            {"nutrient": {"id": 1062, "number": "268", "name": "Energy", "unitName": "kJ"}, "amount": 1500},
+            {"nutrient": {"number": "957", "name": "Energy (Atwater General Factors)", "unitName": "kcal"}, "amount": 360},
+            {"nutrient": {"number": "958", "name": "Energy (Atwater Specific Factors)", "unitName": "kcal"}, "amount": 355},
+            {"nutrient": {"id": 1003, "unitName": "g"}, "amount": -4.0}
+        ],
+        "labelNutrients": {
+            "calories": {"value": 150},
+            "addedSugar": {"value": 3.5}
+        }
+    });
+    let (mut options, _) = prepared([response(StatusCode::OK, &payload.to_string())]);
+    options.projection = FoodProjection::new(DataProfile::Full, None, None, false, false);
+    let food = block_on(provider.get_by_id("90010", &options))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        food.details().manufacturer.as_deref(),
+        Some("Example Holdings")
+    );
+    assert_eq!(food.details().description, None);
+    assert_eq!(food.servings().unwrap()[0].details().description, None);
+
+    let per_100g = food.nutrition().unwrap().per_100g().unwrap();
+    assert_eq!(per_100g.energy_kj().unwrap().value(), 1500.0);
+    assert_eq!(per_100g.energy_atwater_general().unwrap().value(), 360.0);
+    assert_eq!(per_100g.energy_atwater_specific().unwrap().value(), 355.0);
+    assert!(per_100g.protein().is_none());
+
+    let label = food.nutrition().unwrap().per_serving().unwrap();
+    assert_eq!(
+        label.energy_kcal().unwrap().kind(),
+        NutrientValueKind::Reported
+    );
+    assert_eq!(label.get("usda:label:added_sugar").unwrap().value(), 3.5);
+
+    // H-11: Cancelled on barcode page 2 must propagate Err(Cancelled) even if page 1 had a match.
+    let page1 = r#"{"foods":[{"fdcId":90002,"description":"exact","gtinUpc":"036000291452","dataType":"Branded"}],"totalPages":2,"currentPage":1}"#;
+    let (cancel_opts, _) = prepared([
+        response(StatusCode::OK, page1),
+        Err(SdkError::new(ErrorCode::Cancelled)),
+    ]);
+    let gtin = "036000291452".parse().unwrap();
+    assert_eq!(
+        block_on(provider.get_by_barcode(&gtin, &cancel_opts))
+            .unwrap_err()
+            .code(),
+        ErrorCode::Cancelled
+    );
 }

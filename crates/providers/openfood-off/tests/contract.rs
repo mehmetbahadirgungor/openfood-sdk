@@ -516,3 +516,93 @@ fn handles_invalid_missing_cancelled_and_malformed_sources() {
     let error = block_on(provider.get_by_id("valid", &ProviderOptions::default())).unwrap_err();
     assert_eq!(error.code(), ErrorCode::UnsupportedOperation);
 }
+
+#[test]
+fn normalizes_units_localization_fallbacks_legacy_sets_and_basic_search() {
+    // H-10: Basic search with an unparseable hit never makes unsolicited detail calls or fabricates RateLimit.
+    let (transport, options) = fixture(
+        [response(
+            StatusCode::OK,
+            r#"{"page":1,"page_count":1,"hits":[{"code":"bad-hit"},{"code":"ok-hit","product_name":"Oats","product_name_FR":"Avoine"}]}"#,
+        )],
+        projection(DataProfile::Basic),
+    );
+    let page = block_on(provider().search(&request(), &options)).unwrap();
+    assert_eq!(page.foods.len(), 1);
+    assert_eq!(page.partial_error.unwrap().code(), ErrorCode::Parse);
+    assert_eq!(transport.requests.lock().unwrap().len(), 1);
+
+    // H-10 + L-05: Fallback variant updates localization.language, lowercases variant keys,
+    // ignores "best" in display images, and escapes < > AND/OR/NOT.
+    let mut query_req = request();
+    query_req.query = "milk AND oats <raw>".into();
+    let (search_transport, mut search_opts) = fixture(
+        [response(
+            StatusCode::OK,
+            r#"{"page":1,"page_count":1,"hits":[{"code":"02000000000008","product_name":{"fr":"Avoine"},"product_name_FR":"Avoine","lc":"en"}]}"#,
+        )],
+        projection(DataProfile::Basic).with_field(openfood_types::FoodField::Localization),
+    );
+    search_opts.language = Some("fr".into());
+    let search_page = block_on(provider().search(&query_req, &search_opts)).unwrap();
+    let hit = &search_page.foods[0];
+    assert_eq!(hit.gtin(), None);
+    assert_eq!(hit.name(), "Avoine");
+    assert_eq!(
+        hit.details()
+            .localization
+            .as_ref()
+            .unwrap()
+            .language
+            .as_deref(),
+        Some("fr")
+    );
+    assert!(
+        hit.details()
+            .localization
+            .as_ref()
+            .unwrap()
+            .variants
+            .contains_key("fr")
+    );
+    let body: Value =
+        serde_json::from_slice(search_transport.requests.lock().unwrap()[0].body().unwrap())
+            .unwrap();
+    assert_eq!(body["q"], r#"milk "AND" oats \<raw\>"#);
+
+    let (_detail_transport, mut detail_opts) = fixture(
+        [response(
+            StatusCode::OK,
+            r#"{"status":"success","product":{"code":"0036000291452","product_name":"Drink","selected_images":{"front":{"display":{"best":"https://images.openfoodfacts.org/best.jpg"}}},"nutrition":{"aggregated_set":{"per":"100g","nutrients":{"energy-kj":{"value":171,"unit":" kj "},"proteins":{"value":-2,"unit":"G"},"calcium":{"value":1e308,"unit":"kg"}}}}}}"#,
+        )],
+        projection(DataProfile::Full),
+    );
+    detail_opts.language = Some("fr".into());
+    let detail = block_on(provider().get_by_id("0036000291452", &detail_opts))
+        .unwrap()
+        .unwrap();
+    assert_eq!(detail.details().media.as_ref().unwrap()[0].language, None);
+    let per_100g = detail.nutrition().unwrap().per_100g().unwrap();
+    assert_eq!(per_100g.energy_kj().unwrap().value(), 171.0);
+    assert_eq!(per_100g.energy_kj().unwrap().unit(), &Unit::KILOJOULE);
+    assert!(per_100g.protein().is_none());
+    assert!(per_100g.calcium().is_none());
+    assert_eq!(per_100g.get("off:calcium").unwrap().unit(), &Unit::KILOGRAM);
+
+    // M-11: Legacy 100g retains gram reference when product_quantity_unit is omitted and skips bad keys;
+    // 0200... barcode short-circuits cleanly.
+    let legacy_no_qty_unit = r#"{"status":"success","product":{"code":"0036000291452","product_name":"Legacy","nutrition_data_per":"100g","nutriments":{"bad:key_value":1,"bad:key_unit":"g","energy-kj_value":200,"energy-kj_unit":"kj"}}}"#;
+    let (transport2, nut_opts) = fixture(
+        [response(StatusCode::OK, legacy_no_qty_unit)],
+        projection(DataProfile::Nutrition),
+    );
+    let legacy_food = block_on(provider().get_by_id("0036000291452", &nut_opts))
+        .unwrap()
+        .unwrap();
+    let per_100g = legacy_food.nutrition().unwrap().per_100g().unwrap();
+    assert_eq!(per_100g.energy_kj().unwrap().value(), 200.0);
+    let internal_gtin: openfood_types::Gtin = "02000000000008".parse().unwrap();
+    let internal_res = block_on(provider().get_by_barcode(&internal_gtin, &nut_opts)).unwrap();
+    assert!(internal_res.foods.is_empty());
+    assert_eq!(transport2.requests.lock().unwrap().len(), 1);
+}

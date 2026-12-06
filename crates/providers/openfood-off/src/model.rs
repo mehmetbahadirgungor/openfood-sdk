@@ -127,16 +127,17 @@ fn select(
     }
 }
 
-pub(crate) fn needs_detail(projection: &FoodProjection) -> bool {
+pub(crate) fn needs_detail(options: &ProviderOptions) -> bool {
+    let projection = &options.projection;
     projection.includes_extensions()
         || [
             FoodField::Nutrition,
             FoodField::Servings,
             FoodField::Packaging,
-            FoodField::Localization,
         ]
         .iter()
         .any(|field| projection.includes(*field))
+        || (projection.includes(FoodField::Localization) && options.language.is_none())
 }
 
 pub(crate) fn normalize(
@@ -150,26 +151,35 @@ pub(crate) fn normalize(
         .filter(|code| valid_code(code))
         .ok_or_else(parse)?;
     // OFF uses its reserved 200 prefix for products without a barcode.
-    let gtin = if code.len() == 13 && code.starts_with("200") {
+    let is_internal_200 = (code.len() == 13 && code.starts_with("200"))
+        || (code.len() == 14 && code.starts_with("0200"));
+    let gtin = if is_internal_200 {
         None
     } else {
         code.parse().ok()
     };
     let identity = FoodIdentity::new(ID, code, gtin).map_err(|_| parse())?;
-    let localization = localizations(value);
+    let mut localization = localizations(value);
     let name = localized_text(&value["product_name"], localization.language.as_deref())
         .or_else(|| {
-            localization
-                .language
-                .as_ref()
-                .and_then(|language| localization.variants.get(language))
-                .and_then(|variant| variant.name.as_deref())
+            localization.language.as_deref().and_then(|language| {
+                localization
+                    .variants
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case(language))
+                    .and_then(|(_, variant)| variant.name.as_deref())
+            })
         })
         .or_else(|| {
-            localization
-                .variants
-                .values()
-                .find_map(|variant| variant.name.as_deref())
+            let (fallback_lang, fallback_name) =
+                localization
+                    .variants
+                    .iter()
+                    .find_map(|(language, variant)| {
+                        variant.name.as_deref().map(|name| (language.clone(), name))
+                    })?;
+            localization.language = Some(fallback_lang);
+            Some(fallback_name)
         })
         .ok_or_else(parse)?;
     let projection = &options.projection;
@@ -256,10 +266,7 @@ pub(crate) fn normalize(
     provenance.license = Some(DATA_LICENSE.to_owned());
     provenance.updated_at = timestamp(&value["last_modified_t"]);
     let mut food = Food::new(identity, name, provenance, details).map_err(|_| parse())?;
-    // Keep language metadata for the core's localization selection and final projection.
-    if options.language.is_none() || projection.includes(FoodField::Localization) {
-        projection.apply(&mut food);
-    }
+    projection.apply(&mut food);
     Ok(food)
 }
 
@@ -277,7 +284,7 @@ fn localizations(value: &Value) -> Localization {
                     && let Some(entry) = text(entry)
                 {
                     set_localized(
-                        variants.entry(language.to_owned()).or_default(),
+                        variants.entry(language.to_ascii_lowercase()).or_default(),
                         prefix,
                         entry,
                     );
@@ -293,7 +300,7 @@ fn localizations(value: &Value) -> Localization {
                         && let Some(entry) = text(entry)
                     {
                         set_localized(
-                            variants.entry(language.to_owned()).or_default(),
+                            variants.entry(language.to_ascii_lowercase()).or_default(),
                             field,
                             entry,
                         );
@@ -345,7 +352,8 @@ fn media(value: &Value) -> Option<Vec<Image>> {
         if let Some(localized) = value["selected_images"][role]["display"].as_object() {
             for (language, entry) in localized {
                 if let Some(url) = image_url(entry) {
-                    images.insert(url.clone(), image(url, role, Some(language.to_owned())));
+                    let tag = (language != "best").then(|| language.to_owned());
+                    images.insert(url.clone(), image(url, role, tag));
                 }
             }
         }

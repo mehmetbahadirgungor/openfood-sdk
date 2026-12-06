@@ -184,12 +184,6 @@ fn rich_set(
             if let Some(qualifier) = qualifier(modifier) {
                 amount = amount.with_qualifier(qualifier);
             }
-            if let Some(standard) = id.standard() {
-                let canonical = standard.canonical_unit();
-                if unit.can_convert_to(&canonical) {
-                    amount = amount.converted_to(canonical).unwrap_or(amount);
-                }
-            }
             Ok::<_, SdkError>(amount)
         };
         if let Some(value) = reported.or(computed) {
@@ -201,13 +195,18 @@ fn rich_set(
                 NutrientValueKind::Reported
             };
             let mapped = amount(value, kind)?;
-            if let Some(value) = computed.filter(|_| reported.is_some()) {
-                alternatives.push((
-                    id.clone(),
-                    amount(value, NutrientValueKind::SourceComputed)?,
-                ));
+            if let Some((final_id, converted)) = convert_or_demote(id.clone(), code, mapped) {
+                if let Some(value) = computed.filter(|_| reported.is_some())
+                    && let Some((alt_id, alt_converted)) = convert_or_demote(
+                        id,
+                        code,
+                        amount(value, NutrientValueKind::SourceComputed)?,
+                    )
+                {
+                    alternatives.push((alt_id, alt_converted));
+                }
+                nutrients.push((final_id, converted));
             }
-            nutrients.push((id, mapped));
         }
     }
     if !nutrients.is_empty() {
@@ -335,20 +334,45 @@ fn nutrient_id(code: &str, unit: &Unit) -> Result<NutrientId, SdkError> {
     NutrientId::provider_specific(ID, code).map_err(|_| parse())
 }
 
+fn convert_or_demote(
+    id: NutrientId,
+    code: &str,
+    amount: NutrientAmount,
+) -> Option<(NutrientId, NutrientAmount)> {
+    if let Some(standard) = id.standard() {
+        let canonical = standard.canonical_unit();
+        if let Ok(converted) = amount.converted_to(canonical) {
+            return Some((id, converted));
+        }
+        let fallback_id = NutrientId::provider_specific(ID, code).ok()?;
+        return Some((fallback_id, amount));
+    }
+    Some((id, amount))
+}
+
 pub(crate) fn number(value: &Value) -> Option<f64> {
     value
         .as_f64()
         .or_else(|| text(value)?.parse().ok())
-        .filter(|value| value.is_finite())
+        .filter(|value| value.is_finite() && *value >= 0.0)
 }
 
 fn unit(value: &Value) -> Option<Unit> {
-    let raw = text(value)?;
-    match raw {
-        "ug" | "μg" | "mcg" => Some(Unit::MICROGRAM),
-        "ml" => Some(Unit::MILLILITER),
+    let trimmed = text(value)?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    match trimmed.to_ascii_lowercase().as_str() {
+        "kg" => Some(Unit::KILOGRAM),
+        "g" | "gram" | "grams" => Some(Unit::GRAM),
+        "mg" => Some(Unit::MILLIGRAM),
+        "ug" | "µg" | "\u{03bc}g" | "mcg" => Some(Unit::MICROGRAM),
         "l" => Some(Unit::LITER),
-        _ => Unit::new(raw).ok(),
+        "ml" => Some(Unit::MILLILITER),
+        "kcal" => Some(Unit::KILOCALORIE),
+        "kj" => Some(Unit::KILOJOULE),
+        "iu" => Some(Unit::INTERNATIONAL_UNIT),
+        _ => Unit::new(trimmed).ok(),
     }
 }
 
@@ -378,10 +402,10 @@ fn legacy(
             reference_unit = Some(serving.unit().clone());
         }
         // The legacy 100g label is also used for liquids. Keep its reference uncertain
-        // when the provider states a volume product but does not explicitly state a volume basis.
+        // when the provider states a non-mass product unit.
         if per == Some("100g")
-            && !unit(&product["product_quantity_unit"])
-                .is_some_and(|unit| unit.can_convert_to(&Unit::GRAM))
+            && unit(&product["product_quantity_unit"])
+                .is_some_and(|unit| !unit.can_convert_to(&Unit::GRAM))
         {
             reference_unit = None;
         }
@@ -407,19 +431,19 @@ fn legacy(
             ) else {
                 continue;
             };
-            let id = nutrient_id(id, &unit)?;
-            let mut nutrient = NutrientAmount::new(value, unit)
-                .map_err(|_| parse())?
-                .with_kind(NutrientValueKind::Reported);
+            let Ok(mapped_id) = nutrient_id(id, &unit) else {
+                continue;
+            };
+            let Ok(mut nutrient) = NutrientAmount::new(value, unit) else {
+                continue;
+            };
+            nutrient = nutrient.with_kind(NutrientValueKind::Reported);
             if let Some(qualifier) = qualifier(modifier) {
                 nutrient = nutrient.with_qualifier(qualifier);
             }
-            if let Some(standard) = id.standard() {
-                nutrient = nutrient
-                    .converted_to(standard.canonical_unit())
-                    .unwrap_or(nutrient);
+            if let Some((final_id, final_amount)) = convert_or_demote(mapped_id, id, nutrient) {
+                values.push((final_id, final_amount));
             }
-            values.push((id, nutrient));
         }
         if !values.is_empty() {
             output.push(

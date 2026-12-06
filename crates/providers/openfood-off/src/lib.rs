@@ -71,9 +71,10 @@ impl OpenFoodFacts {
         let mut url = append_path(&self.product_base, &["api", "v3.6", "product", code]);
         {
             let mut parameters = url.query_pairs_mut();
-            if !options.projection.includes_raw_data()
-                && !options.projection.includes_extensions()
-                && !options.projection.includes(FoodField::Localization)
+            if !(options.projection.includes_raw_data()
+                || options.projection.includes_extensions()
+                || (options.projection.includes(FoodField::Localization)
+                    && options.language.is_none()))
             {
                 parameters.append_pair("fields", &model::detail_fields(options));
             }
@@ -181,7 +182,7 @@ impl FoodProvider for OpenFoodFacts {
         options: &ProviderOptions,
     ) -> Result<ProviderSearchPage, SdkError> {
         let page = page_number(request)?;
-        let needs_detail = model::needs_detail(&options.projection);
+        let needs_detail = model::needs_detail(options);
         let mut size = request.page_size.min(MAX_PAGE_SIZE).get();
         if needs_detail {
             size = size.min(MAX_ENRICHMENT as u32);
@@ -235,7 +236,6 @@ impl FoodProvider for OpenFoodFacts {
                 return Err(SdkError::new(ErrorCode::Cancelled));
             }
             let mapped = model::normalize(hit, model::Source::Search, options, raw.clone(), time);
-            let needs_detail = needs_detail || mapped.is_err();
             let food = if needs_detail
                 && remaining > 0
                 && let Some(code) = model::text(&hit["code"])
@@ -261,11 +261,6 @@ impl FoodProvider for OpenFoodFacts {
                     }
                 }
             } else {
-                if needs_detail && remaining == 0 {
-                    result
-                        .partial_error
-                        .get_or_insert_with(|| SdkError::new(ErrorCode::RateLimit));
-                }
                 mapped
             };
             match food {
@@ -288,6 +283,9 @@ impl FoodProvider for OpenFoodFacts {
         gtin: &Gtin,
         options: &ProviderOptions,
     ) -> Result<ProviderBarcodeResult, SdkError> {
+        if gtin.as_str().starts_with("0200") {
+            return Ok(ProviderBarcodeResult::default());
+        }
         let food = self.detail(gtin.as_str(), options).await?;
         if food.as_ref().is_some_and(|food| food.gtin() != Some(gtin)) {
             return Err(parse());
@@ -385,11 +383,22 @@ fn search_query(request: &ProviderSearchRequest) -> Result<String, SdkError> {
             query.push_str("\" ");
         }
     }
-    for character in request.query.chars() {
-        if "+-!(){}[]^\"~*?:\\/|&".contains(character) {
-            query.push('\\');
+    for segment in request.query.split_inclusive(char::is_whitespace) {
+        let trimmed = segment.trim_end_matches(char::is_whitespace);
+        let ws = &segment[trimmed.len()..];
+        if matches!(trimmed, "AND" | "OR" | "NOT") {
+            query.push('"');
+            query.push_str(trimmed);
+            query.push('"');
+        } else {
+            for character in trimmed.chars() {
+                if "+-!(){}[]^\"~*?:\\/|&<>".contains(character) {
+                    query.push('\\');
+                }
+                query.push(character);
+            }
         }
-        query.push(character);
+        query.push_str(ws);
     }
     Ok(query)
 }

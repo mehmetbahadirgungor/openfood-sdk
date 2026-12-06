@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use http::{Method, StatusCode};
+use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use openfood_provider::{
     FoodProvider, HttpRequest, HttpResponse, ProviderBarcodeResult, ProviderCapabilities,
     ProviderCursor, ProviderLimits, ProviderOptions, ProviderRestrictions, ProviderSearchPage,
@@ -44,7 +44,7 @@ const DATA_TYPES: &[&str] = &["Foundation", "SR Legacy", "Branded", "Survey (FND
 /// A FoodData Central provider using the client-supplied shared HTTPS transport.
 pub struct UsdaProvider {
     base_url: Url,
-    api_key: Option<Box<str>>,
+    api_key: Option<HeaderValue>,
 }
 
 impl fmt::Debug for UsdaProvider {
@@ -66,10 +66,13 @@ impl UsdaProvider {
         {
             return Err(SdkError::new(ErrorCode::Authentication));
         }
+        let mut header = HeaderValue::from_str(&api_key)
+            .map_err(|_| SdkError::new(ErrorCode::Authentication))?;
+        header.set_sensitive(true);
         let base_url = Url::parse("https://api.nal.usda.gov/fdc/v1").map_err(invalid_request)?;
         Ok(Self {
             base_url,
-            api_key: Some(api_key),
+            api_key: Some(header),
         })
     }
 
@@ -77,7 +80,12 @@ impl UsdaProvider {
     /// The endpoint must provide any credentials at its own upstream boundary.
     pub fn with_proxy(base_url: &str) -> Result<Self, SdkError> {
         let base_url = Url::parse(base_url).map_err(invalid_request)?;
-        if base_url.query().is_some() || base_url.host_str() == Some(OFFICIAL_HOST) {
+        if base_url.query().is_some()
+            || base_url.host_str().is_some_and(|host| {
+                host.trim_end_matches('.')
+                    .eq_ignore_ascii_case(OFFICIAL_HOST)
+            })
+        {
             return Err(SdkError::new(ErrorCode::InvalidRequest));
         }
         HttpRequest::new(Method::GET, base_url.clone())?;
@@ -93,10 +101,14 @@ impl UsdaProvider {
             .map_err(invalid_request)?
             .pop_if_empty()
             .extend(path);
+        let mut request = HttpRequest::new(method, url)?.with_quota_scope(QUOTA_SCOPE);
         if let Some(key) = &self.api_key {
-            url.query_pairs_mut().append_pair("api_key", key);
+            request = request.with_headers(HeaderMap::from_iter([(
+                HeaderName::from_static("x-api-key"),
+                key.clone(),
+            )]));
         }
-        Ok(HttpRequest::new(method, url)?.with_quota_scope(QUOTA_SCOPE))
+        Ok(request)
     }
 
     async fn send(
@@ -111,7 +123,11 @@ impl UsdaProvider {
             .transport
             .as_ref()
             .ok_or_else(|| SdkError::new(ErrorCode::UnsupportedOperation))?;
-        transport.send(request, &options.cancellation).await
+        let response = transport.send(request, &options.cancellation).await?;
+        if options.cancellation.is_cancelled() {
+            return Err(SdkError::new(ErrorCode::Cancelled));
+        }
+        Ok(response)
     }
 
     async fn search_source(
@@ -248,7 +264,10 @@ impl FoodProvider for UsdaProvider {
     }
 
     fn limits(&self) -> ProviderLimits {
-        let demo = self.api_key.as_deref() == Some("DEMO_KEY");
+        let demo = self
+            .api_key
+            .as_ref()
+            .is_some_and(|key| key.as_bytes() == b"DEMO_KEY");
         let mut limits = ProviderLimits {
             shared_http: true,
             quota: Some(RequestQuota {
@@ -368,6 +387,9 @@ impl FoodProvider for UsdaProvider {
         }
         .await;
         if let Err(error) = outcome {
+            if matches!(error.code(), ErrorCode::Cancelled | ErrorCode::ClientClosed) {
+                return Err(error);
+            }
             result.partial_error = Some(error);
         }
         if result.foods.is_empty()
