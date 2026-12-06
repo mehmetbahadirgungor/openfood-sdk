@@ -89,7 +89,11 @@ remain separate acceptance gates.
   unverified. The local browser harness needs the matching wasm-bindgen CLI.
 - [M03-T03](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/6),
   `Add provider cache, resilience and localization policies` — Implements
-  FR-026–034, FR-037–043 and FR-046–049 where applicable to the core. Tested
+  FR-026–027, FR-029–034, FR-037–043 and FR-046–049 where applicable to the core;
+  configurable provider fallback (`FR-028`) was omitted from the original M03-T03
+  implementation and was subsequently implemented and verified across the Rust
+  core and all six host SDKs during M12 audit remediation (`4863953`, `1affdb0`,
+  `2283459`, `e237bbd`, `03de740`, `a9f6921`, `cacad43`). Tested
   cache invalidation and batch reuse, source TTLs, raw bypass, bounded retries,
   deadlines, per-attempt quotas, circuit probes and local source-language
   selection. `bash scripts/test/rust.sh` passed 76 tests. `cargo llvm-cov
@@ -976,11 +980,71 @@ let the Swift fixture pass and raised combined coverage to 83.50%.
 `cargo llvm-cov report -p openfood-uniffi --summary-only --fail-under-lines 80`
 passed on Linux x86_64.
 
+### M12 audit remediation checkpoint
+
+Commits `4863953`..`12d1dd4` on `implementation/mvp` remediated all 62 findings
+from the independent pre-release engineering audit tracked in
+[AUDIT_REMEDIATION.md](AUDIT_REMEDIATION.md) (with `H-04` verified false
+positive on Swift 6.4.3 and `H-13` partially valid and clarified):
+
+- **Core, official providers & FR-028 fallback (`U-01`):** Implemented
+  configurable fallback (`FallbackTrigger`, `FallbackConfig`,
+  `QueryOptions.fallback`) across the Rust core and all six host SDKs. Fixed
+  half-open circuit probe recovery, custom-provider HTTP quota accounting,
+  `Food::select_language` partial-variant & BCP-47 fallback, Basic-profile
+  `Localization` retention, bounded 16 MiB cache eviction, USDA `X-Api-Key`
+  header transport + `EnergyKj`/`2047`/`2048` mapping, and OFF unit casing +
+  unsolicited Basic detail removal.
+- **Cross-SDK parity, wire bounds & FFI safety (`U-04`):** Bounded
+  `provider-wire` HTTP frames/concurrency, enforced `catch_unwind` across
+  native/C# ABIs, wired `local_diagnostics` and policy inheritance in Dart,
+  enforced strict record validation and browser factory guards in JS/TS,
+  fixed JVM `close`/`CoroutineScope` lifecycle, added typed `NutritionSet`
+  helpers across JS/Swift/JVM/C#, and verified Node.js `worker_threads`
+  concurrency plus non-HTTPS provider override rejection in
+  `installed.test.mjs` and `installed-providers.mjs`.
+- **Cross-language compatibility & Linux coverage (`C-05`, `U-02`, `L-06`):**
+  Added the shared offline ephemeral-TLS compatibility suite
+  (`scripts/test/compatibility.sh`) passing across all seven ecosystems. On
+  Linux x86_64 (excl. generated bindings/tests): Rust Core+Types+Provider
+  measured `97.07%` (`openfood-core` `96.35%`, `openfood-types` `98.23%`,
+  `openfood-provider` `98.92%`), Providers `96.25%` (`openfood-off` `95.56%`,
+  `openfood-usda` `97.34%`), Bridges (`openfood-dart-bridge` `94.03%`,
+  `openfood-provider-wire` `94.53%`, `openfood-client-wire` `87.87%`,
+  `openfood-provider-native --include-ignored` `82.07%`), Dart `87.36%`,
+  Python `96%` stmts, JavaScript `89.05%`, Swift `90.67%`, Kotlin/JVM
+  `85.35%`, and C#/.NET `85.51%`. Browser/WASM runtime coverage and re-running
+  instrumented foreign-harness cdylib coverage (`openfood-{python,javascript,
+  uniffi,csharp}`) remain documented M12 scope alongside the earlier M12
+  UniFFI (`83.50%`) and C# C ABI (`84.94%`) runs.
+- **Security, packaging, notices & manual CI:** Expanded `tests/fuzz/` to four
+  targets (`common_model`, `off_parser`, `usda_parser`, `wire_codec`; 0 crashes
+  via `scripts/test/release-fuzz.sh`), ran `openfood-provider-native` under
+  Miri (`3/3` OK), added `deny.toml` + `.cargo/audit.toml` (`cargo audit
+  --no-fetch --deny warnings` PASS), verified deterministic
+  `THIRD_PARTY_NOTICES.txt` bundling across all seven ecosystems
+  (`third-party-notices.py --check`), completed ODbL Section 7.3.1 review,
+  enabled CMake Flutter Linux auto-bundling (`U-05`), aligned canonical GitHub
+  repository URLs (`https://github.com/mehmetbahadirgungor/openfood-sdk`), and
+  replaced stale PoC workflows with three `actionlint`-clean manual-dispatch
+  CI workflows (`0` hosted CI minutes used).
+- **Performance baselines & developer experience (`U-03`, `H-21`):** Fixed
+  `benchmark.rs` multi-thread Tokio + `Barrier`/`JoinSet` concurrency,
+  verified flat RSS across 2,000 bounded-cache churn searches (`47,152 ->
+  47,152 KiB`), collected loopback HTTPS E2E, all 6 FFI, JS/WASM V8, and
+  native/WASM raw+gzip binary size baselines via
+  `scripts/test/release-benchmarks.sh`, added standalone pantry examples for
+  `examples/{swift,jvm,dotnet}` (`Rolled oats (pantry)`), and fixed packaged
+  README links/snippets plus `CHANGELOG.md`.
+
 ## Next eligible work
 
-Continue M12 with browser coverage, controlled
-end-to-end benchmarks, and final artifact verification. Complete
-the device and platform gates when the required hosts and devices are available.
+Complete remaining non-Linux / M12 gates before requesting maintainer readiness
+approval (stop before M13): non-Linux OS/architecture matrix & package builds
+(macOS, iOS, Windows, Android AAR), physical Android ARM64 and iOS device runs,
+Safari & browser runtime coverage, live staging browser CORS/proxy validation,
+hosted CI `cargo-deny` / manual workflow verification within the USD 0 policy,
+and independent final release review.
 
 ## Hosted validation and recovery
 
