@@ -2,6 +2,9 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+if [[ -n ${OPENFOOD_BENCH_HTTPS_BASE:-} ]]; then
+    export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg openfood_internal_test_tls_roots"
+fi
 binary=$(cargo bench --locked -p openfood-provider-live-checks --bench production_core --no-run --message-format=json \
     | jq -rs '.[] | select(.reason == "compiler-artifact" and .target.name == "production_core") | .executable')
 if [[ -x /usr/bin/time && $(uname -s) == Linux ]]; then

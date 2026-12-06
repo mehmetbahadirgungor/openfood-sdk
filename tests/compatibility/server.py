@@ -124,6 +124,7 @@ def main() -> int:
     state_dir.mkdir(parents=True, exist_ok=True)
     cert_pem, key_pem, _ = generate_tls_cert(state_dir)
 
+    ThreadingHTTPServer.request_queue_size = 128
     server = ThreadingHTTPServer(("127.0.0.1", 0), CompatibilityHandler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certfile=str(cert_pem), keyfile=str(key_pem))

@@ -6,7 +6,7 @@ fn main() {
     if !std::env::args().any(|argument| argument == "--measure") {
         return;
     }
-    tokio::runtime::Builder::new_current_thread()
+    tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap()
@@ -25,15 +25,18 @@ mod native {
     };
 
     use async_trait::async_trait;
-    use futures::future::join_all;
     use openfood_core::{CacheConfig, ClientConfig, OpenFoodClient};
+    use openfood_off::OpenFoodFacts;
     use openfood_provider::{
         CancellationToken, FoodProvider, ProviderCapabilities, ProviderOptions, ProviderRef,
         ProviderRestrictions, ProviderSearchPage, ProviderSearchRequest,
     };
     use openfood_types::{
-        DataProfile, Food, FoodIdentity, Gtin, QueryOptions, SdkError, SearchRequest,
+        BarcodeRequest, DataProfile, Food, FoodIdentity, Gtin, QueryOptions, SdkError,
+        SearchRequest,
     };
+    use openfood_usda::UsdaProvider;
+    use tokio::{sync::Barrier, task::JoinSet};
 
     const FIXTURE: &str = include_str!("../../fixtures/common/food.json");
     const CONCURRENCY: [usize; 4] = [1, 8, 32, 128];
@@ -128,16 +131,22 @@ mod native {
         }
     }
 
-    async fn search(
+    async fn search_query(
         client: &OpenFoodClient,
+        query: String,
         bypass_cache: bool,
         cancellation: &CancellationToken,
     ) -> Duration {
         let start = Instant::now();
-        let result = client
-            .search(request(bypass_cache), cancellation)
-            .await
-            .unwrap();
+        let req = SearchRequest {
+            query,
+            options: QueryOptions {
+                profile: Some(DataProfile::Full),
+                bypass_cache: Some(bypass_cache),
+                ..Default::default()
+            },
+        };
+        let result = client.search(req, cancellation).await.unwrap();
         let elapsed = start.elapsed();
         assert!(!result.result().items().is_empty());
         assert!(
@@ -151,6 +160,20 @@ mod native {
         elapsed
     }
 
+    async fn search(
+        client: &OpenFoodClient,
+        bypass_cache: bool,
+        cancellation: &CancellationToken,
+    ) -> Duration {
+        search_query(
+            client,
+            "fixture oats".to_owned(),
+            bypass_cache,
+            cancellation,
+        )
+        .await
+    }
+
     async fn measure(
         label: &str,
         source: &[Arc<Fixtures>],
@@ -158,20 +181,32 @@ mod native {
         token: &CancellationToken,
     ) {
         for width in CONCURRENCY {
-            let engine = client(source, Duration::from_secs(30));
+            let engine = Arc::new(client(source, Duration::from_secs(30)));
             let baseline = source
                 .iter()
                 .map(|provider| provider.calls.load(Ordering::Relaxed))
                 .sum::<usize>();
-            for _ in 0..64 {
+            let warmups = if bypass_cache { 64 } else { 1 };
+            for _ in 0..warmups {
                 search(&engine, bypass_cache, token).await;
             }
             let mut durations = Vec::with_capacity(SAMPLES);
             let start = Instant::now();
             for _ in 0..SAMPLES / width {
-                durations.extend(
-                    join_all((0..width).map(|_| search(&engine, bypass_cache, token))).await,
-                );
+                let barrier = Arc::new(Barrier::new(width));
+                let mut set = JoinSet::new();
+                for _ in 0..width {
+                    let engine = Arc::clone(&engine);
+                    let token = token.clone();
+                    let barrier = Arc::clone(&barrier);
+                    set.spawn(async move {
+                        barrier.wait().await;
+                        search(&engine, bypass_cache, &token).await
+                    });
+                }
+                while let Some(res) = set.join_next().await {
+                    durations.push(res.unwrap());
+                }
             }
             let elapsed = start.elapsed();
             let calls = source
@@ -180,7 +215,7 @@ mod native {
                 .sum::<usize>()
                 - baseline;
             let expected = if bypass_cache {
-                (64 + SAMPLES) * source.len()
+                (warmups + SAMPLES) * source.len()
             } else {
                 source.len()
             };
@@ -189,7 +224,10 @@ mod native {
                 "fixture traffic and cache state changed for {label}"
             );
             report(label, width, durations, elapsed);
-            engine.close().await;
+            Arc::try_unwrap(engine)
+                .unwrap_or_else(|_| panic!("all benchmark workers joined"))
+                .close()
+                .await;
         }
     }
 
@@ -256,7 +294,241 @@ mod native {
         assert_eq!(source[0].calls.load(Ordering::Relaxed), expired.len() + 1);
         report("cache_ttl_expired", 1, expired, start.elapsed());
         engine.close().await;
+
+        // Sustained cache-churn workload with bounded cache entries to verify RSS stability.
+        report_memory("sustained_before_rss_kib", "VmRSS:");
+        let churn_engine = Arc::new(
+            OpenFoodClient::with_providers(
+                ClientConfig {
+                    cache: CacheConfig {
+                        ttl: Duration::from_secs(30),
+                        max_entries: std::num::NonZeroUsize::new(64).unwrap(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                one.iter().map(|provider| provider.clone() as ProviderRef),
+            )
+            .unwrap(),
+        );
+        let mut churn_durations = Vec::with_capacity(2_000);
+        let churn_start = Instant::now();
+        for round in 0..(2_000 / 8) {
+            let barrier = Arc::new(Barrier::new(8));
+            let mut set = JoinSet::new();
+            for lane in 0..8 {
+                let engine = Arc::clone(&churn_engine);
+                let token = token.clone();
+                let barrier = Arc::clone(&barrier);
+                let q = format!("fixture oats {}", (round * 8 + lane) % 256);
+                set.spawn(async move {
+                    barrier.wait().await;
+                    search_query(&engine, q, false, &token).await
+                });
+            }
+            while let Some(res) = set.join_next().await {
+                churn_durations.push(res.unwrap());
+            }
+        }
+        report(
+            "sustained_cache_churn",
+            8,
+            churn_durations,
+            churn_start.elapsed(),
+        );
+        report_memory("sustained_after_rss_kib", "VmRSS:");
+        Arc::try_unwrap(churn_engine)
+            .unwrap_or_else(|_| panic!("all churn workers joined"))
+            .close()
+            .await;
+
+        if let Ok(base) = std::env::var("OPENFOOD_BENCH_HTTPS_BASE") {
+            run_https_e2e(&base, &token).await;
+        }
         report_memory("peak_rss_kib", "VmHWM:");
+    }
+
+    async fn run_https_e2e(base: &str, token: &CancellationToken) {
+        let off: ProviderRef = Arc::new(
+            OpenFoodFacts::with_endpoints(
+                "OpenFood Benchmark/0.1 (https://github.com/mehmetbahadirgungor/openfood-sdk)",
+                &format!("{base}/off"),
+                &format!("{base}/off"),
+            )
+            .unwrap(),
+        );
+        let usda: ProviderRef =
+            Arc::new(UsdaProvider::with_proxy(&format!("{base}/usda/fdc/v1")).unwrap());
+        let engine =
+            Arc::new(OpenFoodClient::with_providers(ClientConfig::default(), [off, usda]).unwrap());
+        let gtin = Gtin::parse("0036000291452").unwrap();
+        // Warm up loopback TLS + USDA proxy path (keep OFF under its 10/min search and 15/min product quotas).
+        for _ in 0..4 {
+            let page = engine
+                .search(
+                    SearchRequest {
+                        query: "oats".into(),
+                        options: QueryOptions {
+                            providers: Some(vec!["usda".into()]),
+                            profile: Some(DataProfile::Nutrition),
+                            bypass_cache: Some(true),
+                            ..Default::default()
+                        },
+                    },
+                    token,
+                )
+                .await
+                .unwrap();
+            assert!(!page.result().items().is_empty());
+        }
+        for width in [1usize, 8usize] {
+            let samples = 128usize;
+            let mut search_durs = Vec::with_capacity(samples);
+            let s_start = Instant::now();
+            for _ in 0..(samples / width) {
+                let barrier = Arc::new(Barrier::new(width));
+                let mut set = JoinSet::new();
+                for _ in 0..width {
+                    let engine = Arc::clone(&engine);
+                    let token = token.clone();
+                    let barrier = Arc::clone(&barrier);
+                    set.spawn(async move {
+                        barrier.wait().await;
+                        let start = Instant::now();
+                        let page = engine
+                            .search(
+                                SearchRequest {
+                                    query: "oats".into(),
+                                    options: QueryOptions {
+                                        providers: Some(vec!["usda".into()]),
+                                        profile: Some(DataProfile::Nutrition),
+                                        bypass_cache: Some(true),
+                                        ..Default::default()
+                                    },
+                                },
+                                &token,
+                            )
+                            .await
+                            .unwrap();
+                        assert!(!page.result().items().is_empty());
+                        black_box(page);
+                        start.elapsed()
+                    });
+                }
+                while let Some(res) = set.join_next().await {
+                    search_durs.push(res.unwrap());
+                }
+            }
+            report(
+                "https_e2e_usda_search",
+                width,
+                search_durs,
+                s_start.elapsed(),
+            );
+
+            let mut id_durs = Vec::with_capacity(samples);
+            let i_start = Instant::now();
+            for _ in 0..(samples / width) {
+                let barrier = Arc::new(Barrier::new(width));
+                let mut set = JoinSet::new();
+                for _ in 0..width {
+                    let engine = Arc::clone(&engine);
+                    let token = token.clone();
+                    let barrier = Arc::clone(&barrier);
+                    set.spawn(async move {
+                        barrier.wait().await;
+                        let start = Instant::now();
+                        let res = engine
+                            .get_by_id(
+                                openfood_types::IdRequest {
+                                    provider_id: "usda".into(),
+                                    external_id: "90001".into(),
+                                    options: QueryOptions {
+                                        profile: Some(DataProfile::Nutrition),
+                                        bypass_cache: Some(true),
+                                        ..Default::default()
+                                    },
+                                },
+                                &token,
+                            )
+                            .await
+                            .unwrap();
+                        assert!(!res.items().is_empty());
+                        black_box(res);
+                        start.elapsed()
+                    });
+                }
+                while let Some(res) = set.join_next().await {
+                    id_durs.push(res.unwrap());
+                }
+            }
+            report("https_e2e_usda_id", width, id_durs, i_start.elapsed());
+        }
+
+        let mut off_search_durs = Vec::with_capacity(8);
+        let os_start = Instant::now();
+        for _ in 0..8 {
+            let start = Instant::now();
+            let page = engine
+                .search(
+                    SearchRequest {
+                        query: "oats".into(),
+                        options: QueryOptions {
+                            providers: Some(vec!["off".into()]),
+                            profile: Some(DataProfile::Basic),
+                            bypass_cache: Some(true),
+                            ..Default::default()
+                        },
+                    },
+                    token,
+                )
+                .await
+                .unwrap();
+            assert!(!page.result().items().is_empty());
+            black_box(page);
+            off_search_durs.push(start.elapsed());
+        }
+        report(
+            "https_e2e_off_search",
+            1,
+            off_search_durs,
+            os_start.elapsed(),
+        );
+
+        let mut off_barcode_durs = Vec::with_capacity(8);
+        let ob_start = Instant::now();
+        for _ in 0..8 {
+            let start = Instant::now();
+            let res = engine
+                .get_by_barcode(
+                    BarcodeRequest {
+                        gtin: gtin.clone(),
+                        options: QueryOptions {
+                            providers: Some(vec!["off".into()]),
+                            profile: Some(DataProfile::Nutrition),
+                            bypass_cache: Some(true),
+                            ..Default::default()
+                        },
+                    },
+                    token,
+                )
+                .await
+                .unwrap();
+            assert!(!res.items().is_empty());
+            black_box(res);
+            off_barcode_durs.push(start.elapsed());
+        }
+        report(
+            "https_e2e_off_barcode",
+            1,
+            off_barcode_durs,
+            ob_start.elapsed(),
+        );
+
+        Arc::try_unwrap(engine)
+            .unwrap_or_else(|_| panic!("all HTTPS E2E workers joined"))
+            .close()
+            .await;
     }
 
     fn report_memory(metric: &str, field: &str) {

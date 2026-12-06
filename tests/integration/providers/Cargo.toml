@@ -28,4 +28,4 @@ openfood-provider.workspace = true
 openfood-types.workspace = true
 openfood-usda = { version = "0.1.0", path = "../../../crates/providers/openfood-usda" }
 serde_json.workspace = true
-tokio = { version = "=1.54.1", default-features = false, features = ["net", "rt", "time"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
