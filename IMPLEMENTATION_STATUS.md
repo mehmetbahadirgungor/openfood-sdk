@@ -742,7 +742,7 @@ reproduced Kotlin compilation error and preserves Swift's public `close()`.
 
 ## M10 Kotlin and Java data model
 
-`Expose the typed Kotlin and Java food model` advances M10-T01 for
+`1a4ea3e` (`Expose the typed Kotlin and Java food model`) advances M10-T01 for
 FR-001–017, FR-026–034 and NFR-008–010. The public JVM types retain
 provenance, exact unsigned counters through `BigInteger`, custom units
 and nutrient IDs, distinct nutrition bases, and explicit zero values.
@@ -758,10 +758,31 @@ their wire representation. Java has direct constructors and a query builder.
 - These changes received self-review. The public async clients and
   provider contract integration remain open.
 
+## M10 Kotlin client and Java futures
+
+`Connect Kotlin coroutines and Java futures to the shared SDK` advances
+M10-T01 for FR-001–043 and NFR-008–018. Kotlin uses suspend operations
+and Java uses CompletableFuture and CompletionStage with the same typed
+models, provider registry, result semantics and Rust policies. The
+adapter bounds cancellation signals to their callbacks and releases
+unneeded or explicitly closed continuation handles.
+
+- `timeout 95s bash scripts/test/jvm-client.sh` passed on Linux x86_64
+  with Kotlin 2.2.21, JNA 5.17.0, coroutines 1.8.0, serialization 1.9.0
+  and OpenJDK 17.0.21.1. Kotlin verified routing all four request types,
+  exact counts and ranking scores, projection, cache invalidation,
+  redacted errors, callback replacement, coroutine cancellation and
+  cancellation on close. Java verified pagination, source precision,
+  CompletableFuture cancellation through the provider's own future,
+  async close and typed failures. Both consumers had Rust tools absent
+  from PATH. These changes received self-review.
+- Maven and Android AAR installation, separate official JVM provider
+  packages, physical-device verification and release measurements remain open.
+
 ## Next eligible work
 
-Continue M10-T01 with the typed Kotlin client, provider callbacks and
-the Java CompletableFuture facade, then Maven and Android package validation.
+Continue M10-T01 with Maven core and independent provider packages, then
+Android AAR installation and integration validation.
 
 ## Hosted validation and recovery
 
