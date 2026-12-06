@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "bindings/client-wire",
+    "bindings/csharp",
     "bindings/dart",
     "bindings/javascript",
     "bindings/python",

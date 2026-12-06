@@ -12,11 +12,12 @@ use openfood::{
     ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, ResilienceConfig, SdkError,
     SearchPage, SearchRequest, Unit, UnitError,
 };
+use openfood_client_wire::callback::{ForeignProvider, ForeignRanker};
 use openfood_client_wire::{client_config, diagnostics::local_diagnostics, provider_config};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use callback::{ForeignProvider, ForeignRanker, HostCallback};
+use callback::{HostCallback, UniffiCallback};
 
 uniffi::setup_scaffolding!();
 
@@ -124,9 +125,10 @@ impl BridgeClient {
         let config = client_config(configuration.as_deref())?;
         let resilience = config.resilience;
         let client = match ranker {
-            Some(ranker) => {
-                OpenFoodClient::new_with_async_ranker(config, Arc::new(ForeignRanker(ranker)))?
-            }
+            Some(ranker) => OpenFoodClient::new_with_async_ranker(
+                config,
+                Arc::new(ForeignRanker(Arc::new(UniffiCallback(ranker)))),
+            )?,
             None => OpenFoodClient::new(config)?,
         };
         Ok(Arc::new(Self { client, resilience }))
@@ -187,7 +189,7 @@ impl BridgeClient {
                 id,
                 capabilities,
                 limits,
-                callback,
+                callback: Arc::new(UniffiCallback(callback)),
             }),
             config,
         )?;

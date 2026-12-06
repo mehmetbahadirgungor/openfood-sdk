@@ -1465,8 +1465,10 @@ dependencies = [
 name = "openfood-client-wire"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "js-sys",
  "openfood",
+ "openfood-provider-wire",
  "serde",
  "serde_json",
  "tracing",
@@ -1497,6 +1499,21 @@ dependencies = [
  "web-sys",
  "web-time",
  "webpki-roots",
+]
+
+[[package]]
+name = "openfood-csharp"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "openfood",
+ "openfood-client-wire",
+ "openfood-provider-native",
+ "openfood-provider-wire",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

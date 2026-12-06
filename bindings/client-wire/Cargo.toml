@@ -7,6 +7,7 @@ license.workspace = true
 publish = false
 
 [features]
+host-callbacks = ["dep:async-trait", "dep:openfood-provider-wire"]
 native-diagnostics = ["dep:tracing", "dep:tracing-subscriber"]
 browser-diagnostics = ["dep:tracing", "dep:tracing-subscriber", "dep:js-sys", "dep:wasm-bindgen"]
 
@@ -20,3 +21,7 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = { version = "=0.3.107", optional = true }
 wasm-bindgen = { version = "=0.2.130", optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+async-trait = { workspace = true, optional = true }
+openfood-provider-wire = { path = "../provider-wire", optional = true }

@@ -20,7 +20,7 @@ required-features = ["bindgen"]
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 async-trait.workspace = true
 openfood.workspace = true
-openfood-client-wire = { path = "../client-wire", features = ["native-diagnostics"] }
+openfood-client-wire = { path = "../client-wire", features = ["host-callbacks", "native-diagnostics"] }
 openfood-provider-native = { path = "../provider-native" }
 openfood-provider-wire = { path = "../provider-wire" }
 serde.workspace = true

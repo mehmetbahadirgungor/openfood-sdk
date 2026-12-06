@@ -803,7 +803,7 @@ shared ABI confirms the provider identity before passing configuration.
 
 ## M10 Android AAR packaging and device integration
 
-`Bundle the Kotlin and Java SDK and providers for Android` completes
+`9a635b5` (`Bundle the Kotlin and Java SDK and providers for Android`) completes
 local M10 integration acceptance for M10-T01. Three independently
 packaged AARs contain the core, OFF, and USDA components. Android uses
 its class loader to locate the absolute path of each installed provider
@@ -829,10 +829,33 @@ ownership support so they do not need the newer Android reference fence.
   minimum API 24 runtime, 16 KiB page-size runtime, and broader release
   matrix validation remain open.
 
+## M11 native C ABI and C# interop
+
+`Bind the shared Rust SDK through the C# C ABI` advances M11-T01 for
+FR-018–043 and NFR-008–018 at the interop boundary. C# uses source-generated
+P/Invoke, SafeHandle and completion Tasks. Rust owns provider registration
+lifetimes and the pending callback registry. UniFFI and the C ABI share the
+provider and ranker packet adapter. The .NET 10 LTS build targets the
+currently supported .NET LTS generation.
+
+- `DOTNET=<SDK 10.0.404 executable> timeout 120s bash
+  scripts/test/csharp-bridge.sh` passed on Linux x86_64. The standalone
+  run had no Rust tools on PATH and verified paging, exact source counts
+  and ranking, unit conversion, sanitized failures, cancellation, and
+  64 concurrent callbacks completing after provider removal and client
+  handle disposal. The project compiled with warnings treated as errors.
+- `bash scripts/test/rust.sh` passed 117 tests, one doctest, strict Clippy
+  and the workspace build. The Swift and generated Kotlin/Java UniFFI
+  consumers passed again after moving the shared callback adapter. Bash
+  syntax checks and `git diff --check` passed. These changes received
+  self-review.
+- The typed .NET client, independently installable NuGet packages, full
+  C# runtime matrix and release measurements remain open.
+
 ## Next eligible work
 
 Continue [M11-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/19)
-with production C ABI, .NET SDK and NuGet provider packages.
+with typed .NET models and client, then NuGet package installation.
 
 ## Hosted validation and recovery
 
