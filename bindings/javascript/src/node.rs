@@ -298,6 +298,11 @@ pub fn normalize_food_json(food: String) -> Result<String> {
 }
 
 #[napi]
+pub fn openfood_abi_version() -> u16 {
+    1
+}
+
+#[napi]
 pub fn convert_unit(amount: f64, source: String, target: String) -> Result<f64> {
     model_wire::convert(amount, source, target).map_err(error)
 }

@@ -20,7 +20,11 @@ const {
   encodeSdkError,
   getNutrient,
   nutrientIds,
+  per100g,
+  per100ml,
+  perServing,
   SdkError,
+  serving,
   standardNutrients,
   Unit,
 } = await import(modelPath ? pathToFileURL(modelPath) : new URL("../dist/models.js", import.meta.url));
@@ -185,4 +189,80 @@ test("provider capabilities preserve independent source restrictions", () => {
   assert.equal(provider.capabilities.maxPageSize, 50);
   assert.equal(provider.capabilities.maxBatchSize, null);
   assert.deepEqual(encodeProviderCapabilities(provider.capabilities), capabilities);
+});
+
+test("model helpers, defaults, error messages and strict codecs maintain parity", () => {
+  const wire = fixture();
+  const decoded = decodeFood(wire);
+  assert.equal(per100g(decoded.nutrition).unit.code, "g");
+  assert.equal(per100ml(decoded.nutrition).unit.code, "mL");
+  assert.equal(perServing(decoded.nutrition).servingId, "glass");
+  assert.equal(serving(decoded.nutrition, "glass").basis, "serving");
+  assert.equal(serving(decoded.nutrition, "missing"), undefined);
+
+  // providerRecommended takes precedence over declaration order.
+  const preferred = decodeFood({
+    ...wire,
+    nutrition: {
+      sets: [
+        { amount: 100, unit: "g", basis: "standard_amount", nutrients: { protein: { value: 1, unit: "g" } } },
+        { amount: 100, unit: "g", basis: "standard_amount", provider_recommended: true, nutrients: { protein: { value: 2, unit: "g" } } },
+      ],
+    },
+  });
+  assert.equal(per100g(preferred.nutrition).nutrients.protein.value, 2);
+
+  // Localization variants default to a frozen empty object and reject null.
+  const omittedVariants = decodeFood({ ...wire, localization: { language: "en" } });
+  assert.deepEqual(omittedVariants.localization.variants, Object.create(null));
+  assert.throws(() => decodeFood({ ...wire, localization: { variants: null } }), TypeError);
+
+  // Negative nutrients and reference amounts are rejected; -0 normalizes to +0; unknown basis/kind fall back.
+  assert.ok(Object.is(decodeFood({
+    ...wire,
+    nutrition: { sets: [{ amount: -0, unit: "g", basis: "future_basis", nutrients: { protein: { value: -0, unit: "g", kind: "future_kind" } } }] },
+  }).nutrition.sets[0].nutrients.protein.value, 0));
+  const fallbackSet = decodeFood({
+    ...wire,
+    nutrition: { sets: [{ amount: -0, unit: "g", basis: "future_basis", nutrients: { protein: { value: 0, unit: "g", kind: "future_kind" } } }] },
+  }).nutrition.sets[0];
+  assert.equal(fallbackSet.basis, "unknown");
+  assert.ok(Object.is(fallbackSet.amount, 0));
+  assert.equal(fallbackSet.nutrients.protein.kind, "unknown");
+  assert.throws(() => decodeFood({
+    ...wire,
+    nutrition: { sets: [{ nutrients: { protein: { value: -0.1, unit: "g" } } }] },
+  }), TypeError);
+  assert.throws(() => decodeFood({
+    ...wire,
+    nutrition: { sets: [{ amount: -1, unit: "g", nutrients: {} }] },
+  }), TypeError);
+
+  // Unit.equals handles null/non-Unit safely.
+  assert.equal(Unit.gram.equals(null), false);
+  assert.equal(Unit.gram.equals(undefined), false);
+  assert.equal(Unit.gram.equals({ code: "g" }), false);
+
+  // FallbackConfig round-trips and unknown keys are rejected on queryOptions encode.
+  const encodedQuery = encodeQueryOptions({
+    fallback: { enabled: true, providers: ["usda"], triggers: ["timeout", "provider_unavailable"], maxAttempts: 2 },
+  });
+  assert.deepEqual(decodeQueryOptions(encodedQuery).fallback, {
+    enabled: true,
+    providers: ["usda"],
+    triggers: ["timeout", "provider_unavailable"],
+    maxAttempts: 2,
+  });
+  assert.throws(() => encodeQueryOptions({ unknownOption: true }), TypeError);
+
+  // SdkError preserves invalidRequest reason in its message without leaking upstream text.
+  const invalidErr = new SdkError("invalid_request", { invalidRequest: "empty_query" });
+  assert.match(invalidErr.message, /empty query/);
+  const decodedErr = decodeSdkError({
+    code: "invalid_request",
+    message: "upstream secret host.invalid",
+    details: { invalid_request: "invalid_language" },
+  });
+  assert.match(decodedErr.message, /invalid language/);
+  assert.ok(!decodedErr.message.includes("secret"));
 });

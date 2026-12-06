@@ -16,11 +16,29 @@ function libraryPath() {
   return fileURLToPath(url);
 }
 
+function validateOptions(options, expectedKey) {
+  if (options === null || typeof options !== "object" || Array.isArray(options)) {
+    throw new SdkError("invalid_request");
+  }
+  const keys = Object.keys(options);
+  if (keys.length !== 1 || keys[0] !== expectedKey || typeof options[expectedKey] !== "string") {
+    throw new SdkError("invalid_request");
+  }
+}
+
 export class UsdaProvider extends NativeProvider {
   constructor(options, variant) {
-    const config = variant === proxy
-      ? { access: "proxy", base_url: options.baseUrl }
-      : { access: "api_key", api_key: options.apiKey };
+    if (variant !== undefined && variant !== proxy) {
+      throw new SdkError("invalid_request");
+    }
+    let config;
+    if (variant === proxy) {
+      validateOptions(options, "baseUrl");
+      config = { access: "proxy", base_url: options.baseUrl };
+    } else {
+      validateOptions(options, "apiKey");
+      config = { access: "api_key", api_key: options.apiKey };
+    }
     super("usda", libraryPath(), config);
   }
 

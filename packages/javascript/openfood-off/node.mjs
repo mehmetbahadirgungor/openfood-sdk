@@ -15,8 +15,20 @@ function libraryPath() {
 }
 
 export class OpenFoodFactsProvider extends NativeProvider {
-  constructor({ userAgent, productBase, searchBase }) {
+  constructor(options) {
+    if (options === null || typeof options !== "object" || Array.isArray(options) || typeof options.userAgent !== "string") {
+      throw new SdkError("invalid_request");
+    }
+    for (const key of Object.keys(options)) {
+      if (key !== "userAgent" && key !== "productBase" && key !== "searchBase") {
+        throw new SdkError("invalid_request");
+      }
+    }
+    const { userAgent, productBase, searchBase } = options;
     if ((productBase === undefined) !== (searchBase === undefined)) {
+      throw new SdkError("invalid_request");
+    }
+    if (productBase !== undefined && (typeof productBase !== "string" || typeof searchBase !== "string")) {
       throw new SdkError("invalid_request");
     }
     const config = { user_agent: userAgent };

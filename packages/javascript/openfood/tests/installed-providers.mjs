@@ -9,6 +9,8 @@ const providers = [];
 if (selection === "off" || selection === "both") {
   const { OpenFoodFactsProvider } = await import("openfood-off");
   const userAgent = "OpenFood fixture/0.1 (contact@example.invalid)";
+  assert.throws(() => new OpenFoodFactsProvider(null), { code: "invalid_request" });
+  assert.throws(() => new OpenFoodFactsProvider({ userAgent, extra: true }), { code: "invalid_request" });
   assert.throws(() => new OpenFoodFactsProvider({ userAgent, productBase: endpoint }), { code: "invalid_request" });
   providers.push(new OpenFoodFactsProvider({ userAgent, productBase: endpoint, searchBase: endpoint }));
 } else {
@@ -17,6 +19,9 @@ if (selection === "off" || selection === "both") {
 
 if (selection === "usda" || selection === "both") {
   const { UsdaProvider } = await import("openfood-usda");
+  assert.throws(() => new UsdaProvider(null), { code: "invalid_request" });
+  assert.throws(() => new UsdaProvider({ apiKey: "k", extra: true }), { code: "invalid_request" });
+  assert.throws(() => UsdaProvider.withProxy({ baseUrl: endpoint, extra: true }), { code: "invalid_request" });
   const key = "synthetic-key-for-redaction";
   const direct = new UsdaProvider({ apiKey: key });
   assert(!JSON.stringify(direct).includes(key));

@@ -1,5 +1,5 @@
 import { encodeQueryOptions, SdkError, type QueryOptions } from "./models.js";
-import { boolean, i32, integer, nonzeroU32, optional, record, strings, u32, type Codec, type Decoded } from "./models/wire.js";
+import { boolean, i32, integer, nonzeroU32, object, optional, strictRecord, strings, u32, type Codec, type Decoded } from "./models/wire.js";
 
 const milliseconds = integer(0, Number.MAX_SAFE_INTEGER);
 const duration: Codec<number> = {
@@ -14,25 +14,32 @@ const defaults: Codec<QueryOptions> = {
   read: (value) => value as QueryOptions,
   write: (value) => encodeQueryOptions(value as QueryOptions),
 };
-const quota = record({ maxAttempts: nonzeroU32, window: duration });
-const resilience = record({
+const quota = strictRecord({ maxAttempts: nonzeroU32, window: duration });
+const retry = strictRecord({
+  maxRetries: optional(u32),
+  initialBackoff: optional(duration),
+  maxBackoff: optional(duration),
+});
+const circuitBreaker = strictRecord({
+  failureThreshold: optional(nonzeroU32),
+  cooldown: optional(duration),
+});
+const resilience = strictRecord({
   timeout: optional(duration),
-  retry: optional(record({
-    maxRetries: optional(u32), initialBackoff: optional(duration), maxBackoff: optional(duration),
-  })),
-  circuitBreaker: optional(record({ failureThreshold: optional(nonzeroU32), cooldown: optional(duration) })),
+  retry: optional(retry),
+  circuitBreaker: optional(circuitBreaker),
   rateLimit: optional(quota),
 });
 const logLevel = strings("none", "error", "warning", "info", "debug");
-const cache = record({ enabled: optional(boolean), maxEntries: optional(nonzeroU32), ttl: optional(duration) });
-const client = record({
+const cache = strictRecord({ enabled: optional(boolean), maxEntries: optional(nonzeroU32), ttl: optional(duration) });
+const client = strictRecord({
   defaults: optional(defaults),
   maxConcurrentProviders: optional(nonzeroU32),
   cache: optional(cache),
   resilience: optional(resilience),
   logLevel: optional(logLevel),
 });
-const provider = record({
+const provider = strictRecord({
   enabled: optional(boolean), priority: optional(i32), defaults: optional(defaults),
   cacheTtl: optional(duration), resilience: optional(resilience), maxCacheTtl: optional(duration),
   quota: optional(quota),
@@ -45,6 +52,8 @@ export type ProviderConfig = Decoded<typeof provider>;
 export type LogLevel = Decoded<typeof logLevel>;
 export type CacheConfig = Decoded<typeof cache>;
 export type ResilienceConfig = Decoded<typeof resilience>;
+export type RetryConfig = Decoded<typeof retry>;
+export type CircuitBreakerConfig = Decoded<typeof circuitBreaker>;
 export type RateLimit = Decoded<typeof quota>;
 
 function configJson<T>(codec: Codec<T>, settings: T | undefined): string | undefined {
@@ -57,6 +66,17 @@ function configJson<T>(codec: Codec<T>, settings: T | undefined): string | undef
 }
 
 export function clientConfigJson(config: ClientConfig | undefined, query: QueryOptions | undefined): string | undefined {
+  if (config !== undefined) {
+    let settings: Readonly<Record<string, unknown>>;
+    try {
+      settings = object(config);
+    } catch {
+      throw new SdkError("invalid_request");
+    }
+    if (query !== undefined && Object.prototype.hasOwnProperty.call(settings, "defaults") && settings.defaults !== undefined) {
+      throw new SdkError("invalid_request");
+    }
+  }
   return configJson(client, query === undefined ? config : { ...config, defaults: query });
 }
 

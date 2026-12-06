@@ -9,7 +9,7 @@
     ".": {
       "browser": { "types": "./browser.d.mts", "default": "./browser.mjs" },
       "node": { "types": "./node.d.mts", "default": "./node.mjs" },
-      "default": "./browser.mjs"
+      "default": { "types": "./browser.d.mts", "default": "./browser.mjs" }
     },
     "./browser": { "types": "./browser.d.mts", "default": "./browser.mjs" }
   },

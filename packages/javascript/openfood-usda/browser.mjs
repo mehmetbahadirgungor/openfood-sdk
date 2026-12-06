@@ -22,7 +22,11 @@ export class UsdaProvider extends WebProvider {
   }
 
   static async withProxy(options) {
-    if (options === null || typeof options !== "object" || typeof options.baseUrl !== "string") {
+    if (options === null || typeof options !== "object" || Array.isArray(options) || typeof options.baseUrl !== "string") {
+      throw new SdkError("invalid_request");
+    }
+    const keys = Object.keys(options);
+    if (keys.length !== 1 || keys[0] !== "baseUrl") {
       throw new SdkError("invalid_request");
     }
     const module = await providerModule();

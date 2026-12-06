@@ -3,7 +3,10 @@ import { createRequire } from "node:module";
 import { calculate, convert, CoreClient, NativeProvider, normalizeFood } from "./dist/client.js";
 import { SdkError } from "./dist/models.js";
 
-export * from "./dist/models.js";
+export {
+  getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities, SdkError, serving,
+  standardNutrients, Unit,
+} from "./dist/models.js";
 export { NativeProvider };
 
 const require = createRequire(import.meta.url);
@@ -13,7 +16,17 @@ function nativeBinding() {
   if (binding === undefined) {
     const binary = `./native/${process.platform}-${process.arch}/openfood.node`;
     if (!existsSync(new URL(binary, import.meta.url))) throw new SdkError("unsupported_operation");
-    binding = require(binary);
+    let loaded;
+    try {
+      loaded = require(binary);
+    } catch {
+      throw new SdkError("unsupported_operation");
+    }
+    if (loaded === null || typeof loaded !== "object" || typeof loaded.Client !== "function" ||
+        typeof loaded.openfoodAbiVersion !== "function" || loaded.openfoodAbiVersion() !== 1) {
+      throw new SdkError("unsupported_operation");
+    }
+    binding = loaded;
   }
   return binding;
 }

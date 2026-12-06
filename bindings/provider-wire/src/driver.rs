@@ -82,7 +82,7 @@ pub struct ProviderFrame {
     pub step: ProviderStep,
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 impl ProviderFrame {
     pub(crate) fn new(step: ProviderStep) -> Self {
         Self {

@@ -1,4 +1,4 @@
-import { initializeOpenFood, OpenFoodClient, SdkError, Unit, convertUnit } from "openfood/browser";
+import { initializeOpenFood, OpenFoodClient, per100g, per100ml, perServing, SdkError, Unit, convertUnit } from "openfood/browser";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -108,11 +108,35 @@ async function smoke() {
     check(barcode.items[0].primary.name === "Fixture oat drink", "OFF fixture record");
 
     const { UsdaProvider } = await import("openfood-usda/browser");
+    let directRejected = false;
+    try {
+      new UsdaProvider({ apiKey: "public-browser-secret" });
+    } catch (error) {
+      directRejected = error instanceof SdkError && error.code === "unsupported_operation";
+    }
+    check(directRejected, "browser UsdaProvider constructor must reject direct construction");
+    let invalidRejected = false;
+    try {
+      await client.search(123);
+    } catch (error) {
+      invalidRejected = error instanceof SdkError && error.code === "invalid_request";
+    }
+    check(invalidRejected, "browser search must validate string query before wasm-bindgen coercion");
+
     client.registerProvider(await UsdaProvider.withProxy({ baseUrl: "https://usda.fixture.invalid/fdc/v1" }));
     const result = await client.getById("90001", { provider: "usda", profile: "full" });
     const food = result.items[0].primary;
     check(food.name === "Synthetic foundation oats", "USDA fixture record");
     check(food.nutrition.sets[0].nutrients.protein.value === 0, "zero protein was lost");
+    check(per100g(food.nutrition)?.nutrients.protein.value === 0, "per100g browser helper");
+    check(per100ml(food.nutrition) === undefined && perServing(food.nutrition) === undefined, "per100ml/perServing browser helper");
+
+    // FR-028 fallback in browser/WASM.
+    const fallbackResult = await client.getByBarcode("036000291452", {
+      providers: ["pantry"],
+      fallback: { enabled: true, providers: ["off"], triggers: ["unsupported_operation"] },
+    });
+    check(fallbackResult.items[0].primary.identity.providerId === "off", "browser FR-028 fallback");
 
     blockProduct = true;
     const controller = new AbortController();

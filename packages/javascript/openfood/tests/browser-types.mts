@@ -1,12 +1,26 @@
-import { initializeOpenFood, OpenFoodClient, type FoodProvider } from "openfood/browser";
+import {
+  initializeOpenFood, OpenFoodClient, per100g,
+  type FallbackConfig, type FoodProvider, type RetryConfig,
+} from "openfood/browser";
 import { OpenFoodFactsProvider } from "openfood-off/browser";
-import { UsdaProvider } from "openfood-usda/browser";
+import { UsdaProvider, type UsdaProxyOptions } from "openfood-usda/browser";
 
 await initializeOpenFood();
+const proxyOptions: UsdaProxyOptions = { baseUrl: "https://example.invalid/fdc/v1" };
 const providers = await Promise.all([
   OpenFoodFactsProvider.create({ userAgent: "Pantry/0.1 (support@example.invalid)" }),
-  UsdaProvider.withProxy({ baseUrl: "https://example.invalid/fdc/v1" }),
+  UsdaProvider.withProxy(proxyOptions),
 ]);
 const pantry: FoodProvider = { id: "pantry", capabilities: { textSearch: true }, search: () => ({ foods: [] }) };
-const client = new OpenFoodClient({ providers: [...providers, pantry] });
-await client.close();
+const retry: RetryConfig = { maxRetries: 1 };
+const fallback: FallbackConfig = { enabled: true, providers: ["usda"] };
+await using client = new OpenFoodClient({
+  config: { resilience: { retry } },
+  defaultOptions: { fallback },
+  providers: [...providers, pantry],
+});
+void per100g;
+void client;
+
+// @ts-expect-error Browser OpenFoodClient rejects plain objects without capabilities.
+new OpenFoodClient({ providers: [{ id: "not-a-provider" }] });

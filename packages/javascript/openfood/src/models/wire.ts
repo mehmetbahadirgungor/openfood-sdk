@@ -48,6 +48,21 @@ export const number = primitive(
   "a finite number",
 );
 
+export const nonNegativeNumber: Codec<number> = {
+  read(value) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      invalid("a non-negative finite number");
+    }
+    return value === 0 ? 0 : value;
+  },
+  write(value) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      invalid("a non-negative finite number");
+    }
+    return value === 0 ? 0 : value;
+  },
+};
+
 export function integer(min: number, max: number): Codec<number> {
   return primitive(
     (value): value is number =>
@@ -135,11 +150,20 @@ type RecordOf<T extends Fields> = {
 };
 
 export function record<const T extends Fields>(fields: T): Codec<RecordOf<T>> {
+  return buildRecord(fields, false);
+}
+
+export function strictRecord<const T extends Fields>(fields: T): Codec<RecordOf<T>> {
+  return buildRecord(fields, true);
+}
+
+function buildRecord<const T extends Fields>(fields: T, rejectUnknownOnWrite: boolean): Codec<RecordOf<T>> {
   const schema = Object.entries(fields).map(([modelKey, codec]) => ({
     modelKey,
     wireKey: modelKey.replace(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`),
     codec,
   }));
+  const knownModelKeys = rejectUnknownOnWrite ? new Set(schema.map(({ modelKey }) => modelKey)) : undefined;
   return {
     read(value) {
       const input = object(value);
@@ -151,6 +175,11 @@ export function record<const T extends Fields>(fields: T): Codec<RecordOf<T>> {
     },
     write(value) {
       const input = object(value);
+      if (knownModelKeys !== undefined) {
+        for (const key of Object.keys(input)) {
+          if (!knownModelKeys.has(key)) invalid("known fields");
+        }
+      }
       return Object.fromEntries(schema.flatMap(({ modelKey, wireKey, codec }) => {
         const field = ownValue(input, modelKey);
         if (field === undefined && codec.read(undefined) === undefined) return [];

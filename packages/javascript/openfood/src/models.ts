@@ -1,6 +1,6 @@
 import {
-  array, boolean, defaulted, dictionary, i32, integer, invalid, json, nonzeroU32,
-  number, object, optional, ownValue, record, strings, text, u32, u64,
+  array, boolean, defaulted, dictionary, i32, integer, invalid, json, nonNegativeNumber, nonzeroU32,
+  number, object, optional, ownValue, record, strictRecord, strings, text, u32, u64,
   type Codec, type Decoded, type JsonValue,
 } from "./models/wire.js";
 
@@ -31,8 +31,8 @@ export class Unit {
     return this.code;
   }
 
-  equals(other: Unit): boolean {
-    return this.code === other.code;
+  equals(other: unknown): boolean {
+    return other instanceof Unit && this.code === other.code;
   }
 
   toJSON(): string {
@@ -60,11 +60,31 @@ export type Provenance = Decoded<typeof provenance>;
 const source = record({ name: optional(text), index: optional(u64), reference: optional(text) });
 export type NutritionSource = Decoded<typeof source>;
 
-const basis = strings("standard_amount", "serving", "custom", "unknown");
+const knownBasis = strings("standard_amount", "serving", "custom", "unknown");
+const basis: Codec<Decoded<typeof knownBasis>> = {
+  read(value) {
+    const name = text.read(value);
+    switch (name) {
+      case "standard_amount": case "serving": case "custom": return name;
+      default: return "unknown";
+    }
+  },
+  write: knownBasis.write,
+};
 const preparationKind = strings("as_sold", "prepared", "unknown");
 const qualifierKind = strings("less_than", "less_than_or_equal", "greater_than",
   "greater_than_or_equal", "approximate");
-const valueKind = strings("reported", "source_computed", "estimated", "sdk_calculated", "unknown");
+const knownValueKind = strings("reported", "source_computed", "estimated", "sdk_calculated", "unknown");
+const valueKind: Codec<Decoded<typeof knownValueKind>> = {
+  read(value) {
+    const name = text.read(value);
+    switch (name) {
+      case "reported": case "source_computed": case "estimated": case "sdk_calculated": return name;
+      default: return "unknown";
+    }
+  },
+  write: knownValueKind.write,
+};
 
 function withOther<T extends string>(known: Codec<T>): Codec<T | { readonly other: string }> {
   const other = record({ other: text });
@@ -82,7 +102,7 @@ export type NutrientQualifier = Decoded<typeof qualifier>;
 export type NutrientValueKind = Decoded<typeof valueKind>;
 
 const nutrientAmount = record({
-  value: number,
+  value: nonNegativeNumber,
   unit,
   kind: defaulted(valueKind, "unknown"),
   originalKind: optional(valueKind),
@@ -107,7 +127,7 @@ const nutrients: Codec<Readonly<Partial<Record<string, NutrientAmount>>>> = {
 };
 
 const nutritionSet = record({
-  amount: optional(number),
+  amount: optional(nonNegativeNumber),
   unit: optional(unit),
   basis: defaulted(basis, "unknown"),
   preparation: defaulted(preparation, "unknown"),
@@ -120,6 +140,44 @@ export type NutritionSet = Decoded<typeof nutritionSet>;
 
 const nutrition = record({ sets: array(nutritionSet) });
 export type Nutrition = Decoded<typeof nutrition>;
+
+function preferredNutritionSet(
+  nutritionValue: Nutrition,
+  matches: (set: NutritionSet) => boolean,
+): NutritionSet | undefined {
+  let first: NutritionSet | undefined;
+  for (const set of nutritionValue.sets) {
+    if (!matches(set)) continue;
+    if (set.providerRecommended) return set;
+    first ??= set;
+  }
+  return first;
+}
+
+export function per100g(nutritionValue: Nutrition): NutritionSet | undefined {
+  return preferredNutritionSet(
+    nutritionValue,
+    (set) => set.basis === "standard_amount" && set.amount === 100 && set.unit?.equals(Unit.gram) === true,
+  );
+}
+
+export function per100ml(nutritionValue: Nutrition): NutritionSet | undefined {
+  return preferredNutritionSet(
+    nutritionValue,
+    (set) => set.basis === "standard_amount" && set.amount === 100 && set.unit?.equals(Unit.milliliter) === true,
+  );
+}
+
+export function perServing(nutritionValue: Nutrition): NutritionSet | undefined {
+  return preferredNutritionSet(nutritionValue, (set) => set.basis === "serving");
+}
+
+export function serving(nutritionValue: Nutrition, servingId: string): NutritionSet | undefined {
+  return preferredNutritionSet(
+    nutritionValue,
+    (set) => set.basis === "serving" && set.servingId === servingId,
+  );
+}
 
 export function decodeNutritionSet(value: unknown): NutritionSet {
   return nutritionSet.read(value);
@@ -184,11 +242,11 @@ const foodType: Codec<FoodType> = {
   write: knownFoodType.write,
 };
 
-const serving = record({
+const servingRecord = record({
   id: text, amount: number, unit, weightG: optional(number), volumeMl: optional(number),
   description: optional(text),
 });
-export type Serving = Decoded<typeof serving>;
+export type Serving = Decoded<typeof servingRecord>;
 
 const ingredients = record({ text: optional(text), items: optional(array(text)) });
 const allergens = record({ contains: optional(array(text)), traces: optional(array(text)) });
@@ -200,7 +258,11 @@ const localizedFood = record({
   name: optional(text), description: optional(text), ingredientsText: optional(text),
 });
 const localization = record({
-  language: optional(text), variants: optional(dictionary(localizedFood)),
+  language: optional(text),
+  variants: defaulted(
+    dictionary(localizedFood),
+    Object.freeze(Object.create(null)) as Readonly<Record<string, LocalizedFood>>,
+  ),
 });
 export type Ingredients = Decoded<typeof ingredients>;
 export type Allergens = Decoded<typeof allergens>;
@@ -220,7 +282,7 @@ const foodFields = record({
   categories: optional(array(text)),
   tags: optional(array(text)),
   nutrition: optional(nutrition),
-  servings: optional(array(serving)),
+  servings: optional(array(servingRecord)),
   ingredients: optional(ingredients),
   allergens: optional(allergens),
   additives: optional(array(text)),
@@ -263,14 +325,24 @@ const foodField = strings("brands", "description", "manufacturer", "food_type", 
 const rankingStrategy = strings("default", "provider_priority", "relevance", "data_completeness",
   "custom", "none");
 const languageFallback = strings("original", "none");
-const searchFilters = record({ brand: optional(text), category: optional(text), country: optional(text) });
+const fallbackTrigger = strings("network", "timeout", "rate_limit", "provider_unavailable",
+  "authentication", "unsupported_operation", "parse");
+const fallbackConfig = strictRecord({
+  enabled: defaulted(boolean, false),
+  providers: optional(array(text)),
+  triggers: optional(array(fallbackTrigger)),
+  maxAttempts: optional(nonzeroU32),
+});
+const searchFilters = strictRecord({ brand: optional(text), category: optional(text), country: optional(text) });
 export type DataProfile = Decoded<typeof dataProfile>;
 export type FoodField = Decoded<typeof foodField>;
 export type RankingStrategy = Decoded<typeof rankingStrategy>;
 export type LanguageFallback = Decoded<typeof languageFallback>;
+export type FallbackTrigger = Decoded<typeof fallbackTrigger>;
+export type FallbackConfig = Decoded<typeof fallbackConfig>;
 export type SearchFilters = Decoded<typeof searchFilters>;
 
-const queryOptions = record({
+const queryOptions = strictRecord({
   providers: optional(array(text)),
   profile: optional(dataProfile),
   fields: optional(array(foodField)),
@@ -287,6 +359,7 @@ const queryOptions = record({
   providerPriorities: optional(dictionary(i32)),
   deduplicate: optional(boolean),
   bypassCache: optional(boolean),
+  fallback: optional(fallbackConfig),
 });
 
 export type QueryOptions = Decoded<typeof queryOptions>;
@@ -321,9 +394,15 @@ export class SdkError extends Error {
   readonly details: ErrorDetails;
 
   constructor(code: ErrorCode, details: ErrorDetails = {}) {
-    super(`OpenFood ${errorCode.read(code).replaceAll("_", " ")}`);
-    this.code = code;
-    this.details = errorDetails.read(errorDetails.write(details));
+    const validatedCode = errorCode.read(code);
+    const validatedDetails = errorDetails.read(errorDetails.write(details));
+    const reason = validatedDetails.invalidRequest;
+    const suffix = reason === undefined || reason === null
+      ? ""
+      : ` (${reason.replaceAll("_", " ")})`;
+    super(`OpenFood ${validatedCode.replaceAll("_", " ")}${suffix}`);
+    this.code = validatedCode;
+    this.details = validatedDetails;
   }
 }
 
@@ -405,10 +484,10 @@ export function encodeBatchItem(item: BatchItem): JsonValue {
 }
 
 const providerStatus = strings("unknown", "available", "unavailable", "rate_limited");
-const filterCapabilities = record({ brand: boolean, category: boolean, country: boolean });
-const localizationCapabilities = record({ language: boolean, country: boolean });
-const restrictions = record({ allowCaching: boolean, allowRawData: boolean, allowExtensions: boolean });
-const capabilities = record({
+const filterCapabilities = strictRecord({ brand: boolean, category: boolean, country: boolean });
+const localizationCapabilities = strictRecord({ language: boolean, country: boolean });
+const restrictions = strictRecord({ allowCaching: boolean, allowRawData: boolean, allowExtensions: boolean });
+const capabilities = strictRecord({
   textSearch: boolean,
   barcodeLookup: boolean,
   idLookup: boolean,
@@ -436,7 +515,7 @@ export type ProviderFeatures = Partial<Omit<ProviderCapabilities, "filters" | "l
 };
 
 export function providerCapabilities(features: ProviderFeatures = {}): ProviderCapabilities {
-  const { filters, localization, restrictions, ...operations } = features;
+  const { filters, localization, restrictions, ...operations } = object(features);
   return capabilities.read(capabilities.write({
     textSearch: false,
     barcodeLookup: false,
@@ -445,9 +524,9 @@ export function providerCapabilities(features: ProviderFeatures = {}): ProviderC
     pagination: false,
     upstreamFieldSelection: false,
     ...operations,
-    filters: { brand: false, category: false, country: false, ...filters },
-    localization: { language: false, country: false, ...localization },
-    restrictions: { allowCaching: false, allowRawData: false, allowExtensions: false, ...restrictions },
+    filters: { brand: false, category: false, country: false, ...(filters === undefined ? undefined : object(filters)) },
+    localization: { language: false, country: false, ...(localization === undefined ? undefined : object(localization)) },
+    restrictions: { allowCaching: false, allowRawData: false, allowExtensions: false, ...(restrictions === undefined ? undefined : object(restrictions)) },
   }));
 }
 

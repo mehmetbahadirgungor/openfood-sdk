@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
-import { OpenFoodClient, SdkError, Unit, convertUnit } from "openfood";
+import * as openfood from "openfood";
+import {
+  OpenFoodClient, SdkError, Unit, convertUnit,
+  getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities, serving, standardNutrients,
+} from "openfood";
 
 const source = "pantry";
 const food = (id) => ({
@@ -220,4 +224,126 @@ test("diagnostics are local, editable per client and redacted", () => {
   assert.match(execution.stderr, /food provider selected.*provider="audible"/);
   assert.match(execution.stderr, /provider="audible" code="authentication"/);
   assert.doesNotMatch(execution.stderr, /quiet|private-record-fixture/);
+});
+
+test("public exports, strict validation, fallback routing, rate-limit null clearing and lifecycle cleanup hold", async () => {
+  // Public package exports exclude internal codecs and expose nutrition helpers.
+  assert.equal("decodeFood" in openfood, false);
+  assert.equal("encodeFood" in openfood, false);
+  assert.equal("decodeSearchResult" in openfood, false);
+  assert.equal(typeof per100g, "function");
+  assert.equal(typeof per100ml, "function");
+  assert.equal(typeof perServing, "function");
+  assert.equal(typeof serving, "function");
+  assert.equal(typeof getNutrient, "function");
+  assert.equal(typeof standardNutrients, "function");
+  assert.equal(typeof providerCapabilities, "function");
+  assert.equal(nutrientIds.protein, "protein");
+
+  // Unknown config keys and conflicting defaults reject with invalid_request.
+  assert.throws(() => new OpenFoodClient({ unknownKey: true }), { code: "invalid_request" });
+  assert.throws(() => new OpenFoodClient({ config: { unknownConfig: true } }), { code: "invalid_request" });
+  assert.throws(() => new OpenFoodClient({ config: { defaults: { language: "en" } }, defaultOptions: { language: "fr" } }), { code: "invalid_request" });
+
+  // Partial-init rollback leaves client clean when a later provider registration fails.
+  assert.throws(
+    () => new OpenFoodClient({
+      providers: [
+        { id: "first", capabilities: { textSearch: true }, search: () => ({ foods: [] }) },
+        { id: "first", capabilities: { textSearch: true }, search: () => ({ foods: [] }) },
+      ],
+    }),
+    (error) => error instanceof SdkError && error.code === "invalid_request" && /duplicate provider/.test(error.message),
+  );
+
+  // Argument validation, fallback routing, rateLimit null override, and asyncDispose.
+  const calls = [];
+  const client = new OpenFoodClient({
+    config: { resilience: { retry: { maxRetries: 0 }, rateLimit: { maxAttempts: 1, window: 60_000 } } },
+    providers: [
+      {
+        id: "primary",
+        capabilities: { idLookup: true, barcodeLookup: true },
+        getById() {
+          calls.push("primary");
+          throw new SdkError("provider_unavailable");
+        },
+        getByBarcode() {
+          calls.push("primary");
+          throw new SdkError("provider_unavailable");
+        },
+      },
+      {
+        id: "backup",
+        capabilities: { idLookup: true, barcodeLookup: true },
+        getByBarcode(gtin) {
+          calls.push("backup");
+          return {
+            foods: [{
+              ...food("b1"),
+              identity: { providerId: "backup", externalId: "b1", gtin },
+            }],
+          };
+        },
+      },
+    ],
+  });
+  try {
+    assert.throws(() => client.getProvider(123), { code: "invalid_request" });
+    assert.throws(() => client.registerProvider(null), { code: "invalid_request" });
+    assert.throws(() => client.registerProvider({ id: "bad", capabilities: { textSearch: true } }, { extraPolicy: 1 }), { code: "invalid_request" });
+    await assert.rejects(client.search(123), { code: "invalid_request" });
+    await assert.rejects(client.getBatch("not-array", { provider: "primary" }), { code: "invalid_request" });
+
+    // FR-028 sequential fallback on provider_unavailable.
+    const lookup = await client.getByBarcode("00036000291452", {
+      providers: ["primary"],
+      fallback: { enabled: true, providers: ["backup"], triggers: ["provider_unavailable"] },
+    });
+    assert.equal(lookup.items[0].primary.identity.providerId, "backup");
+    assert.deepEqual(calls, ["primary", "backup"]);
+
+    // Second direct call to primary hits inherited client rateLimit (1 attempt / 60s).
+    const limited = await client.getById("oats-2", { provider: "primary" });
+    assert.equal(limited.providerResults[0].outcome.error.code, "rate_limit");
+
+    // Replacing provider with rateLimit: null clears inherited client quota; omitted inherits it.
+    client.removeProvider("primary");
+    let directHits = 0;
+    client.registerProvider({
+      id: "primary",
+      capabilities: { idLookup: true },
+      getById(id) { directHits += 1; return food(id); },
+    }, { resilience: { rateLimit: null } });
+    await client.getById("a", { provider: "primary" });
+    await client.getById("b", { provider: "primary" });
+    assert.equal(directHits, 2);
+  } finally {
+    await client[Symbol.asyncDispose]();
+  }
+  assert.equal(client.lifecycle, "closed");
+  assert.throws(() => client.enableProvider("backup"), { code: "client_closed" });
+
+  // Terminal SearchPage releases its native/WASM handle immediately.
+  const { CoreClient } = await import(new URL("./node_modules/openfood/dist/client.js", import.meta.url));
+  let freedPages = 0;
+  let freedClient = 0;
+  const mockClient = new CoreClient({
+    Cancellation: class { cancel() {} },
+    Client: class {
+      close() { return Promise.resolve(); }
+      free() { freedClient += 1; }
+      search() {
+        return Promise.resolve({
+          resultJson: JSON.stringify({ items: [], provider_results: [], has_next_page: false }),
+          free() { freedPages += 1; },
+        });
+      }
+    },
+  });
+  const terminalPage = await mockClient.search("oats");
+  assert.equal(freedPages, 1);
+  assert.equal(await terminalPage.nextPage(), null);
+  await mockClient.close();
+  assert.equal(freedClient, 1);
 });

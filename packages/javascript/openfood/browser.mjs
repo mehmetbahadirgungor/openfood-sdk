@@ -2,22 +2,44 @@ import initialize, * as wasm from "./wasm/openfood_javascript.js";
 import { calculate, convert, CoreClient, normalizeFood, WebProvider } from "./dist/client.js";
 import { SdkError } from "./dist/models.js";
 
-export * from "./dist/models.js";
+export {
+  getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities, SdkError, serving,
+  standardNutrients, Unit,
+} from "./dist/models.js";
 export { WebProvider };
 
 let initialization;
 let binding;
 
+async function compileWasmResponse(response) {
+  const contentType = (response.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+  try {
+    if (contentType === "application/wasm") {
+      return await WebAssembly.compileStreaming(response);
+    }
+    return await WebAssembly.compile(await response.arrayBuffer());
+  } catch {
+    throw new SdkError("unsupported_operation");
+  }
+}
+
 async function compileOpenFood(input) {
   if (input instanceof WebAssembly.Module) return input;
-  if (input instanceof ArrayBuffer || ArrayBuffer.isView(input)) return WebAssembly.compile(input);
+  if (input instanceof ArrayBuffer || ArrayBuffer.isView(input)) {
+    try {
+      return await WebAssembly.compile(input);
+    } catch {
+      throw new SdkError("unsupported_operation");
+    }
+  }
+  const isFetchInput = input === undefined || input instanceof URL ||
+    (typeof Request === "function" && input instanceof Request) ||
+    (typeof Response === "function" && input instanceof Response);
+  if (!isFetchInput) throw new SdkError("invalid_request");
   const location = input ?? new URL("./wasm/openfood_javascript_bg.wasm", import.meta.url);
   const response = location instanceof Response ? location : await fetch(location);
   if (!response.ok) throw new SdkError("network");
-  if (response.headers.get("Content-Type") === "application/wasm") {
-    return WebAssembly.compileStreaming(response);
-  }
-  return WebAssembly.compile(await response.arrayBuffer());
+  return compileWasmResponse(response);
 }
 
 /** Initialize the packaged WebAssembly runtime in the current browser context. */

@@ -71,12 +71,17 @@ function callbackError(error: unknown): JsonValue {
 }
 
 async function runCallback<T>(token: NativeCancellation, work: (signal: AbortSignal) => MaybePromise<T>): Promise<T> {
-  if (token.cancelled) throw new SdkError("cancelled");
+  if (token.cancelled) {
+    token.free?.();
+    throw new SdkError("cancelled");
+  }
   const controller = new AbortController();
-  const stopped = token.whenCancelled().then(() => {
+  const watching = token.whenCancelled();
+  const stopped = watching.then(() => {
     controller.abort();
     throw new SdkError("cancelled");
   });
+  stopped.catch(() => {});
   try {
     const pending = Promise.resolve().then(() => {
       if (token.cancelled) throw new SdkError("cancelled");
@@ -84,8 +89,10 @@ async function runCallback<T>(token: NativeCancellation, work: (signal: AbortSig
     });
     return await Promise.race([pending, stopped]);
   } finally {
-    // This is the attempt's own child token. Resolve its watcher on every path.
+    // This is the attempt's own child token. Resolve its watcher before freeing.
     token.cancel();
+    await watching.catch(() => {});
+    token.free?.();
   }
 }
 
