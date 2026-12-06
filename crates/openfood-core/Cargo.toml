@@ -45,3 +45,6 @@ web-sys = { version = "0.3.107", features = [
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3.80"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(openfood_internal_test_tls_roots)'] }

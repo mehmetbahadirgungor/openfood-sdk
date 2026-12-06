@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import unittest
 
+from openfood import calculate_nutrition, normalize_food_json
 from openfood._models import (
     BatchItemStatus,
     BatchResult,
@@ -327,3 +328,23 @@ class ModelTests(unittest.TestCase):
             updated_at="2026-11-30T15:00:00+03:00",
         )
         self.assertEqual(p.retrieved_at, "2026-01-02T03:04:05.123456789Z")
+
+    def test_normalize_food_json_and_calculate_nutrition_helpers(self) -> None:
+        fixture = Path(__file__).resolve().parents[4] / "tests/fixtures/common/food.json"
+        food = normalize_food_json(fixture.read_text(encoding="utf-8"))
+        self.assertEqual(food.name, "Example oat drink")
+        self.assertEqual(food.nutrition.per_100g.calcium.value, 8.0)
+
+        scaled = calculate_nutrition(food.nutrition, 200, Unit.GRAM)
+        self.assertEqual(scaled.amount, 200.0)
+        self.assertEqual(scaled.unit, Unit.GRAM)
+        self.assertEqual(scaled.calcium.value, 16.0)
+        self.assertEqual(scaled.protein.value, 0.0)
+
+        with self.assertRaises(SdkError) as bad_json:
+            normalize_food_json("{invalid")
+        self.assertEqual(bad_json.exception.code, ErrorCode.INVALID_REQUEST)
+
+        with self.assertRaises(SdkError) as incompatible:
+            calculate_nutrition(food.nutrition, 100, Unit.KILOCALORIE)
+        self.assertEqual(incompatible.exception.code, ErrorCode.UNSUPPORTED_OPERATION)

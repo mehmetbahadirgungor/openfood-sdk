@@ -16,7 +16,15 @@ pub struct NativeHttpTransport {
 
 impl NativeHttpTransport {
     pub fn new() -> Result<Self, SdkError> {
-        let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        #[allow(unused_mut)]
+        let mut roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        #[cfg(openfood_internal_test_tls_roots)]
+        if let Some(path) = std::env::var_os("OPENFOOD_INTERNAL_TEST_CA_DER") {
+            let der = std::fs::read(path).map_err(|_| SdkError::new(ErrorCode::Network))?;
+            roots
+                .add(rustls::pki_types::CertificateDer::from(der))
+                .map_err(|_| SdkError::new(ErrorCode::Network))?;
+        }
         Self::with_root_certs(roots)
     }
 
@@ -308,5 +316,22 @@ mod tests {
         token.cancel();
         let cancelled = futures::executor::block_on(client.send(request, &token)).unwrap_err();
         assert_eq!(cancelled.code(), ErrorCode::Cancelled);
+    }
+
+    #[cfg(not(openfood_internal_test_tls_roots))]
+    #[test]
+    fn default_transport_rejects_untrusted_local_certificate() {
+        run_local(async {
+            let (listener, acceptor, _fixture_client, url) = fixture().await;
+            let server = tokio::spawn(async move {
+                let (_stream, _) = accept(&listener, &acceptor).await;
+            });
+            let default_client = default_transport().unwrap();
+            let token = CancellationToken::new();
+            let request = HttpRequest::new(Method::GET, url).unwrap();
+            let error = default_client.send(request, &token).await.unwrap_err();
+            assert_eq!(error.code(), ErrorCode::Network);
+            let _ = server.await;
+        });
     }
 }

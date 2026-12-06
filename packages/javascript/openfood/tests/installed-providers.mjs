@@ -12,6 +12,13 @@ if (selection === "off" || selection === "both") {
   assert.throws(() => new OpenFoodFactsProvider(null), { code: "invalid_request" });
   assert.throws(() => new OpenFoodFactsProvider({ userAgent, extra: true }), { code: "invalid_request" });
   assert.throws(() => new OpenFoodFactsProvider({ userAgent, productBase: endpoint }), { code: "invalid_request" });
+  assert.throws(() => new OpenFoodClient({
+    providers: [new OpenFoodFactsProvider({
+      userAgent,
+      productBase: "http://example.invalid",
+      searchBase: endpoint,
+    })],
+  }), { code: "invalid_request" });
   providers.push(new OpenFoodFactsProvider({ userAgent, productBase: endpoint, searchBase: endpoint }));
 } else {
   await assert.rejects(import("openfood-off"), { code: "ERR_MODULE_NOT_FOUND" });
@@ -33,6 +40,9 @@ if (selection === "usda" || selection === "both") {
     await configured.close();
   }
   assert.throws(() => new OpenFoodClient({ providers: [new UsdaProvider({ apiKey: " " })] }), { code: "authentication" });
+  assert.throws(() => new OpenFoodClient({
+    providers: [UsdaProvider.withProxy({ baseUrl: "http://example.invalid/fdc/v1" })],
+  }), { code: "invalid_request" });
   providers.push(UsdaProvider.withProxy({ baseUrl: `${endpoint}/fdc/v1` }));
 } else {
   await assert.rejects(import("openfood-usda"), { code: "ERR_MODULE_NOT_FOUND" });

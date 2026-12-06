@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../packages/dotnet/OpenFood/OpenFood.csproj" />
+    <ProjectReference Include="../../../packages/dotnet/OpenFood.Off/OpenFood.Off.csproj" />
+    <ProjectReference Include="../../../packages/dotnet/OpenFood.Usda/OpenFood.Usda.csproj" />
+  </ItemGroup>
+</Project>

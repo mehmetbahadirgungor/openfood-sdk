@@ -1,0 +1,20 @@
+{
+  "common_food_fixture": "tests/fixtures/common/food.json",
+  "common_food_name": "Example oat drink",
+  "common_food_gtin": "00036000291452",
+  "off_barcode": "0036000291452",
+  "off_name": "Fixture oat drink",
+  "off_license": "ODbL-1.0",
+  "off_protein_g": 0.0,
+  "off_energy_kcal": 41.0,
+  "off_energy_kj": 171.0,
+  "usda_id": "90001",
+  "usda_name": "Synthetic foundation oats",
+  "usda_license": "CC0-1.0",
+  "usda_protein_g": 0.0,
+  "usda_energy_atwater_general": 90.0,
+  "usda_energy_atwater_specific": 92.0,
+  "usda_batch_id": "90004",
+  "usda_batch_name": "Synthetic survey food",
+  "search_query": "oats"
+}

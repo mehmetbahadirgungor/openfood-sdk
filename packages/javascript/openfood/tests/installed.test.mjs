@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
+import { Worker } from "node:worker_threads";
 import * as openfood from "openfood";
 import {
   OpenFoodClient, SdkError, Unit, convertUnit,
@@ -346,4 +347,44 @@ test("public exports, strict validation, fallback routing, rate-limit null clear
   assert.equal(await terminalPage.nextPage(), null);
   await mockClient.close();
   assert.equal(freedClient, 1);
+});
+
+test("node worker_threads can run concurrent independent OpenFoodClient instances", async () => {
+  const openfoodUrl = import.meta.resolve("openfood");
+  const workerScript = `
+    import { parentPort, workerData } from "node:worker_threads";
+    const { OpenFoodClient } = await import(workerData.openfoodUrl);
+    const client = new OpenFoodClient({
+      providers: [{
+        id: "worker_pantry",
+        capabilities: { textSearch: true },
+        async search({ query }) {
+          return {
+            foods: [{
+              identity: { providerId: "worker_pantry", externalId: String(workerData.id) },
+              name: query + "-" + workerData.id,
+              provenance: { retrievedAt: "2026-01-01T00:00:00Z" },
+            }],
+          };
+        },
+      }],
+    });
+    const page = await client.search("oats");
+    const name = page.items[0].primary.name;
+    await client.close();
+    parentPort.postMessage(name);
+  `;
+  const runWorker = (id) => new Promise((resolve, reject) => {
+    const worker = new Worker(
+      new URL(`data:text/javascript,${encodeURIComponent(workerScript)}`),
+      { workerData: { id, openfoodUrl } },
+    );
+    worker.once("message", resolve);
+    worker.once("error", reject);
+    worker.once("exit", (code) => {
+      if (code !== 0) reject(new Error(`Worker exited with status ${code}`));
+    });
+  });
+  const results = await Promise.all([runWorker(1), runWorker(2)]);
+  assert.deepEqual(results, ["oats-1", "oats-2"]);
 });

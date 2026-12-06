@@ -11,24 +11,26 @@ const _barcode = '036000291452';
 final _maxCount = BigInt.parse('18446744073709551615');
 
 final class _Pantry extends FoodProvider {
-  _Pantry(this.id, {this.failure, this.delay});
+  _Pantry(this.id, {this.failure, this.delay, this.allowCaching = false});
 
   @override
   final String id;
   final Object? failure;
   final Future<void> Function(ProviderRequestOptions)? delay;
+  final bool allowCaching;
   final requests = <ProviderSearchRequest>[];
   final settings = <ProviderRequestOptions>[];
 
   @override
-  ProviderCapabilities get capabilities => const ProviderCapabilities(
+  ProviderCapabilities get capabilities => ProviderCapabilities(
     textSearch: true,
     barcodeLookup: true,
     idLookup: true,
     batchLookup: true,
     pagination: true,
-    filters: FilterCapabilities(brand: true),
-    localization: LocalizationCapabilities(language: true, country: true),
+    filters: const FilterCapabilities(brand: true),
+    localization: const LocalizationCapabilities(language: true, country: true),
+    restrictions: ProviderRestrictions(allowCaching: allowCaching),
   );
 
   Food food(String externalId) => Food(
@@ -575,6 +577,74 @@ void main() {
           ),
         ),
         throwsA(_sdkError(ErrorCode.parse)),
+      );
+
+      // Cache policy (hit, bypassCache, clearCache) + Circuit breaker opening + Info diagnostics.
+      var cachedHits = 0;
+      var breakerHits = 0;
+      final policyClient = await OpenFoodClient.create(
+        nativeLibraryPath: library,
+        config: const ClientConfig(
+          cacheEnabled: true,
+          cacheMaxEntries: 8,
+          cacheTtl: Duration(seconds: 30),
+          logLevel: LogLevel.info,
+          resilience: ResilienceConfig(
+            timeout: Duration(seconds: 2),
+            maxRetries: 0,
+            failureThreshold: 1,
+            cooldown: Duration(seconds: 30),
+          ),
+        ),
+      );
+      addTearDown(policyClient.close);
+      await policyClient.registerProvider(
+        _Pantry(
+          'cache_src',
+          allowCaching: true,
+          delay: (_) async => cachedHits += 1,
+        ),
+      );
+      await policyClient.registerProvider(
+        _Pantry(
+          'flaky',
+          failure: const SdkError(ErrorCode.providerUnavailable),
+          delay: (_) async => breakerHits += 1,
+        ),
+      );
+      await policyClient.search(
+        'oats',
+        options: QueryOptions(providers: ['cache_src']),
+      );
+      await policyClient.search(
+        'oats',
+        options: QueryOptions(providers: ['cache_src']),
+      );
+      expect(cachedHits, 1);
+      await policyClient.search(
+        'oats',
+        options: QueryOptions(providers: ['cache_src'], bypassCache: true),
+      );
+      expect(cachedHits, 2);
+      await policyClient.clearCache();
+      await policyClient.search(
+        'oats',
+        options: QueryOptions(providers: ['cache_src']),
+      );
+      expect(cachedHits, 3);
+
+      await policyClient.search(
+        'boom',
+        options: QueryOptions(providers: ['flaky']),
+      );
+      final tripped = await policyClient.search(
+        'boom',
+        options: QueryOptions(providers: ['flaky']),
+      );
+      expect(breakerHits, 1);
+      expect(
+        tripped.providerResults.single.outcome.error?.code,
+        ErrorCode.providerUnavailable,
       );
     },
   );

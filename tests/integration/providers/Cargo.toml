@@ -9,6 +9,10 @@ publish = false
 name = "live"
 path = "live.rs"
 
+[[test]]
+name = "compatibility"
+path = "compatibility.rs"
+
 [[bench]]
 name = "production_core"
 path = "benchmark.rs"

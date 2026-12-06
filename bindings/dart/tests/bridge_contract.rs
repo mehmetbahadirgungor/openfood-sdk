@@ -540,3 +540,170 @@ fn provider_resilience_inherits_client_defaults_and_runs_local_diagnostics() {
         );
     });
 }
+
+#[test]
+fn ranker_management_cache_and_registration_guards() {
+    block_on(async {
+        let client = bridge_client_create_with_ranker(
+            Some(BridgeClientConfig {
+                defaults_json: None,
+                max_concurrent_providers: None,
+                cache_enabled: Some(true),
+                cache_max_entries: Some(8),
+                cache_ttl_millis: Some(30_000),
+                resilience: None,
+                log_level: Some(BridgeLogLevel::Info),
+            }),
+            |request, _token| {
+                Box::pin(async move {
+                    let candidates: Vec<Value> =
+                        serde_json::from_str(&request.candidates_json).unwrap();
+                    assert_eq!(candidates.len(), 2);
+                    if request.query == "rank_err" {
+                        return BridgeRankerResponse {
+                            scores: None,
+                            error: Some(BridgeError {
+                                code: BridgeErrorCode::UnsupportedOperation,
+                                http_status: None,
+                                retry_after_millis: None,
+                                invalid_request: None,
+                            }),
+                        };
+                    }
+                    if request.query == "rank_bad_score" {
+                        return BridgeRankerResponse {
+                            scores: Some(vec!["not_an_int".into(), "1".into()]),
+                            error: None,
+                        };
+                    }
+                    let scores = candidates
+                        .iter()
+                        .map(|c| {
+                            if c["food"]["identity"]["external_id"] == "preferred" {
+                                "100".into()
+                            } else {
+                                "-10".into()
+                            }
+                        })
+                        .collect();
+                    BridgeRankerResponse {
+                        scores: Some(scores),
+                        error: None,
+                    }
+                })
+            },
+        )
+        .await
+        .unwrap();
+
+        let hits = Arc::new(Mutex::new(0usize));
+        let hits_cb = Arc::clone(&hits);
+        let cacheable_caps =
+            r#"{"text_search":true,"pagination":true,"restrictions":{"allow_caching":true}}"#;
+        bridge_client_register_provider(
+            &client,
+            "pantry".into(),
+            cacheable_caps.into(),
+            None,
+            move |_, _| {
+                let hits_cb = Arc::clone(&hits_cb);
+                Box::pin(async move {
+                    *hits_cb.lock().unwrap() += 1;
+                    success(json!({
+                        "foods": [food("pantry", "ordinary"), food("pantry", "preferred")]
+                    }))
+                })
+            },
+        )
+        .await
+        .unwrap();
+
+        let err_web = bridge_client_register_web_provider(&client, "off".into(), "{}".into(), None)
+            .await
+            .unwrap_err();
+        assert_eq!(err_web.code, BridgeErrorCode::UnsupportedOperation);
+
+        let err_invalid_id = bridge_client_register_native_provider(
+            &client,
+            "".into(),
+            "/nonexistent.so".into(),
+            "{}".into(),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_invalid_id.code, BridgeErrorCode::InvalidRequest);
+
+        let err_missing_lib = bridge_client_register_native_provider(
+            &client,
+            "missing".into(),
+            "/nonexistent.so".into(),
+            "{}".into(),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_missing_lib.code, BridgeErrorCode::ProviderUnavailable);
+
+        bridge_client_disable_provider(&client, "pantry".into())
+            .await
+            .unwrap();
+        assert!(
+            !bridge_client_get_provider(&client, "pantry".into())
+                .await
+                .unwrap()
+                .unwrap()
+                .enabled
+        );
+        bridge_client_enable_provider(&client, "pantry".into())
+            .await
+            .unwrap();
+        bridge_client_set_provider_priority(&client, "pantry".into(), 9)
+            .await
+            .unwrap();
+        assert_eq!(bridge_client_providers(&client).await.unwrap().len(), 1);
+
+        let token = bridge_cancellation_create();
+        let rank_opts = Some(r#"{"ranking":"custom"}"#.into());
+        let ok_res = bridge_search(&client, "rank_ok".into(), rank_opts.clone(), &token)
+            .await
+            .unwrap();
+        assert_eq!(
+            decode(&ok_res.data)["items"][0]["primary"]["identity"]["external_id"],
+            "preferred"
+        );
+        // Cached second call does not re-invoke callback until cleared.
+        let _ = bridge_search(&client, "rank_ok".into(), rank_opts.clone(), &token)
+            .await
+            .unwrap();
+        assert_eq!(*hits.lock().unwrap(), 1);
+        bridge_client_clear_cache(&client).await.unwrap();
+        let _ = bridge_search(&client, "rank_ok".into(), rank_opts.clone(), &token)
+            .await
+            .unwrap();
+        assert_eq!(*hits.lock().unwrap(), 2);
+
+        let rank_err = bridge_search(&client, "rank_err".into(), rank_opts.clone(), &token)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(rank_err.code, BridgeErrorCode::UnsupportedOperation);
+
+        let bad_score = bridge_search(&client, "rank_bad_score".into(), rank_opts, &token)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(bad_score.code, BridgeErrorCode::Parse);
+
+        bridge_client_remove_provider(&client, "pantry".into())
+            .await
+            .unwrap();
+        assert!(
+            bridge_client_get_provider(&client, "pantry".into())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        bridge_client_close(&client).await.unwrap();
+    });
+}

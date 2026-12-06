@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:openfood/src/models.dart';
 import 'package:test/test.dart';
@@ -547,4 +548,30 @@ void main() {
       expect(unknownSet.protein?.kind, NutrientValueKind.unknown);
     },
   );
+
+  test('decodes shared tests/fixtures/common/food.json cleanly', () {
+    final candidates = [
+      File('tests/fixtures/common/food.json'),
+      File('../../tests/fixtures/common/food.json'),
+      File('../../../tests/fixtures/common/food.json'),
+    ];
+    final fixture = candidates.firstWhere(
+      (file) => file.existsSync(),
+      orElse: () => throw StateError('Missing common/food.json fixture'),
+    );
+    final raw = jsonDecode(fixture.readAsStringSync()) as Map<String, Object?>;
+    final food = Food.fromJson(raw);
+    expect(food.name, 'Example oat drink');
+    expect(food.identity.providerId, 'fixture');
+    expect(food.gtin?.value, '00036000291452');
+    expect(food.provenance.license, 'CC0-1.0');
+    expect(food.foodType, FoodType.branded);
+    expect(food.localization?.variants['fr']?.name, 'Boisson à l’avoine');
+    expect(food.nutrition?.per100g?.protein?.value, 0);
+    expect(food.nutrition?.per100g?.calcium?.value, 8);
+    expect(food.nutrition?.per100ml?.unit, Unit.milliliter);
+    expect(food.nutrition?.perServing?.servingId, 'glass');
+    expect(food.nutrition?.serving('glass')?.basis, NutritionBasis.serving);
+    expect(food.toJson()['name'], 'Example oat drink');
+  });
 }
