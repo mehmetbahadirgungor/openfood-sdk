@@ -15,7 +15,9 @@ installed.Add("off");
 #endif
 #if USDA
 string fixture = "synthetic_fixture_token";
-if (new UsdaProvider(fixture).ToString()!.Contains(fixture)) throw new InvalidOperationException("USDA key exposed");
+var usda = new UsdaProvider(fixture);
+if (usda.ToString()!.Contains(fixture) || usda.ToString() != "UsdaProvider(api_key)")
+    throw new InvalidOperationException("USDA key exposed or unexpected ToString");
 UsdaProvider.FromProxy(new Uri(endpoint, "/fdc/v1")).Register(client, new ProviderPolicy(Priority: 5));
 if (client.GetProvider("usda")?.Priority != 5) throw new InvalidOperationException("Provider policy was not applied");
 installed.Add("usda");

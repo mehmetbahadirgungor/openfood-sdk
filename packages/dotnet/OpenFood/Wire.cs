@@ -10,7 +10,7 @@ internal static class Wire
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         AllowOutOfOrderMetadataProperties = true,
-        Converters = { new FoodTypeConverter(), new DurationConverter(),
+        Converters = { new FoodTypeConverter(), new NutritionBasisConverter(), new NutrientValueKindConverter(), new DurationConverter(),
             new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) },
     };
 
@@ -38,4 +38,26 @@ internal static class Wire
         try { return new OpenFoodException(Required<SdkError>(failure.Payload)); }
         catch (OpenFoodException error) { return error; }
     }
+}
+
+/// <summary>Public JSON codecs matching the OpenFood wire format.</summary>
+public static class OpenFoodJson
+{
+    public static JsonSerializerOptions CreateSerializerOptions() => new(Wire.Options);
+
+    public static string Serialize<T>(T value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return JsonSerializer.Serialize(value, Wire.Options);
+    }
+
+    public static T Deserialize<T>(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        return JsonSerializer.Deserialize<T>(json, Wire.Options)
+            ?? throw new JsonException($"Deserializing {typeof(T).Name} produced null");
+    }
+
+    public static string SerializeFood(Food food) => Serialize(food);
+    public static Food DeserializeFood(string json) => Deserialize<Food>(json);
 }

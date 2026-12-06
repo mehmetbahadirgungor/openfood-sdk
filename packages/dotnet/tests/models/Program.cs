@@ -14,7 +14,16 @@ Check(food.RawData?.Contains("0.00") == true && food.Extensions?["fixture"]["sou
 Check(!food.ToString().Contains("upstream") && !food.ToString().Contains("source_grade"), "Food inspection redaction");
 var sets = food.Nutrition?.Sets ?? throw new InvalidOperationException("Missing nutrition fixture");
 Check(sets.Count == 3 && sets[0].Unit == Unit.Gram && sets[1].Unit == Unit.Milliliter, "Distinct nutrition bases");
-Check(sets[0][StandardNutrient.Protein]?.Value == 0 && sets[0][StandardNutrient.Sodium] is null, "Reported zero and missing nutrient");
+Check(food.Nutrition.Per100g?.Unit == Unit.Gram && food.Nutrition.Per100g.Calcium?.Value == 8, "Nutrition Per100g helper and Calcium property");
+Check(food.Nutrition.Per100ml?.Unit == Unit.Milliliter && food.Nutrition.Per100ml.Protein?.Value == 51.248178375505404, "Nutrition Per100ml helper");
+Check(food.Nutrition.PerServing?.ServingId == "glass" && food.Nutrition.Serving("glass")?.Basis == NutritionBasis.Serving, "Nutrition PerServing and Serving helper");
+Check(food.Nutrition.Serving("missing") is null, "Nutrition missing serving");
+var preferredNutrition = new Nutrition([
+    new NutritionSet(new Dictionary<string, NutrientAmount> { ["protein"] = new(1, Unit.Gram) }) { Amount = 100, Unit = Unit.Gram, Basis = NutritionBasis.StandardAmount },
+    new NutritionSet(new Dictionary<string, NutrientAmount> { ["protein"] = new(2, Unit.Gram) }) { Amount = 100, Unit = Unit.Gram, Basis = NutritionBasis.StandardAmount, ProviderRecommended = true },
+]);
+Check(preferredNutrition.Per100g?.Protein?.Value == 2, "ProviderRecommended precedence");
+Check(sets[0][StandardNutrient.Protein]?.Value == 0 && sets[0].Protein?.Value == 0 && sets[0][StandardNutrient.Sodium] is null, "Reported zero and missing nutrient");
 Check(sets[2]["fixture:unmapped"]?.Unit == Unit.InternationalUnit && sets[2].Preparation == PreparationState.Unknown,
     "Custom nutrient and default preparation");
 Check(Wire.Decode<FoodType>("\"future_food\""u8) == FoodType.Unknown, "Unknown food type");
@@ -52,4 +61,30 @@ Check(search is { TotalCount: ulong.MaxValue, HasNextPage: true, IsPartial: true
         Details: { HttpStatus: 429, RetryAfterMillis: ulong.MaxValue } } }, "Typed partial result and structured errors");
 var batch = new BatchItem("fixture", new BatchItemOutcome.Failed(new SdkError(ErrorCode.Parse)));
 Check(Wire.Decode<BatchItem>(Wire.Encode(batch)) == batch, "Typed batch failure round trip");
+
+// Public OpenFoodJson, unknown enum fallback, negative nutrient & non-string converter errors, FallbackConfig, exception message.
+var publicRoundTrip = OpenFoodJson.DeserializeFood(OpenFoodJson.SerializeFood(food));
+Check(publicRoundTrip.RawData == food.RawData && publicRoundTrip.Gtin == food.Gtin, "OpenFoodJson Food round trip");
+var unknownEnumSet = OpenFoodJson.Deserialize<NutritionSet>("""{"basis":"future_basis","nutrients":{"protein":{"value":-0.0,"unit":"g","kind":"future_kind"}}}""");
+Check(unknownEnumSet.Basis == NutritionBasis.Unknown && unknownEnumSet.Protein?.Kind == NutrientValueKind.Unknown, "Unknown NutritionBasis/NutrientValueKind fallback");
+Check(BitConverter.DoubleToInt64Bits(unknownEnumSet.Protein!.Value) == BitConverter.DoubleToInt64Bits(0.0), "-0.0 normalized");
+foreach (var badJson in new[] {
+    """{"value":-1,"unit":"g"}""",
+    """{"value":1,"unit":123}""",
+})
+{
+    try { _ = OpenFoodJson.Deserialize<NutrientAmount>(badJson); throw new InvalidOperationException($"Invalid JSON accepted: {badJson}"); }
+    catch (JsonException) { }
+}
+try { _ = OpenFoodJson.Deserialize<FoodType>("123"); throw new InvalidOperationException("Non-string FoodType accepted"); }
+catch (JsonException) { }
+try { _ = new NutrientAmount(-1, Unit.Gram); throw new InvalidOperationException("Negative NutrientAmount accepted"); }
+catch (ArgumentOutOfRangeException) { }
+var fallbackQuery = new QueryOptions
+{
+    Fallback = new FallbackConfig(Enabled: true, Providers: ["usda"], Triggers: [FallbackTrigger.Timeout, FallbackTrigger.ProviderUnavailable], MaxAttempts: 2),
+};
+var decodedFallback = OpenFoodJson.Deserialize<QueryOptions>(OpenFoodJson.Serialize(fallbackQuery));
+Check(decodedFallback.Fallback?.Enabled == true && decodedFallback.Fallback.Providers!.SequenceEqual(["usda"]), "FallbackConfig round trip");
+Check(new OpenFoodException(ErrorCode.InvalidRequest, new ErrorDetails(InvalidRequest: InvalidRequestReason.EmptyQuery)).Message.Contains("EmptyQuery"), "Exception message preserves reason");
 Console.WriteLine("PASS OpenFood C# common models");

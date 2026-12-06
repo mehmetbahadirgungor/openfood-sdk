@@ -19,11 +19,16 @@ public sealed record ErrorDetails(ushort? HttpStatus = null, ulong? RetryAfterMi
 /// <summary>An error that can be shown without the source response or credentials.</summary>
 public sealed record SdkError(ErrorCode Code, ErrorDetails? Details = null);
 
-public sealed class OpenFoodException(SdkError error) : Exception($"OpenFood {error.Code}")
+public sealed class OpenFoodException(SdkError error) : Exception(FormatMessage(error))
 {
     public OpenFoodException(ErrorCode code, ErrorDetails? details = null) : this(new SdkError(code, details)) { }
 
-    public SdkError Error { get; } = error;
+    public SdkError Error { get; } = error ?? throw new ArgumentNullException(nameof(error));
     public ErrorCode Code => Error.Code;
     public ErrorDetails? Details => Error.Details;
+
+    private static string FormatMessage(SdkError error) =>
+        error?.Details?.InvalidRequest is { } reason
+            ? $"OpenFood {error.Code} ({reason})"
+            : $"OpenFood {error?.Code}";
 }

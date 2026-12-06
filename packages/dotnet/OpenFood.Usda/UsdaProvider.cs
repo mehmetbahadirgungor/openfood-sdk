@@ -1,21 +1,27 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace OpenFood.Usda;
 
+[DebuggerDisplay("UsdaProvider({mode})")]
 public sealed class UsdaProvider
 {
+    private readonly string mode;
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly JsonElement configuration;
 
     public UsdaProvider(string apiKey)
     {
         ArgumentNullException.ThrowIfNull(apiKey);
-        configuration = JsonSerializer.SerializeToElement(new { access = "api_key", api_key = apiKey });
+        mode = "api_key";
+        configuration = JsonSerializer.SerializeToElement(new { access = mode, api_key = apiKey });
     }
 
     private UsdaProvider(Uri proxyBase)
     {
         ArgumentNullException.ThrowIfNull(proxyBase);
-        configuration = JsonSerializer.SerializeToElement(new { access = "proxy", base_url = proxyBase.OriginalString });
+        mode = "proxy";
+        configuration = JsonSerializer.SerializeToElement(new { access = mode, base_url = proxyBase.OriginalString });
     }
 
     public static UsdaProvider FromProxy(Uri proxyBase) => new(proxyBase);
@@ -25,4 +31,6 @@ public sealed class UsdaProvider
         ArgumentNullException.ThrowIfNull(client);
         client.RegisterPackagedProvider("usda", "openfood_usda_native", configuration, policy);
     }
+
+    public override string ToString() => $"UsdaProvider({mode})";
 }

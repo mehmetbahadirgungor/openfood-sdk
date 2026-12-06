@@ -21,6 +21,30 @@ public sealed class OpenFoodClient : IAsyncDisposable
         catch (NativeFailure failure) { throw Wire.Failure(failure); }
     }
 
+    public OpenFoodClient(ClientConfiguration? configuration, IEnumerable<IFoodProvider> providers, FoodRanker? ranker = null)
+        : this(configuration, ranker)
+    {
+        ArgumentNullException.ThrowIfNull(providers);
+        var registered = new List<string>();
+        try
+        {
+            foreach (var provider in providers)
+            {
+                Register(provider);
+                registered.Add(provider.Id);
+            }
+        }
+        catch
+        {
+            for (var i = registered.Count - 1; i >= 0; i--)
+            {
+                try { RemoveProvider(registered[i]); } catch { }
+            }
+            handle.Dispose();
+            throw;
+        }
+    }
+
     public ClientLifecycle Lifecycle
     {
         get
@@ -38,6 +62,8 @@ public sealed class OpenFoodClient : IAsyncDisposable
     public void Register(IFoodProvider provider, ProviderPolicy? policy = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
+        ArgumentNullException.ThrowIfNull(provider.Id);
+        ArgumentNullException.ThrowIfNull(provider.Capabilities);
         var limits = provider.Limits;
         Command(new
         {
@@ -48,35 +74,66 @@ public sealed class OpenFoodClient : IAsyncDisposable
     }
 
     /// <summary>Registers an installed native provider library explicitly trusted by the application.</summary>
-    public void RegisterNativeProvider(string id, string absoluteLibraryPath, JsonElement configuration, ProviderPolicy? policy = null) =>
+    public void RegisterNativeProvider(string id, string absoluteLibraryPath, JsonElement configuration, ProviderPolicy? policy = null)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(absoluteLibraryPath);
         Command(new { operation = "register_native", id, path = absoluteLibraryPath, configuration, policy });
+    }
 
     /// <summary>Registers a trusted provider shipped as a native asset of an installed NuGet package.</summary>
-    public void RegisterPackagedProvider(string id, string libraryName, JsonElement configuration, ProviderPolicy? policy = null) =>
+    public void RegisterPackagedProvider(string id, string libraryName, JsonElement configuration, ProviderPolicy? policy = null)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(libraryName);
         RegisterNativeProvider(id, PackagedProviderLibrary.Resolve(libraryName), configuration, policy);
+    }
 
-    public void RemoveProvider(string id) => Command(new { operation = "remove", id });
-    public void EnableProvider(string id) => Command(new { operation = "enable", id });
-    public void DisableProvider(string id) => Command(new { operation = "disable", id });
-    public void SetProviderPriority(string id, int priority) => Command(new { operation = "priority", id, priority });
+    public void RemoveProvider(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        Command(new { operation = "remove", id });
+    }
+
+    public void EnableProvider(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        Command(new { operation = "enable", id });
+    }
+
+    public void DisableProvider(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        Command(new { operation = "disable", id });
+    }
+
+    public void SetProviderPriority(string id, int priority)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        Command(new { operation = "priority", id, priority });
+    }
+
     public void ClearCache() => Command(new { operation = "clear_cache" });
 
     public IReadOnlyList<ProviderInfo> Providers() => Wire.Required<ProviderInfo[]>(Command(new { operation = "providers" }));
 
     public ProviderInfo? GetProvider(string id)
     {
+        ArgumentNullException.ThrowIfNull(id);
         try { return Wire.Decode<ProviderInfo>(Command(new { operation = "provider", id })); }
         catch (JsonException) { throw new OpenFoodException(ErrorCode.Parse); }
     }
 
     public async Task<SearchPage> SearchAsync(string query, QueryOptions? options = null, CancellationToken cancellation = default)
     {
+        ArgumentNullException.ThrowIfNull(query);
         var outcome = await Request(new { operation = "search", query, options }, cancellation).ConfigureAwait(false);
         return SearchPage.Create(outcome) ?? throw new OpenFoodException(ErrorCode.Parse);
     }
 
     public async Task<LookupResult> GetByBarcodeAsync(string barcode, QueryOptions? options = null, CancellationToken cancellation = default)
     {
+        ArgumentNullException.ThrowIfNull(barcode);
         var outcome = await Request(new { operation = "barcode", barcode, options }, cancellation).ConfigureAwait(false);
         return Wire.Required<LookupResult>(outcome.Bytes);
     }
@@ -84,6 +141,8 @@ public sealed class OpenFoodClient : IAsyncDisposable
     public async Task<LookupResult> GetByIdAsync(string providerId, string externalId, QueryOptions? options = null,
         CancellationToken cancellation = default)
     {
+        ArgumentNullException.ThrowIfNull(providerId);
+        ArgumentNullException.ThrowIfNull(externalId);
         var outcome = await Request(new { operation = "id", providerId, externalId, options }, cancellation).ConfigureAwait(false);
         return Wire.Required<LookupResult>(outcome.Bytes);
     }
@@ -91,6 +150,8 @@ public sealed class OpenFoodClient : IAsyncDisposable
     public async Task<BatchResult> GetBatchAsync(string providerId, IReadOnlyList<string> externalIds, QueryOptions? options = null,
         CancellationToken cancellation = default)
     {
+        ArgumentNullException.ThrowIfNull(providerId);
+        ArgumentNullException.ThrowIfNull(externalIds);
         var outcome = await Request(new { operation = "batch", providerId, externalIds, options }, cancellation).ConfigureAwait(false);
         return Wire.Required<BatchResult>(outcome.Bytes);
     }
@@ -184,12 +245,25 @@ public sealed class SearchPage : IDisposable
 
 public static class FoodUtilities
 {
-    public static Food Normalize(Food food) => Utility<Food>(new { operation = "normalize", food });
+    public static Food Normalize(Food food)
+    {
+        ArgumentNullException.ThrowIfNull(food);
+        return Utility<Food>(new { operation = "normalize", food });
+    }
 
-    public static double Convert(double amount, Unit source, Unit target) => Utility<double>(new { operation = "convert", amount, source, target });
+    public static double Convert(double amount, Unit source, Unit target)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        return Utility<double>(new { operation = "convert", amount, source, target });
+    }
 
-    public static NutritionSet CalculateNutrition(Nutrition nutrition, double amount, Unit unit) =>
-        Utility<NutritionSet>(new { operation = "calculate", nutrition, amount, unit });
+    public static NutritionSet CalculateNutrition(Nutrition nutrition, double amount, Unit unit)
+    {
+        ArgumentNullException.ThrowIfNull(nutrition);
+        ArgumentNullException.ThrowIfNull(unit);
+        return Utility<NutritionSet>(new { operation = "calculate", nutrition, amount, unit });
+    }
 
     private static T Utility<T>(object request)
     {

@@ -47,8 +47,11 @@ public sealed record Food(FoodIdentity Identity, string Name, Provenance Provena
 
 internal sealed class FoodTypeConverter : JsonConverter<FoodType>
 {
-    public override FoodType Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.GetString() switch
+    public override FoodType Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+            throw new JsonException("Invalid OpenFood food type");
+        return reader.GetString() switch
         {
             "generic" => FoodType.Generic,
             "branded" => FoodType.Branded,
@@ -58,6 +61,7 @@ internal sealed class FoodTypeConverter : JsonConverter<FoodType>
             "other" => FoodType.Other,
             _ => FoodType.Unknown,
         };
+    }
 
     public override void Write(Utf8JsonWriter writer, FoodType value, JsonSerializerOptions options) =>
         writer.WriteStringValue(value.ToString().ToLowerInvariant());

@@ -141,6 +141,25 @@ await held.Stopped.Task.WaitAsync(deadline.Token);
 Check(client.Lifecycle == ClientLifecycle.Closed, "Closed lifecycle");
 try { using var page = await client.SearchAsync("closed"); throw new InvalidOperationException("Closed client admitted work"); }
 catch (OpenFoodException error) when (error.Code == ErrorCode.ClientClosed) { }
+
+// Null guards, constructor providers convenience + rollback, FR-028 fallback, client rate-limit inheritance, public OpenFoodJson.
+Check(OpenFoodJson.DeserializeFood(OpenFoodJson.SerializeFood(fixture)).Identity == fixture.Identity, "Public OpenFoodJson round trip");
+try { _ = new OpenFoodClient(null, [new Pantry(fixture), new Pantry(fixture)]); throw new InvalidOperationException("Duplicate constructor providers accepted"); }
+catch (OpenFoodException error) when (error.Code == ErrorCode.InvalidRequest && error.Details?.InvalidRequest == InvalidRequestReason.DuplicateProvider) { }
+await using var fallbackClient = new OpenFoodClient(
+    new ClientConfiguration(Resilience: new ResiliencePolicy(Retry: new RetryPolicy(0), RateLimit: new RequestQuota(1, TimeSpan.FromSeconds(60)))),
+    [new FailingPrimary(fixture), new Pantry(fixture)]);
+try { _ = await fallbackClient.SearchAsync(null!); throw new InvalidOperationException("Null query accepted"); }
+catch (ArgumentNullException) { }
+var fallbackLookup = await fallbackClient.GetByBarcodeAsync("036000291452", new QueryOptions
+{
+    Providers = ["primary"],
+    Fallback = new FallbackConfig(Enabled: true, Providers: ["pantry"], Triggers: [FallbackTrigger.ProviderUnavailable], MaxAttempts: 1),
+}, deadline.Token);
+Check(fallbackLookup.Items.Single().Primary.Identity.ProviderId == "pantry", "C# FR-028 sequential fallback");
+var rateLimited = await fallbackClient.GetByIdAsync("primary", "x", cancellation: deadline.Token);
+Check(rateLimited.ProviderResults.Single().Outcome is ProviderOutcome.Failed { Error.Code: ErrorCode.RateLimit }, "C# inherited client rateLimit");
+
 Console.WriteLine("PASS OpenFood typed C# client and custom provider");
 
 sealed class Pantry(Food fixture) : IFoodProvider
@@ -201,4 +220,16 @@ sealed class Pantry(Food fixture) : IFoodProvider
         })).ToArray());
 
     private Food Item(string id, string? gtin = null) => fixture with { Identity = new FoodIdentity(Id, id, gtin) };
+}
+
+sealed class FailingPrimary(Food fixture) : IFoodProvider
+{
+    public string Id => "primary";
+    public ProviderCapabilities Capabilities => new() { BarcodeLookup = true, IdLookup = true };
+
+    public Task<ProviderBarcodeResult> GetByBarcodeAsync(string gtin, ProviderContext context) =>
+        Task.FromException<ProviderBarcodeResult>(new OpenFoodException(ErrorCode.ProviderUnavailable));
+
+    public Task<Food?> GetByIdAsync(string externalId, ProviderContext context) =>
+        Task.FromResult<Food?>(fixture with { Identity = new FoodIdentity(Id, externalId) });
 }

@@ -5,6 +5,10 @@ public enum FoodField { Brands, Description, Manufacturer, FoodType, Categories,
     Ingredients, Allergens, Additives, Media, Packaging, Localization }
 public enum RankingStrategy { Default, ProviderPriority, Relevance, DataCompleteness, Custom, None }
 public enum LanguageFallback { Original, None }
+public enum FallbackTrigger { Network, Timeout, RateLimit, ProviderUnavailable, Authentication, UnsupportedOperation, Parse }
+
+public sealed record FallbackConfig(bool Enabled = false, IReadOnlyList<string>? Providers = null,
+    IReadOnlyCollection<FallbackTrigger>? Triggers = null, uint? MaxAttempts = null);
 
 public sealed record SearchFilters(string? Brand = null, string? Category = null, string? Country = null);
 
@@ -27,4 +31,5 @@ public sealed record QueryOptions
     public IReadOnlyDictionary<string, int>? ProviderPriorities { get; init; }
     public bool? Deduplicate { get; init; }
     public bool? BypassCache { get; init; }
+    public FallbackConfig? Fallback { get; init; }
 }
