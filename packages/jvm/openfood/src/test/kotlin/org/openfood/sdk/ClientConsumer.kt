@@ -167,6 +167,49 @@ private suspend fun testCancellation(fixture: Food, closeClient: Boolean) = coro
     client.close()
 }
 
+private class FailingPrimary(private val food: Food) : FoodProvider {
+    override val id = "primary"
+    override val capabilities = ProviderCapabilities(barcodeLookup = true, idLookup = true)
+
+    override suspend fun getByBarcode(gtin: String, context: ProviderContext): ProviderBarcodeResult {
+        throw SDKException(ErrorCode.PROVIDER_UNAVAILABLE)
+    }
+
+    override suspend fun getById(externalId: String, context: ProviderContext): Food? =
+        food.copy(identity = FoodIdentity(id, externalId))
+}
+
+private suspend fun testFallbackAndPolicyInheritance(fixture: Food) {
+    val pantry = Pantry(fixture)
+    val dupFailure = runCatching {
+        OpenFoodClient(providers = listOf(pantry, Pantry(fixture)))
+    }.exceptionOrNull() as SDKException
+    check(dupFailure.code == ErrorCode.INVALID_REQUEST && dupFailure.details.invalidRequest == InvalidRequestReason.DUPLICATE_PROVIDER)
+    check(dupFailure.message!!.contains("duplicate_provider"))
+
+    val client = OpenFoodClient(
+        configuration = ClientConfiguration(
+            resilience = ResiliencePolicy(
+                retry = RetryPolicy(maxRetries = 0),
+                rateLimit = RequestQuota(1, PolicyDuration.seconds(60)),
+            )
+        ),
+        providers = listOf(pantry),
+    )
+    client.register(FailingPrimary(fixture), ProviderPolicy(resilience = ResiliencePolicy(timeout = PolicyDuration.seconds(1))))
+    val lookup = client.getByBarcode(
+        "036000291452",
+        QueryOptions(
+            providers = listOf("primary"),
+            fallback = FallbackConfig(enabled = true, providers = listOf("pantry"), triggers = setOf(FallbackTrigger.PROVIDER_UNAVAILABLE), maxAttempts = 1),
+        ),
+    )
+    check(lookup.items.single().primary.identity.providerId == "pantry")
+    val limited = client.getById("primary", "x")
+    check((limited.providerResults.single().outcome as ProviderOutcome.Failed).error.code == ErrorCode.RATE_LIMIT)
+    client.close()
+}
+
 fun main(args: Array<String>) = runBlocking {
     withTimeout(15_000) {
         val fixture = fixtureJson.decodeFromString<Food>(File(args.single()).readText())
@@ -179,6 +222,7 @@ fun main(args: Array<String>) = runBlocking {
         testRemoval(fixture)
         testCancellation(fixture, closeClient = false)
         testCancellation(fixture, closeClient = true)
+        testFallbackAndPolicyInheritance(fixture)
         println("PASS OpenFood typed Kotlin client")
     }
 }

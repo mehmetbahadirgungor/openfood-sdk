@@ -1,6 +1,9 @@
 package org.openfood.sdk
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -69,18 +72,20 @@ internal class RankerCallback(private val ranker: Ranker) : HostCallback {
     @Serializable private data class RankReply(val status: String, val scores: List<Long>)
 }
 
-private inline fun callback(token: Cancellation, operation: (RequestCancellation) -> String): String {
-    val signal = RequestCancellation(token)
+private suspend fun callback(token: Cancellation, operation: suspend (RequestCancellation) -> String): String = coroutineScope {
+    val signal = RequestCancellation(token, this)
     try {
         signal.checkCancellation()
-        return operation(signal)
+        operation(signal)
     } catch (error: CancellationException) {
         throw BridgeException.Failure(wireJson.encodeToString(SDKError(ErrorCode.CANCELLED)))
     } catch (error: Exception) {
         val failure = (error as? SDKException)?.error ?: SDKError(ErrorCode.PARSE)
         throw BridgeException.Failure(wireJson.encodeToString(failure))
     } finally {
-        signal.finish()
+        withContext(NonCancellable) {
+            signal.finish()
+        }
     }
 }
 

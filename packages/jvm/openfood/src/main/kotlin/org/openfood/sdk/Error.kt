@@ -49,7 +49,10 @@ data class ErrorDetails @JvmOverloads constructor(
 @Serializable
 data class SDKError @JvmOverloads constructor(val code: ErrorCode, val details: ErrorDetails = ErrorDetails())
 
-class SDKException(val error: SDKError) : RuntimeException("OpenFood ${error.code.name.lowercase()}") {
+class SDKException(val error: SDKError) : RuntimeException(
+    error.details.invalidRequest?.let { "OpenFood ${error.code.name.lowercase()} (${it.name.lowercase()})" }
+        ?: "OpenFood ${error.code.name.lowercase()}"
+) {
     @JvmOverloads
     constructor(code: ErrorCode, details: ErrorDetails = ErrorDetails()) : this(SDKError(code, details))
 

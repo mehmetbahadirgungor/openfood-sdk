@@ -55,7 +55,7 @@ enum class StandardNutrient(val code: String) {
     POTASSIUM("potassium"), VITAMIN_B12("vitamin_b12"), VITAMIN_C("vitamin_c"),
 }
 
-@Serializable
+@Serializable(with = NutritionBasisSerializer::class)
 enum class NutritionBasis {
     @SerialName("standard_amount") STANDARD_AMOUNT,
     @SerialName("serving") SERVING,
@@ -63,7 +63,25 @@ enum class NutritionBasis {
     @SerialName("unknown") UNKNOWN,
 }
 
-@Serializable
+internal object NutritionBasisSerializer : KSerializer<NutritionBasis> {
+    override val descriptor = PrimitiveSerialDescriptor("OpenFoodNutritionBasis", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): NutritionBasis = when (decoder.decodeString()) {
+        "standard_amount" -> NutritionBasis.STANDARD_AMOUNT
+        "serving" -> NutritionBasis.SERVING
+        "custom" -> NutritionBasis.CUSTOM
+        else -> NutritionBasis.UNKNOWN
+    }
+
+    override fun serialize(encoder: Encoder, value: NutritionBasis) = encoder.encodeString(when (value) {
+        NutritionBasis.STANDARD_AMOUNT -> "standard_amount"
+        NutritionBasis.SERVING -> "serving"
+        NutritionBasis.CUSTOM -> "custom"
+        NutritionBasis.UNKNOWN -> "unknown"
+    })
+}
+
+@Serializable(with = NutrientValueKindSerializer::class)
 enum class NutrientValueKind {
     @SerialName("reported") REPORTED,
     @SerialName("source_computed") SOURCE_COMPUTED,
@@ -71,6 +89,43 @@ enum class NutrientValueKind {
     @SerialName("sdk_calculated") SDK_CALCULATED,
     @SerialName("unknown") UNKNOWN,
 }
+
+internal object NutrientValueKindSerializer : KSerializer<NutrientValueKind> {
+    override val descriptor = PrimitiveSerialDescriptor("OpenFoodNutrientValueKind", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): NutrientValueKind = when (decoder.decodeString()) {
+        "reported" -> NutrientValueKind.REPORTED
+        "source_computed" -> NutrientValueKind.SOURCE_COMPUTED
+        "estimated" -> NutrientValueKind.ESTIMATED
+        "sdk_calculated" -> NutrientValueKind.SDK_CALCULATED
+        else -> NutrientValueKind.UNKNOWN
+    }
+
+    override fun serialize(encoder: Encoder, value: NutrientValueKind) = encoder.encodeString(when (value) {
+        NutrientValueKind.REPORTED -> "reported"
+        NutrientValueKind.SOURCE_COMPUTED -> "source_computed"
+        NutrientValueKind.ESTIMATED -> "estimated"
+        NutrientValueKind.SDK_CALCULATED -> "sdk_calculated"
+        NutrientValueKind.UNKNOWN -> "unknown"
+    })
+}
+
+internal object NonNegativeDoubleSerializer : KSerializer<Double> {
+    override val descriptor = PrimitiveSerialDescriptor("OpenFoodNonNegativeDouble", PrimitiveKind.DOUBLE)
+
+    override fun deserialize(decoder: Decoder): Double {
+        val value = decoder.decodeDouble()
+        if (!value.isFinite() || value < 0.0) throw SerializationException("OpenFood value must be finite and nonnegative")
+        return if (value == 0.0) 0.0 else value
+    }
+
+    override fun serialize(encoder: Encoder, value: Double) {
+        if (!value.isFinite() || value < 0.0) throw SerializationException("OpenFood value must be finite and nonnegative")
+        encoder.encodeDouble(if (value == 0.0) 0.0 else value)
+    }
+}
+
+internal object NullableNonNegativeDoubleSerializer : KSerializer<Double?> by NonNegativeDoubleSerializer.nullable
 
 @Serializable(with = PreparationStateSerializer::class)
 sealed interface PreparationState {
@@ -160,13 +215,17 @@ data class NutritionSource @JvmOverloads constructor(
 
 @Serializable
 data class NutrientAmount @JvmOverloads constructor(
-    val value: Double,
+    @Serializable(with = NonNegativeDoubleSerializer::class) val value: Double,
     val unit: MeasurementUnit,
     val kind: NutrientValueKind = NutrientValueKind.UNKNOWN,
     @SerialName("original_kind") val originalKind: NutrientValueKind? = null,
     val source: NutritionSource? = null,
     val qualifier: NutrientQualifier? = null,
-)
+) {
+    init {
+        require(value.isFinite() && value >= 0.0) { "OpenFood nutrient value must be finite and nonnegative" }
+    }
+}
 
 internal object NutrientMapSerializer : KSerializer<Map<String, NutrientAmount>> {
     private val wire = MapSerializer(String.serializer(), NutrientAmount.serializer().nullable)
@@ -181,7 +240,7 @@ internal object NutrientMapSerializer : KSerializer<Map<String, NutrientAmount>>
 @Serializable
 data class NutritionSet @JvmOverloads constructor(
     @Serializable(with = NutrientMapSerializer::class) val nutrients: Map<String, NutrientAmount>,
-    val amount: Double? = null,
+    @Serializable(with = NullableNonNegativeDoubleSerializer::class) val amount: Double? = null,
     val unit: MeasurementUnit? = null,
     val basis: NutritionBasis = NutritionBasis.UNKNOWN,
     val preparation: PreparationState = PreparationState.Unknown,
@@ -189,9 +248,60 @@ data class NutritionSet @JvmOverloads constructor(
     @SerialName("serving_id") val servingId: String? = null,
     @SerialName("provider_recommended") val providerRecommended: Boolean = false,
 ) {
+    init {
+        if (amount != null) {
+            require(amount.isFinite() && amount >= 0.0) { "OpenFood reference amount must be finite and nonnegative" }
+        }
+    }
+
     operator fun get(nutrient: StandardNutrient): NutrientAmount? = nutrients[nutrient.code]
     operator fun get(id: String): NutrientAmount? = nutrients[id]
+
+    val energyKcal: NutrientAmount? get() = this[StandardNutrient.ENERGY_KCAL]
+    val energyKj: NutrientAmount? get() = this[StandardNutrient.ENERGY_KJ]
+    val energyAtwaterGeneral: NutrientAmount? get() = this[StandardNutrient.ENERGY_ATWATER_GENERAL]
+    val energyAtwaterSpecific: NutrientAmount? get() = this[StandardNutrient.ENERGY_ATWATER_SPECIFIC]
+    val protein: NutrientAmount? get() = this[StandardNutrient.PROTEIN]
+    val fat: NutrientAmount? get() = this[StandardNutrient.FAT]
+    val saturatedFat: NutrientAmount? get() = this[StandardNutrient.SATURATED_FAT]
+    val cholesterol: NutrientAmount? get() = this[StandardNutrient.CHOLESTEROL]
+    val carbohydrates: NutrientAmount? get() = this[StandardNutrient.CARBOHYDRATES]
+    val carbohydrateByDifference: NutrientAmount? get() = this[StandardNutrient.CARBOHYDRATE_BY_DIFFERENCE]
+    val sugars: NutrientAmount? get() = this[StandardNutrient.SUGARS]
+    val fiber: NutrientAmount? get() = this[StandardNutrient.FIBER]
+    val salt: NutrientAmount? get() = this[StandardNutrient.SALT]
+    val sodium: NutrientAmount? get() = this[StandardNutrient.SODIUM]
+    val alcohol: NutrientAmount? get() = this[StandardNutrient.ALCOHOL]
+    val calcium: NutrientAmount? get() = this[StandardNutrient.CALCIUM]
+    val iron: NutrientAmount? get() = this[StandardNutrient.IRON]
+    val magnesium: NutrientAmount? get() = this[StandardNutrient.MAGNESIUM]
+    val phosphorus: NutrientAmount? get() = this[StandardNutrient.PHOSPHORUS]
+    val potassium: NutrientAmount? get() = this[StandardNutrient.POTASSIUM]
+    val vitaminB12: NutrientAmount? get() = this[StandardNutrient.VITAMIN_B12]
+    val vitaminC: NutrientAmount? get() = this[StandardNutrient.VITAMIN_C]
 }
 
 @Serializable
-data class Nutrition(val sets: List<NutritionSet>)
+data class Nutrition(val sets: List<NutritionSet>) {
+    val per100g: NutritionSet?
+        get() = preferred { it.basis == NutritionBasis.STANDARD_AMOUNT && it.amount == 100.0 && it.unit == MeasurementUnit.GRAM }
+
+    val per100ml: NutritionSet?
+        get() = preferred { it.basis == NutritionBasis.STANDARD_AMOUNT && it.amount == 100.0 && it.unit == MeasurementUnit.MILLILITER }
+
+    val perServing: NutritionSet?
+        get() = preferred { it.basis == NutritionBasis.SERVING }
+
+    fun serving(id: String): NutritionSet? =
+        preferred { it.basis == NutritionBasis.SERVING && it.servingId == id }
+
+    private inline fun preferred(matches: (NutritionSet) -> Boolean): NutritionSet? {
+        var first: NutritionSet? = null
+        for (set in sets) {
+            if (!matches(set)) continue
+            if (set.providerRecommended) return set
+            if (first == null) first = set
+        }
+        return first
+    }
+}

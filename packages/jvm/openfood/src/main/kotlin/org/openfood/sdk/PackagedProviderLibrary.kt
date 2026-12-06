@@ -16,7 +16,9 @@ class PackagedProviderLibrary(private val libraryName: String, private val resou
         } else {
             val fileName = System.mapLibraryName(libraryName)
             try {
-                Native.extractFromResourcePath("/${Platform.RESOURCE_PREFIX}/$fileName", resourceOwner.classLoader).absolutePath
+                Native.extractFromResourcePath("/${Platform.RESOURCE_PREFIX}/$fileName", resourceOwner.classLoader)
+                    .also { it.deleteOnExit() }
+                    .absolutePath
             } catch (_: IOException) {
                 throw SDKException(ErrorCode.PROVIDER_UNAVAILABLE)
             }

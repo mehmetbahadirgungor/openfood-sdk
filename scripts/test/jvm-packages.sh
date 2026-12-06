@@ -23,8 +23,9 @@ dependency_plugin=org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-c
 for artifact in openfood-jvm openfood-off-jvm openfood-usda-jvm; do
     archive="$archives/$artifact-$version.jar"
     entries=$(unzip -Z1 "$archive")
-    rg -qx 'META-INF/LICENSE-MIT' <<< "$entries"
-    rg -qx 'META-INF/LICENSE-APACHE' <<< "$entries"
+    package=${artifact%-jvm}
+    rg -qx "META-INF/$package/LICENSE-MIT" <<< "$entries"
+    rg -qx "META-INF/$package/LICENSE-APACHE" <<< "$entries"
     "$mvn" -B -q -Dmaven.repo.local="$repository" "$install_plugin" \
         -Dfile="$archive" -DpomFile="$archives/$artifact-$version.pom"
 done

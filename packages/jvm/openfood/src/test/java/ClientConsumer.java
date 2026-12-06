@@ -1,5 +1,6 @@
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
@@ -8,10 +9,19 @@ import org.openfood.sdk.BatchItem;
 import org.openfood.sdk.BatchItemOutcome;
 import org.openfood.sdk.ClientLifecycle;
 import org.openfood.sdk.ErrorCode;
+import org.openfood.sdk.FallbackConfig;
+import org.openfood.sdk.FallbackTrigger;
 import org.openfood.sdk.Food;
 import org.openfood.sdk.FoodIdentity;
 import org.openfood.sdk.JavaFoodProvider;
 import org.openfood.sdk.JavaOpenFoodClient;
+import org.openfood.sdk.MeasurementUnit;
+import org.openfood.sdk.NutrientAmount;
+import org.openfood.sdk.Nutrition;
+import org.openfood.sdk.NutritionBasis;
+import org.openfood.sdk.NutritionSet;
+import org.openfood.sdk.OpenFoodJson;
+import org.openfood.sdk.PreparationState;
 import org.openfood.sdk.ProviderCapabilities;
 import org.openfood.sdk.ProviderBarcodeResult;
 import org.openfood.sdk.ProviderContext;
@@ -46,6 +56,7 @@ public final class ClientConsumer {
         @Override
         public CompletionStage<ProviderSearchPage> search(ProviderSearchRequest request, ProviderContext context) {
             if (request.getQuery().equals("hold")) {
+                context.getCancellation().whenCancelled().thenRun(() -> stopped.complete(null));
                 entered.complete(null);
                 return waiting;
             }
@@ -130,6 +141,17 @@ public final class ClientConsumer {
         } catch (ExecutionException error) {
             check(error.getCause() instanceof SDKException failure && failure.getCode() == ErrorCode.CLIENT_CLOSED, "closed error code");
         }
+        var sampleSet = new NutritionSet(
+                Map.of("protein", new NutrientAmount(4.0, MeasurementUnit.GRAM)),
+                100.0, MeasurementUnit.GRAM, NutritionBasis.STANDARD_AMOUNT, PreparationState.AsSold.INSTANCE, null, null, false);
+        var sampleNutrition = new Nutrition(List.of(sampleSet));
+        check(sampleNutrition.getPer100g().getProtein().getValue() == 4.0, "Java nutrition per100g accessor");
+        var sampleFood = new Food(new FoodIdentity("pantry", "j1"), "Java oats", new Provenance("2026-01-01T00:00:00Z"));
+        check(OpenFoodJson.decodeFood(OpenFoodJson.encodeFood(sampleFood)).equals(sampleFood), "Java public JSON round trip");
+        var fallbackOpts = new QueryOptions.Builder()
+                .fallback(new FallbackConfig(true, List.of("pantry"), java.util.Set.of(FallbackTrigger.TIMEOUT), 1L))
+                .build();
+        check(fallbackOpts.getFallback().getEnabled(), "Java QueryOptions fallback builder");
         System.out.println("PASS OpenFood typed Java client");
     }
 

@@ -21,6 +21,33 @@ class OpenFoodClient @JvmOverloads constructor(configuration: ClientConfiguratio
     private val closeLock = Any()
     private var closeSignal: CompletableDeferred<Unit>? = null
 
+    @JvmOverloads
+    constructor(
+        configuration: ClientConfiguration? = null,
+        providers: List<FoodProvider>,
+        ranker: Ranker? = null,
+    ) : this(configuration, ranker) {
+        val registered = mutableListOf<String>()
+        try {
+            for (provider in providers) {
+                register(provider)
+                registered.add(provider.id)
+            }
+        } catch (error: Throwable) {
+            for (id in registered.asReversed()) {
+                runCatching { removeProvider(id) }
+            }
+            destroyImmediately()
+            throw error
+        }
+    }
+
+    internal fun destroyImmediately() {
+        if (destroyed.compareAndSet(false, true)) {
+            runCatching { native.destroy() }
+        }
+    }
+
     val lifecycle: ClientLifecycle
         get() = if (destroyed.get()) {
             ClientLifecycle.CLOSED

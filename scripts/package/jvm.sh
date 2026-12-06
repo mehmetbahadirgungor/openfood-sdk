@@ -157,8 +157,8 @@ pack() {
         cp -- LICENSE-MIT LICENSE-APACHE "$destination/classes/META-INF/$name/"
         android_archive "$name" "$rust_library" "$destination" "$artifact"
     else
-        mkdir -p "$destination/classes/META-INF"
-        cp -- LICENSE-MIT LICENSE-APACHE "$destination/classes/META-INF/"
+        mkdir -p "$destination/classes/META-INF/$name"
+        cp -- LICENSE-MIT LICENSE-APACHE "$destination/classes/META-INF/$name/"
         mkdir -p "$destination/classes/$resource"
         cp -- "$target/release/${prefix}${rust_library}.$suffix" "$destination/classes/$resource/"
         "$jar" --create --file "$artifact" -C "$destination/classes" .

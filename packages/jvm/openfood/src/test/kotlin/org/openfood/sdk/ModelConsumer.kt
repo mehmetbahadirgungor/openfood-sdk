@@ -13,9 +13,19 @@ fun main(args: Array<String>) {
     check(fixture.gtin == "00036000291452" && fixture.identity.externalId == "000123")
     check(fixture.provenance.retrievedAt == "2026-01-02T03:04:05.125Z" && fixture.provenance.license == "CC0-1.0")
     check(fixture.foodType == FoodType.BRANDED && fixture.localization?.variants?.get("fr")?.name == "Boisson à l’avoine")
-    val sets = checkNotNull(fixture.nutrition).sets
+    val nutrition = checkNotNull(fixture.nutrition)
+    val sets = nutrition.sets
     check(sets.size == 3 && sets[0].unit == MeasurementUnit.GRAM && sets[1].unit == MeasurementUnit.MILLILITER)
-    check(sets[0][StandardNutrient.PROTEIN]?.value == 0.0 && sets[0][StandardNutrient.SODIUM] == null)
+    check(nutrition.per100g?.unit == MeasurementUnit.GRAM && nutrition.per100g?.calcium?.value == 8.0)
+    check(nutrition.per100ml?.unit == MeasurementUnit.MILLILITER && nutrition.per100ml?.protein?.value == 51.248178375505404)
+    check(nutrition.perServing?.servingId == "glass" && nutrition.serving("glass")?.basis == NutritionBasis.SERVING)
+    check(nutrition.serving("missing") == null)
+    val preferred = Nutrition(listOf(
+        NutritionSet(mapOf("protein" to NutrientAmount(1.0, MeasurementUnit.GRAM)), amount = 100.0, unit = MeasurementUnit.GRAM, basis = NutritionBasis.STANDARD_AMOUNT),
+        NutritionSet(mapOf("protein" to NutrientAmount(2.0, MeasurementUnit.GRAM)), amount = 100.0, unit = MeasurementUnit.GRAM, basis = NutritionBasis.STANDARD_AMOUNT, providerRecommended = true),
+    ))
+    check(preferred.per100g?.protein?.value == 2.0)
+    check(sets[0][StandardNutrient.PROTEIN]?.value == 0.0 && sets[0].protein?.value == 0.0 && sets[0][StandardNutrient.SODIUM] == null)
     check(sets[2]["fixture:unmapped"]?.unit == MeasurementUnit.INTERNATIONAL_UNIT)
     check(sets[2]["fixture:unmapped"]?.kind == NutrientValueKind.UNKNOWN)
     check(sets[2].preparation == PreparationState.Unknown && !sets[2].providerRecommended)
@@ -64,5 +74,20 @@ fun main(args: Array<String>) {
     )))
     val batchPacket = wireJson.encodeToString(batch)
     check(batchPacket.contains("\"status\":\"failed\"") && wireJson.decodeFromString<BatchItem>(batchPacket) == batch)
+
+    // Parity: OpenFoodJson public codecs, negative nutrient rejection, unknown enum fallback, FallbackConfig, SDKException message.
+    check(OpenFoodJson.decodeFood(OpenFoodJson.encodeFood(fixture)) == fixture)
+    val unknownSet = OpenFoodJson.decodeNutrition(
+        """{"sets":[{"basis":"future_basis","nutrients":{"protein":{"value":-0.0,"unit":"g","kind":"future_kind"}}}]}"""
+    ).sets.single()
+    check(unknownSet.basis == NutritionBasis.UNKNOWN && unknownSet.protein?.kind == NutrientValueKind.UNKNOWN)
+    check(java.lang.Double.doubleToRawLongBits(unknownSet.protein!!.value) == java.lang.Double.doubleToRawLongBits(0.0))
+    check(runCatching { NutrientAmount(-1.0, MeasurementUnit.GRAM) }.exceptionOrNull() is IllegalArgumentException)
+    check(runCatching { OpenFoodJson.decodeNutrition("""{"sets":[{"nutrients":{"protein":{"value":-1,"unit":"g"}}}]}""") }.exceptionOrNull() is SDKException)
+    val fallbackOpts = QueryOptions.Builder().fallback(
+        FallbackConfig(enabled = true, providers = listOf("usda"), triggers = setOf(FallbackTrigger.TIMEOUT, FallbackTrigger.PROVIDER_UNAVAILABLE), maxAttempts = 2)
+    ).build()
+    check(OpenFoodJson.decodeQueryOptions(OpenFoodJson.encodeQueryOptions(fallbackOpts)) == fallbackOpts)
+    check(SDKException(ErrorCode.INVALID_REQUEST, ErrorDetails(invalidRequest = InvalidRequestReason.EMPTY_QUERY)).message == "OpenFood invalid_request (empty_query)")
     println("PASS OpenFood Kotlin common models")
 }

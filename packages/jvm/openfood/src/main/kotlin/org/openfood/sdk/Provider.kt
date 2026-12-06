@@ -1,7 +1,12 @@
 package org.openfood.sdk
 
 import java.math.BigInteger
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import org.openfood.sdk.internal.bridge.Cancellation
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -65,8 +70,14 @@ data class FoodProjection(
 )
 
 /** A cancellation signal scoped to the provider or ranking callback. */
-class RequestCancellation internal constructor(private val token: Cancellation) {
+class RequestCancellation internal constructor(
+    private val token: Cancellation,
+    private val scope: CoroutineScope? = null,
+) {
     private val finished = AtomicBoolean()
+    private val watcherLock = Any()
+    private var watcherFuture: CompletableFuture<Void?>? = null
+    private var watcherJob: Job? = null
 
     val isCancelled: Boolean get() = finished.get() || try {
         token.isCancelled()
@@ -88,8 +99,37 @@ class RequestCancellation internal constructor(private val token: Cancellation) 
         }
     }
 
-    internal fun finish() {
+    fun whenCancelled(): CompletableFuture<Void?> {
+        synchronized(watcherLock) {
+            watcherFuture?.let { return it }
+            val future = CompletableFuture<Void?>()
+            watcherFuture = future
+            val watchScope = scope
+            if (isCancelled || watchScope == null) {
+                future.complete(null)
+                return future
+            }
+            watcherJob = watchScope.launch {
+                try {
+                    awaitCancellation()
+                } finally {
+                    future.complete(null)
+                }
+            }
+            return future
+        }
+    }
+
+    internal suspend fun finish() {
         finished.set(true)
+        val job: Job?
+        val future: CompletableFuture<Void?>?
+        synchronized(watcherLock) {
+            job = watcherJob
+            future = watcherFuture
+        }
+        job?.cancelAndJoin()
+        future?.complete(null)
         token.destroy()
     }
 }

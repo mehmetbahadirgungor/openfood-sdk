@@ -47,6 +47,25 @@ enum class LanguageFallback {
 }
 
 @Serializable
+enum class FallbackTrigger {
+    @SerialName("network") NETWORK,
+    @SerialName("timeout") TIMEOUT,
+    @SerialName("rate_limit") RATE_LIMIT,
+    @SerialName("provider_unavailable") PROVIDER_UNAVAILABLE,
+    @SerialName("authentication") AUTHENTICATION,
+    @SerialName("unsupported_operation") UNSUPPORTED_OPERATION,
+    @SerialName("parse") PARSE,
+}
+
+@Serializable
+data class FallbackConfig @JvmOverloads constructor(
+    val enabled: Boolean = false,
+    val providers: List<String>? = null,
+    val triggers: Set<FallbackTrigger>? = null,
+    @SerialName("max_attempts") val maxAttempts: Long? = null,
+)
+
+@Serializable
 data class SearchFilters @JvmOverloads constructor(
     val brand: String? = null,
     val category: String? = null,
@@ -72,6 +91,7 @@ data class QueryOptions(
     @SerialName("provider_priorities") val providerPriorities: Map<String, Int>? = null,
     val deduplicate: Boolean? = null,
     @SerialName("bypass_cache") val bypassCache: Boolean? = null,
+    val fallback: FallbackConfig? = null,
 ) {
     class Builder {
         private var options = QueryOptions()
@@ -92,6 +112,7 @@ data class QueryOptions(
         fun providerPriorities(value: Map<String, Int>) = apply { options = options.copy(providerPriorities = value) }
         fun deduplicate(value: Boolean) = apply { options = options.copy(deduplicate = value) }
         fun bypassCache(value: Boolean) = apply { options = options.copy(bypassCache = value) }
+        fun fallback(value: FallbackConfig) = apply { options = options.copy(fallback = value) }
         fun build(): QueryOptions = options
     }
 }

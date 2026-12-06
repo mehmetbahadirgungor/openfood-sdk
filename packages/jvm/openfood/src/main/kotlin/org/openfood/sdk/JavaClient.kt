@@ -21,6 +21,28 @@ class JavaOpenFoodClient @JvmOverloads constructor(configuration: ClientConfigur
         it.score(candidates, query, cancellation).await()
     } })
 
+    @JvmOverloads
+    constructor(
+        configuration: ClientConfiguration? = null,
+        providers: List<JavaFoodProvider>,
+        ranker: JavaRanker? = null,
+    ) : this(configuration, ranker) {
+        val registered = mutableListOf<String>()
+        try {
+            for (provider in providers) {
+                register(provider)
+                registered.add(provider.id)
+            }
+        } catch (error: Throwable) {
+            for (id in registered.asReversed()) {
+                runCatching { removeProvider(id) }
+            }
+            client.destroyImmediately()
+            scope.cancel()
+            throw error
+        }
+    }
+
     val lifecycle: ClientLifecycle get() = client.lifecycle
 
     fun closeAsync(): CompletableFuture<Void?> {
