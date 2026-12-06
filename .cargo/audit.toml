@@ -1,0 +1,4 @@
+[advisories]
+# basic-toml 0.1.10 is pulled only at bindgen build time via uniffi_bindgen -> askama_derive
+# (not compiled into runtime binaries or publishable Rust crates). Remove once uniffi upgrades.
+ignore = ["RUSTSEC-2026-0374"]

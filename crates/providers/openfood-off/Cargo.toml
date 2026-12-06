@@ -3,7 +3,13 @@ name = "openfood-off"
 description = "Open Food Facts provider for OpenFood SDK"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
 exclude = ["tests/"]
 
 [dependencies]
@@ -15,7 +21,7 @@ serde_json.workspace = true
 url.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-js-sys = "=0.3.107"
+js-sys = "0.3.107"
 
 [dev-dependencies]
 futures.workspace = true

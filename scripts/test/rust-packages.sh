@@ -26,7 +26,15 @@ cargo package --locked --workspace --exclude openfood-provider-live-checks \
     --exclude openfood-provider-wire --allow-dirty
 
 for crate in openfood openfood-core openfood-provider openfood-types openfood-off openfood-usda; do
-    tar -xzf "$CARGO_TARGET_DIR/package/$crate-$version.crate" -C "$package_test"
+    archive="$CARGO_TARGET_DIR/package/$crate-$version.crate"
+    entries=$(tar -tzf "$archive")
+    for required in LICENSE-MIT LICENSE-APACHE README.md; do
+        if ! grep -Fxq "$crate-$version/$required" <<< "$entries"; then
+            printf 'Missing %s in %s\n' "$required" "$archive" >&2
+            exit 1
+        fi
+    done
+    tar -xzf "$archive" -C "$package_test"
 done
 
 mkdir "$package_test/src" "$package_test/tests"
@@ -61,7 +69,7 @@ openfood-provider = { path = "openfood-provider-$version" }
 openfood-types = { path = "openfood-types-$version" }
 openfood-off = { path = "openfood-off-$version" }
 openfood-usda = { path = "openfood-usda-$version" }
-tokio = { version = "=1.54.1", default-features = false, features = ["net", "rt", "time"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "time"] }
 EOF
 
 cargo test --offline --manifest-path "$package_test/Cargo.toml" --test providers \

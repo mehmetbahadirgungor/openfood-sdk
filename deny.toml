@@ -1,0 +1,44 @@
+[graph]
+all-features = false
+no-default-features = false
+
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0374", reason = "basic-toml 0.1.10 is a build-time-only transitive dependency of uniffi_bindgen -> askama_derive used only by openfood-bindgen; not compiled into runtime libraries or publishable crates. Remove once uniffi upgrades askama." },
+]
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD",
+    "Unicode-3.0",
+    "Zlib",
+    "CDLA-Permissive-2.0",
+    "Unlicense",
+    # MPL-2.0 applies only to uniffi* in bindings/uniffi (Swift/Kotlin prebuilt bridges);
+    # the 6 publishable Rust crates use strictly permissive dependencies.
+    "MPL-2.0",
+]
+
+[[licenses.clarify]]
+name = "allo-isolate"
+expression = "Apache-2.0"
+license-files = [
+    { path = "LICENSE", hash = 0x7b5d04bc },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

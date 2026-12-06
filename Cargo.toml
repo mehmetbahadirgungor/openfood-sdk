@@ -30,7 +30,12 @@ exclude = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/mehmetbahadirgungor/openfood-sdk"
+homepage = "https://github.com/mehmetbahadirgungor/openfood-sdk"
+keywords = ["nutrition", "food", "barcode", "gtin", "sdk"]
+categories = ["api-bindings", "data-structures"]
 
 [workspace.dependencies]
 async-trait = "0.1.89"

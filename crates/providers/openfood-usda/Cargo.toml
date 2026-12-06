@@ -3,7 +3,13 @@ name = "openfood-usda"
 description = "USDA FoodData Central provider for the OpenFood SDK"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
 exclude = ["/tests"]
 
 [dependencies]

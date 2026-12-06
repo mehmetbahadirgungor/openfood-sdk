@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Generate or verify deterministic THIRD_PARTY_NOTICES.txt from locked workspace metadata."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_OUTPUT = ROOT / "THIRD_PARTY_NOTICES.txt"
+
+CLARIFIED_LICENSES = {
+    "allo-isolate": "Apache-2.0 (per upstream LICENSE)",
+}
+
+NON_RUST_RUNTIMES = [
+    ("Dart / Flutter", [
+        ("flutter_rust_bridge", "2.13.0", "MIT", "https://github.com/fzyzcjy/flutter_rust_bridge"),
+        ("test", "1.31.1 (dev-only)", "BSD-3-Clause", "https://github.com/dart-lang/tools"),
+    ]),
+    ("Python", [
+        ("maturin", "1.10.2 (build-only)", "MIT OR Apache-2.0", "https://github.com/PyO3/maturin"),
+        ("setuptools", "80.9.0 (build-only)", "MIT", "https://github.com/pypa/setuptools"),
+    ]),
+    ("Kotlin / Java / Android", [
+        ("org.jetbrains.kotlin:kotlin-stdlib", "2.2.21", "Apache-2.0", "https://kotlinlang.org/"),
+        ("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm", "1.8.0", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
+        ("org.jetbrains.kotlinx:kotlinx-serialization-json-jvm", "1.9.0", "Apache-2.0", "https://github.com/Kotlin/kotlinx.serialization"),
+        ("net.java.dev.jna:jna", "5.17.0", "LGPL-2.1-or-later OR Apache-2.0 (dual-licensed; consumed under Apache-2.0)", "https://github.com/java-native-access/jna"),
+    ]),
+]
+
+
+def render_notices() -> str:
+    metadata = json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--format-version", "1"],
+            cwd=ROOT,
+            text=True,
+        )
+    )
+    workspace_ids = set(metadata["workspace_members"])
+    crates: dict[tuple[str, str], tuple[str, str]] = {}
+    for pkg in metadata["packages"]:
+        if pkg["id"] in workspace_ids:
+            continue
+        name = pkg["name"]
+        version = pkg["version"]
+        lic = CLARIFIED_LICENSES.get(name) or pkg.get("license") or pkg.get("license_file") or "UNKNOWN"
+        repo = pkg.get("repository") or pkg.get("homepage") or ""
+        crates[(name, version)] = (lic, repo)
+
+    lines = [
+        "OpenFood SDK — Third-Party Software Notices",
+        "===========================================",
+        "",
+        "This file summarizes third-party components used by OpenFood SDK source",
+        "packages and prebuilt native/WebAssembly artifacts.",
+        "",
+        "Notes on Binary & Weak-Copyleft Notices:",
+        "- `ring` incorporates portions derived from OpenSSL/BoringSSL and ISC-licensed",
+        "  cryptographic implementations; see upstream `ring` LICENSE in Rust crate metadata.",
+        "- `uniffi` crates (MPL-2.0) are used in prebuilt FFI bridges (`bindings/uniffi`)",
+        "  for Swift and Kotlin/Java artifacts, and are NOT dependencies of the 6",
+        "  publishable Rust crates (`openfood`, `openfood-types`, `openfood-core`,",
+        "  `openfood-provider`, `openfood-off`, `openfood-usda`). Upstream source:",
+        "  https://github.com/mozilla/uniffi-rs",
+        "- Official food data sources (Open Food Facts ODbL, USDA FoodData Central CC0-1.0)",
+        "  retain their own terms; see docs/security-license-compliance.md.",
+        "",
+        f"1. Locked Rust Crate Dependencies ({len(crates)} packages from Cargo.lock)",
+        "-----------------------------------------------------------------------",
+    ]
+    for (name, version), (lic, repo) in sorted(crates.items()):
+        entry = f"- {name} {version} — {lic}"
+        if repo:
+            entry += f" ({repo})"
+        lines.append(entry)
+
+    lines.extend(["", "2. Language Runtime / Packaging Dependencies", "--------------------------------------------"])
+    for ecosystem, deps in NON_RUST_RUNTIMES:
+        lines.append(f"[{ecosystem}]")
+        for name, version, lic, url in deps:
+            lines.append(f"- {name} {version} — {lic} ({url})")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--check", action="store_true", help="Verify output matches generated notices.")
+    args = parser.parse_args()
+
+    rendered = render_notices()
+    output_path = args.output if args.output.is_absolute() else (ROOT / args.output)
+    if args.check:
+        if not output_path.is_file():
+            print(f"Missing third-party notices file: {output_path}", file=sys.stderr)
+            return 1
+        existing = output_path.read_text(encoding="utf-8")
+        if existing != rendered:
+            print(f"Stale third-party notices in {output_path}; run scripts/package/third-party-notices.py", file=sys.stderr)
+            return 1
+        print(f"Verified {output_path} matches Cargo.lock cleanly.")
+        return 0
+
+    output_path.write_text(rendered, encoding="utf-8")
+    print(f"Wrote {output_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
