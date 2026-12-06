@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "description": "USDA FoodData Central provider for the OpenFood SDK",
   "license": "MIT OR Apache-2.0",
+  "homepage": "https://github.com/openfood-sdk/openfood-sdk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/openfood-sdk/openfood-sdk.git",
+    "directory": "packages/javascript/openfood-usda"
+  },
+  "bugs": { "url": "https://github.com/openfood-sdk/openfood-sdk/issues" },
   "type": "module",
   "engines": { "node": ">=22" },
   "peerDependencies": { "openfood": ">=0.1.0 <0.2.0" },
@@ -14,5 +21,5 @@
     },
     "./browser": { "types": "./browser.d.mts", "default": "./browser.mjs" }
   },
-  "files": ["native", "wasm", "node.mjs", "node.d.mts", "browser.mjs", "browser.d.mts", "LICENSE-MIT", "LICENSE-APACHE"]
+  "files": ["native", "wasm", "node.mjs", "node.d.mts", "browser.mjs", "browser.d.mts", "LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.txt"]
 }

@@ -61,7 +61,8 @@ archive() {
     mkdir -p "$stage/lib/src/native/linux_x64"
     cp -R "$root/packages/dart/$name/lib/." "$stage/lib/"
     cp "$root/packages/dart/$name/README.md" "$root/packages/dart/$name/pubspec.yaml" \
-        "$root/LICENSE-APACHE" "$root/LICENSE-MIT" "$stage/"
+        "$root/packages/dart/$name/LICENSE" "$root/packages/dart/$name/CHANGELOG.md" \
+        "$root/LICENSE-APACHE" "$root/LICENSE-MIT" "$root/THIRD_PARTY_NOTICES.txt" "$stage/"
     cp "$target/release/lib$stem.so" "$stage/lib/src/native/linux_x64/"
     if [[ $web == true ]]; then
         mkdir -p "$stage/web"
@@ -135,6 +136,13 @@ for name in openfood openfood_off openfood_usda; do
         cat "$work/registry.log" >&2
         exit 1
     fi
+    archive_listing=$(tar -tzf "$work/archives/$name.tar.gz")
+    for required in LICENSE CHANGELOG.md THIRD_PARTY_NOTICES.txt LICENSE-APACHE LICENSE-MIT pubspec.yaml; do
+        if ! grep -Fq "./$required" <<<"$archive_listing"; then
+            printf 'Dart archive %s is missing %s\n' "$name" "$required" >&2
+            exit 1
+        fi
+    done
 done
 
 bundle="$work/bundle"

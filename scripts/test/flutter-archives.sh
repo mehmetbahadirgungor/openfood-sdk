@@ -71,8 +71,12 @@ PY
     OPENFOOD_DART_LIBRARY="${native_libraries[0]}" OPENFOOD_OFF_LIBRARY="${native_libraries[1]}" \
         OPENFOOD_USDA_LIBRARY="${native_libraries[2]}" "$flutter_bin" test --no-pub
     "$flutter_bin" build linux --release --no-pub
-    mkdir -p build/linux/x64/release/bundle/lib/openfood/linux_x64
-    cp "$work/bundle/lib/openfood/linux_x64/"*.so build/linux/x64/release/bundle/lib/openfood/linux_x64/
+    for lib_name in libopenfood_dart_bridge.so libopenfood_off_native.so libopenfood_usda_native.so; do
+        if [[ ! -f "build/linux/x64/release/bundle/lib/$lib_name" ]]; then
+            printf 'Flutter Linux bundle missing automatically installed native library: %s\n' "$lib_name" >&2
+            exit 1
+        fi
+    done
     "$flutter_bin" build web --release --no-web-resources-cdn --no-pub --target lib/flutter_web.dart
 )
 

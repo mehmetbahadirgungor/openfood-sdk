@@ -4,9 +4,8 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.util.Log;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -34,8 +33,13 @@ public final class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 File fixture = new File(getFilesDir(), "food.json");
-                try (var data = getAssets().open("food.json")) {
-                    Files.copy(data, fixture.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                try (var data = getAssets().open("food.json");
+                     var out = new FileOutputStream(fixture)) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = data.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
                 }
                 ClientConsumerKt.main(new String[] {fixture.getAbsolutePath()});
                 javaConsumer();

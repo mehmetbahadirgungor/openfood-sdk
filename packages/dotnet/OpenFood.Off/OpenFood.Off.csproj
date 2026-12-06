@@ -8,11 +8,16 @@
     <Version>0.1.0</Version>
     <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
     <Description>Open Food Facts for the OpenFood .NET SDK.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <PackageProjectUrl>https://github.com/openfood-sdk/openfood-sdk</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/openfood-sdk/openfood-sdk</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
-  <ItemGroup Condition="'$(OpenFoodNativeLibrary)' == ''">
+  <ItemGroup Condition="'$(OpenFoodNativeLibrary)' == '' and '$(OpenFoodNativeDir)' == ''">
     <ProjectReference Include="../OpenFood/OpenFood.csproj" />
   </ItemGroup>
-  <ItemGroup Condition="'$(OpenFoodNativeLibrary)' != ''">
-    <PackageReference Include="OpenFood" Version="[0.1.0]" />
+  <ItemGroup Condition="'$(OpenFoodNativeLibrary)' != '' or '$(OpenFoodNativeDir)' != ''">
+    <PackageReference Include="OpenFood" Version="[0.1.0, 0.2.0)" />
   </ItemGroup>
 </Project>

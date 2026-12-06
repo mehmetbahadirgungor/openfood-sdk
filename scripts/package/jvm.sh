@@ -87,10 +87,19 @@ write_pom() {
   <version>$version</version>
   <packaging>$packaging</packaging>
   <name>$description</name>
+  <description>$description</description>
+  <url>https://github.com/openfood-sdk/openfood-sdk</url>
   <licenses>
     <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
     <license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license>
   </licenses>
+  <developers>
+    <developer><id>openfood</id><name>OpenFood SDK contributors</name></developer>
+  </developers>
+  <scm>
+    <url>https://github.com/openfood-sdk/openfood-sdk</url>
+    <connection>scm:git:https://github.com/openfood-sdk/openfood-sdk.git</connection>
+  </scm>
   <dependencies>
 POM
     if [[ $core == yes ]]; then
@@ -126,7 +135,15 @@ android_archive() {
     done
     if [[ $name == openfood ]]; then
         permission='<uses-permission android:name="android.permission.INTERNET" />'
-        printf '%s\n' '-keep class org.openfood.sdk.internal.bridge.** { *; }' > "$destination/archive/proguard.txt"
+        cat > "$destination/archive/proguard.txt" <<'PROGUARD'
+-keep class org.openfood.sdk.internal.bridge.** { *; }
+-keep class org.openfood.sdk.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.Library { *; }
+-keep class * implements com.sun.jna.Callback { *; }
+-keepclassmembers class * extends com.sun.jna.Structure { *; }
+-dontwarn java.awt.**
+PROGUARD
     else
         manifest_package+=".${name#openfood-}"
     fi
@@ -154,19 +171,36 @@ pack() {
         -Xplugin="$SERIALIZATION_PLUGIN" -d "$destination/classes"
     if [[ $platform == android ]]; then
         mkdir -p "$destination/classes/META-INF/$name"
-        cp -- LICENSE-MIT LICENSE-APACHE "$destination/classes/META-INF/$name/"
+        cp -- LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$destination/classes/META-INF/$name/"
         android_archive "$name" "$rust_library" "$destination" "$artifact"
     else
         mkdir -p "$destination/classes/META-INF/$name"
-        cp -- LICENSE-MIT LICENSE-APACHE "$destination/classes/META-INF/$name/"
+        cp -- LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$destination/classes/META-INF/$name/"
+        if [[ -n ${OPENFOOD_JVM_NATIVES_DIR:-} && -d "$OPENFOOD_JVM_NATIVES_DIR/$name" ]]; then
+            cp -R -- "$OPENFOOD_JVM_NATIVES_DIR/$name/." "$destination/classes/"
+        fi
         mkdir -p "$destination/classes/$resource"
         cp -- "$target/release/${prefix}${rust_library}.$suffix" "$destination/classes/$resource/"
         "$jar" --create --file "$artifact" -C "$destination/classes" .
     fi
+    mkdir -p "$destination/sources-stage" "$destination/javadoc-stage"
+    cp -R -- "$root/packages/jvm/$name/src/main/kotlin/." "$destination/sources-stage/"
+    if [[ $name == openfood ]]; then
+        cp -R -- "$generated/." "$destination/sources-stage/"
+    fi
+    "$jar" --create --file "$output/$name-$platform-$version-sources.jar" -C "$destination/sources-stage" .
+    printf 'API documentation for %s is published at https://github.com/openfood-sdk/openfood-sdk\n' "$name-$platform" \
+        > "$destination/javadoc-stage/README.txt"
+    "$jar" --create --file "$output/$name-$platform-$version-javadoc.jar" -C "$destination/javadoc-stage" .
     write_pom "$name" "$description" "$core"
     printf '%s\n' "$artifact"
 }
 
-pack openfood openfood_uniffi 'OpenFood SDK for Kotlin and Java'
-pack openfood-off openfood_off_native 'Open Food Facts for the OpenFood JVM SDK'
-pack openfood-usda openfood_usda_native 'USDA FoodData Central for the OpenFood JVM SDK'
+if [[ $platform == android ]]; then
+    target_label=Android
+else
+    target_label=JVM
+fi
+pack openfood openfood_uniffi "OpenFood SDK for $target_label"
+pack openfood-off openfood_off_native "Open Food Facts for the OpenFood $target_label SDK"
+pack openfood-usda openfood_usda_native "USDA FoodData Central for the OpenFood $target_label SDK"

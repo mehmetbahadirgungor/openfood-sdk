@@ -1,6 +1,14 @@
 name: openfood_usda
 description: USDA FoodData Central provider for the OpenFood SDK on native Dart and Flutter.
 version: 0.1.0
+repository: https://github.com/openfood-sdk/openfood-sdk
+homepage: https://github.com/openfood-sdk/openfood-sdk
+issue_tracker: https://github.com/openfood-sdk/openfood-sdk/issues
+topics:
+  - nutrition
+  - food
+  - usda
+  - sdk
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:

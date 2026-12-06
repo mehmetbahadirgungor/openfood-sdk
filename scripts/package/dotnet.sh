@@ -30,10 +30,15 @@ cargo build --locked --release -p openfood-csharp -p openfood-off-native -p open
 target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
 pack() {
     local package=$1 library=$2
+    local native_props=()
+    if [[ -n ${OPENFOOD_DOTNET_NATIVES_DIR:-} && -d "$OPENFOOD_DOTNET_NATIVES_DIR/$package" ]]; then
+        native_props+=(-p:OpenFoodNativeDir="$OPENFOOD_DOTNET_NATIVES_DIR/$package")
+    else
+        native_props+=(-p:OpenFoodNativeRid="$os-$arch" -p:OpenFoodNativeLibrary="$target/release/$prefix$library.$suffix")
+    fi
     "$dotnet" pack "packages/dotnet/$package/$package.csproj" --configuration Release \
         --artifacts-path "$work/artifacts" --output "$output" \
-        -p:RestoreSources="$output" -p:OpenFoodNativeRid="$os-$arch" \
-        -p:OpenFoodNativeLibrary="$target/release/$prefix$library.$suffix"
+        -p:RestoreSources="$output" "${native_props[@]}"
 }
 
 pack OpenFood openfood_csharp

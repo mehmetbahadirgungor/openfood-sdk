@@ -43,7 +43,7 @@ wheel, = Path(sys.argv[1]).glob('openfood-*.whl')
 with ZipFile(wheel) as archive:
     files = archive.namelist()
     assert any(path.startswith('openfood/_native.') and path.endswith('.so') for path in files)
-    assert all(any(path.endswith(license) for path in files) for license in ('LICENSE-MIT', 'LICENSE-APACHE'))
+    assert all(any(path.endswith(license) for path in files) for license in ('LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.txt'))
     assert all('__pycache__' not in path and not path.endswith('.pyc') for path in files)
 PY
 cargo build --locked --release -p openfood-off-native -p openfood-usda-native
@@ -116,7 +116,7 @@ for provider in ('off', 'usda'):
         assert requirements.get_all('Requires-Dist') == ['openfood<0.2,>=0.1']
         assert f'{module}/_native/lib{module}_native.so' in files
         assert f'{module}/py.typed' in files
-        assert all(any(path.endswith(license) for path in files) for license in ('LICENSE-MIT', 'LICENSE-APACHE'))
+        assert all(any(path.endswith(license) for path in files) for license in ('LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.txt'))
         assert all('__pycache__' not in path and not path.endswith('.pyc') for path in files)
         assert all(path.startswith((f'{module}/', f'{module}-', f'{module}.libs/')) for path in files)
 PY

@@ -12,10 +12,34 @@ export { NativeProvider };
 const require = createRequire(import.meta.url);
 let binding;
 
+function resolveNativeBinary() {
+  const relPaths = [];
+  const pkgPaths = [];
+  const target = `${process.platform}-${process.arch}`;
+  if (process.platform === "linux") {
+    const libc = process.report?.getReport?.()?.header?.glibcVersionRuntime ? "gnu" : "musl";
+    relPaths.push(`./native/${target}-${libc}/openfood.node`);
+    pkgPaths.push(`@openfood/openfood-${target}-${libc}/openfood.node`);
+  }
+  relPaths.push(`./native/${target}/openfood.node`);
+  pkgPaths.push(`@openfood/openfood-${target}/openfood.node`);
+  for (const rel of relPaths) {
+    if (existsSync(new URL(rel, import.meta.url))) return rel;
+  }
+  for (const pkgPath of pkgPaths) {
+    try {
+      return require.resolve(pkgPath);
+    } catch {
+      // Optional platform package not installed.
+    }
+  }
+  return null;
+}
+
 function nativeBinding() {
   if (binding === undefined) {
-    const binary = `./native/${process.platform}-${process.arch}/openfood.node`;
-    if (!existsSync(new URL(binary, import.meta.url))) throw new SdkError("unsupported_operation");
+    const binary = resolveNativeBinary();
+    if (binary === null) throw new SdkError("unsupported_operation");
     let loaded;
     try {
       loaded = require(binary);

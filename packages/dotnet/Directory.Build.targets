@@ -1,11 +1,20 @@
 <Project>
-  <PropertyGroup Condition="'$(OpenFoodNativeLibrary)' != ''">
+  <PropertyGroup Condition="'$(OpenFoodNativeLibrary)' != '' or '$(OpenFoodNativeDir)' != ''">
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup Condition="'$(OpenFoodNativeLibrary)' != ''">
     <None Include="$(OpenFoodNativeLibrary)" Pack="true" PackagePath="runtimes/$(OpenFoodNativeRid)/native/" />
-    <None Include="$(MSBuildThisFileDirectory)../../LICENSE-MIT;$(MSBuildThisFileDirectory)../../LICENSE-APACHE"
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenFoodNativeDir)' != ''">
+    <None Include="$(OpenFoodNativeDir)/**/*" Pack="true" PackagePath="runtimes/" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenFoodNativeLibrary)' != '' or '$(OpenFoodNativeDir)' != ''">
+    <None Include="$(MSBuildThisFileDirectory)../../LICENSE-MIT;$(MSBuildThisFileDirectory)../../LICENSE-APACHE;$(MSBuildThisFileDirectory)../../THIRD_PARTY_NOTICES.txt"
           Pack="true" PackagePath="licenses/" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <Target Name="VerifyOpenFoodNativeAssets" BeforeTargets="GenerateNuspec">
+    <Error Condition="'$(OpenFoodNativeLibrary)' == '' and '$(OpenFoodNativeDir)' == ''"
+           Text="OpenFood NuGet packages require -p:OpenFoodNativeLibrary=... or -p:OpenFoodNativeDir=..." />
+  </Target>
 </Project>

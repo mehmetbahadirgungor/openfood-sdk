@@ -9,13 +9,20 @@ Future<ExternalLibrary?> loadOpenFoodLibrary(String? path) async {
   final libraryPath =
       path ??
       await bundledNativeLibraryPath('openfood', 'openfood_dart_bridge');
-  return libraryPath == null ? null : ExternalLibrary.open(libraryPath);
+  if (libraryPath != null) {
+    return ExternalLibrary.open(libraryPath);
+  }
+  // Statically linked iOS targets embed symbols in the host binary.
+  if (Platform.isIOS) {
+    return ExternalLibrary.process(iKnowHowToUseIt: true);
+  }
+  return null;
 }
 
 Future<String?> bundledNativeLibraryPath(String package, String stem) async {
   final fileName = switch (Platform.operatingSystem) {
     'linux' || 'android' => 'lib$stem.so',
-    'macos' => 'lib$stem.dylib',
+    'macos' || 'ios' => 'lib$stem.dylib',
     'windows' => '$stem.dll',
     _ => null,
   };
@@ -28,10 +35,26 @@ Future<String?> bundledNativeLibraryPath(String package, String stem) async {
       await File.fromUri(resolved).exists()) {
     return resolved.toFilePath();
   }
-  // Standalone AOT executables do not carry the package URI resolver.
-  final executable = File(Platform.resolvedExecutable).parent.uri;
-  final bundled = executable.resolve('lib/openfood/$relative');
-  return await File.fromUri(bundled).exists() ? bundled.toFilePath() : null;
+  // Standalone AOT executables, Flutter desktop bundles, and Apple app bundles
+  // do not carry the Dart VM's package URI resolver.
+  final executableDir = File(Platform.resolvedExecutable).parent.uri;
+  final candidates = <Uri>[
+    executableDir.resolve('lib/openfood/$relative'),
+    executableDir.resolve('lib/$fileName'),
+    executableDir.resolve('lib/$relative'),
+    executableDir.resolve('../Frameworks/$stem.framework/$stem'),
+    executableDir.resolve('../Frameworks/$fileName'),
+  ];
+  for (final candidate in candidates) {
+    if (await File.fromUri(candidate).exists()) {
+      return candidate.toFilePath();
+    }
+  }
+  // Android APKs resolve libraries packaged in jniLibs via the dynamic linker.
+  if (Platform.isAndroid) {
+    return fileName;
+  }
+  return null;
 }
 
 Future<Uri?> _resolvePackageUri(Uri asset) async {

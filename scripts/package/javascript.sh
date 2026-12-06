@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+web=false
+if [[ ${1:-} == '--web' ]]; then
+    web=true
+    shift
+fi
+if [[ $# != 1 ]]; then
+    printf 'Usage: %s [--web] <new-output-directory>\n' "$0" >&2
+    exit 2
+fi
+
+tsc=$(command -v -- "${TSC:-tsc}")
+if [[ $("$tsc" --version) != 'Version 5.9.3' ]]; then
+    printf '%s\n' 'The JavaScript packager uses TypeScript 5.9.3.' >&2
+    exit 1
+fi
+mkdir -- "$1"
+output=$(cd -- "$1" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+case "$(uname -s)" in
+    Linux) prefix=lib; suffix=so ;;
+    Darwin) prefix=lib; suffix=dylib ;;
+    MINGW*|MSYS*|CYGWIN*) prefix=; suffix=dll ;;
+    *) printf '%s\n' 'Unsupported JavaScript packaging host.' >&2; exit 1 ;;
+esac
+platform=$(node -p '`${process.platform}-${process.arch}`')
+
+cargo build --locked --release -p openfood-javascript -p openfood-off-native -p openfood-usda-native
+target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
+
+if [[ $web == true ]]; then
+    bindgen=${WASM_BINDGEN:-wasm-bindgen}
+    if [[ $("$bindgen" --version) != 'wasm-bindgen 0.2.130' ]]; then
+        printf '%s\n' 'Browser WASM packaging requires wasm-bindgen 0.2.130.' >&2
+        exit 1
+    fi
+    cargo build --locked --release --target wasm32-unknown-unknown \
+        -p openfood-javascript -p openfood-off-web -p openfood-usda-web
+fi
+
+for name in openfood openfood-off openfood-usda; do
+    stage="$work/staging/$name"
+    mkdir -p "$stage/native/$platform"
+    cp "packages/javascript/$name/"{package.json,node.mjs,node.d.mts,README.md} "$stage/"
+    if [[ -f "packages/javascript/$name/options.d.mts" ]]; then
+        cp "packages/javascript/$name/options.d.mts" "$stage/"
+    fi
+    cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$stage/"
+    if [[ -n ${OPENFOOD_JS_NATIVES_DIR:-} && -d "$OPENFOOD_JS_NATIVES_DIR/$name" ]]; then
+        cp -R "$OPENFOOD_JS_NATIVES_DIR/$name/." "$stage/native/"
+    fi
+    case "$name" in
+        openfood)
+            wasm=openfood_javascript
+            cp "$target/release/${prefix}${wasm}.$suffix" "$stage/native/$platform/openfood.node"
+            "$tsc" --project packages/javascript/openfood/tsconfig.json --outDir "$stage/dist"
+            ;;
+        *)
+            provider=${name#openfood-}
+            wasm="openfood_${provider}_web"
+            cp "$target/release/${prefix}openfood_${provider}_native.$suffix" "$stage/native/$platform/"
+            ;;
+    esac
+    if [[ $web == true ]]; then
+        mkdir -p "$stage/wasm"
+        cp "packages/javascript/$name/"{browser.mjs,browser.d.mts} "$stage/"
+        "$bindgen" --target web --no-typescript --out-dir "$stage/wasm" \
+            "$target/wasm32-unknown-unknown/release/$wasm.wasm"
+    fi
+    npm pack --offline --ignore-scripts --pack-destination "$output" "$stage" >/dev/null
+done

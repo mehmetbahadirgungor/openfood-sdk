@@ -64,7 +64,9 @@ run_consumer() {
     mkdir -p "$directory/app/Sources/Fixture"
     for package in openfood "$@"; do
         tar -C "$directory" -xf "$archives/$package-swift-0.1.0.tar.gz"
-        test -s "$directory/$package/LICENSE-MIT" && test -s "$directory/$package/LICENSE-APACHE"
+        test -s "$directory/$package/LICENSE-MIT" \
+            && test -s "$directory/$package/LICENSE-APACHE" \
+            && test -s "$directory/$package/THIRD_PARTY_NOTICES.txt"
         pkgspec+=".package(path: \"../$package\"),"
         if [[ $(uname -s) == Linux ]]; then
             native_libs+="${native_libs:+:}$directory/$package/Native/lib"

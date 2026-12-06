@@ -39,12 +39,12 @@ package="$work/staging/openfood"
 consumer="$work/consumer"
 mkdir -p "$package/native/$platform" "$consumer" "$work/bin"
 cp packages/javascript/openfood/{package.json,node.mjs,node.d.mts,README.md} "$package/"
-cp LICENSE-MIT LICENSE-APACHE "$package/"
+cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$package/"
 cp "$target/${prefix}openfood_javascript.$suffix" "$package/native/$platform/openfood.node"
 "$tsc" --project packages/javascript/openfood/tsconfig.json --outDir "$package/dist"
 archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")
 tar -tf "$work/$archive" > "$work/archive-files"
-for file in "native/$platform/openfood.node" dist/client.js dist/models.d.ts node.d.mts LICENSE-MIT LICENSE-APACHE; do
+for file in "native/$platform/openfood.node" dist/client.js dist/models.d.ts node.d.mts LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt; do
     rg --fixed-strings --line-regexp --quiet "package/$file" "$work/archive-files"
 done
 
@@ -89,11 +89,11 @@ for provider in off usda; do
     if [[ $provider == off ]]; then
         cp "packages/javascript/$name/options.d.mts" "$package/"
     fi
-    cp LICENSE-MIT LICENSE-APACHE "$package/"
+    cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$package/"
     cp "$target/$library" "$package/native/$platform/"
     provider_archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")
     tar -tf "$work/$provider_archive" > "$work/provider-files"
-    for file in "native/$platform/$library" node.d.mts LICENSE-MIT LICENSE-APACHE; do
+    for file in "native/$platform/$library" node.d.mts LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt; do
         rg --fixed-strings --line-regexp --quiet "package/$file" "$work/provider-files"
     done
     "$work/bin/node" --input-type=module - "$package/package.json" "$name" <<'JS'

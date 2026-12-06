@@ -13,14 +13,41 @@ lcov.info
 # Python
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
 .venv/
+.coverage
 
 # Node.js / JavaScript / WASM
 node_modules/
+packages/javascript/*/dist/
 
 # Dart / Flutter
 .dart_tool/
+.flutter-plugins-dependencies
+examples/flutter/build/
+
+# Swift
+.build/
+.swiftpm/
+
+# Kotlin / Java / Android
+.gradle/
+.kotlin/
+packages/jvm/*/build/
+
+# .NET
+packages/dotnet/**/bin/
+packages/dotnet/**/obj/
+
+# Packaged artifacts and coverage reports
+*.whl
+*.tgz
+*.nupkg
+*.snupkg
+*.jar
+*.aar
+coverage/
 
 # Editors and OS
 .DS_Store

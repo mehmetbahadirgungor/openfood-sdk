@@ -9,5 +9,10 @@
     <Version>0.1.0</Version>
     <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
     <Description>The OpenFood .NET SDK backed by its shared Rust core.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <PackageProjectUrl>https://github.com/openfood-sdk/openfood-sdk</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/openfood-sdk/openfood-sdk</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 </Project>

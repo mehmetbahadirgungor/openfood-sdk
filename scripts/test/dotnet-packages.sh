@@ -20,8 +20,16 @@ for package in OpenFood OpenFood.Off OpenFood.Usda; do
     entries=$(unzip -Z1 "$feed/$package.$version.nupkg")
     rg -qx 'licenses/LICENSE-MIT' <<< "$entries"
     rg -qx 'licenses/LICENSE-APACHE' <<< "$entries"
+    rg -qx 'licenses/THIRD_PARTY_NOTICES.txt' <<< "$entries"
     rg -qx 'README.md' <<< "$entries"
+    rg -qx "lib/net10.0/$package.xml" <<< "$entries"
 done
+
+if "$dotnet" pack packages/dotnet/OpenFood/OpenFood.csproj --configuration Release \
+    --artifacts-path "$work/guard-artifacts" --output "$work/guard-fail" >/dev/null 2>&1; then
+    printf '%s\n' 'Expected dotnet pack without native assets to fail VerifyOpenFoodNativeAssets guard.' >&2
+    exit 1
+fi
 
 run_consumer() {
     local mode=$1 constants=$2

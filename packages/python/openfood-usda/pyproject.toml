@@ -10,7 +10,19 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["openfood>=0.1,<0.2"]
 license = "MIT OR Apache-2.0"
-license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
+license-files = ["LICENSE-APACHE", "LICENSE-MIT", "THIRD_PARTY_NOTICES.txt"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://github.com/openfood-sdk/openfood-sdk"
+Repository = "https://github.com/openfood-sdk/openfood-sdk"
+Issues = "https://github.com/openfood-sdk/openfood-sdk/issues"
 
 [tool.setuptools]
 packages = ["openfood_usda"]

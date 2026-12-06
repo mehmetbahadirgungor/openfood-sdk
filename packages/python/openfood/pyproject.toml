@@ -9,7 +9,20 @@ description = "Provider-independent asynchronous food and nutrition SDK"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
-license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
+license-files = ["LICENSE-APACHE", "LICENSE-MIT", "THIRD_PARTY_NOTICES.txt"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Rust",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://github.com/openfood-sdk/openfood-sdk"
+Repository = "https://github.com/openfood-sdk/openfood-sdk"
+Issues = "https://github.com/openfood-sdk/openfood-sdk/issues"
 
 [tool.maturin]
 manifest-path = "../../../bindings/python/Cargo.toml"

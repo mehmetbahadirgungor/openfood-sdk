@@ -33,7 +33,7 @@ for name in openfood openfood-off openfood-usda; do
     if [[ $name == openfood-off ]]; then
         cp "packages/javascript/$name/options.d.mts" "$package/"
     fi
-    cp LICENSE-MIT LICENSE-APACHE "$package/"
+    cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$package/"
     case "$name" in
         openfood)
             wasm=openfood_javascript
@@ -50,7 +50,7 @@ for name in openfood openfood-off openfood-usda; do
         "$target/wasm32-unknown-unknown/release/$wasm.wasm"
     archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")
     tar -tf "$work/$archive" > "$work/files"
-    for file in "wasm/${wasm}_bg.wasm" browser.d.mts browser.mjs LICENSE-MIT LICENSE-APACHE; do
+    for file in "wasm/${wasm}_bg.wasm" browser.d.mts browser.mjs LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt; do
         rg --fixed-strings --line-regexp --quiet "package/$file" "$work/files"
     done
     archives+=("$work/$archive")

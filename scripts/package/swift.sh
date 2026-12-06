@@ -28,8 +28,21 @@ for package in "${packages[@]}"; do
     destination="$work/$package"
     mkdir -p -- "$destination"
     cp -- "$root/packages/swift/$package/Package.swift" "$root/packages/swift/$package/README.md" \
-        "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$destination/"
+        "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/THIRD_PARTY_NOTICES.txt" "$destination/"
     cp -R -- "$root/packages/swift/$package/Sources" "$destination/"
+    if [[ -n ${OPENFOOD_SWIFT_REMOTE_BASE:-} ]]; then
+        base=${OPENFOOD_SWIFT_REMOTE_BASE%/}
+        python3 - "$destination/Package.swift" "$base" <<'PY'
+from pathlib import Path
+import sys
+
+manifest = Path(sys.argv[1])
+base = sys.argv[2]
+text = manifest.read_text(encoding="utf-8")
+text = text.replace('.package(path: "../openfood")', f'.package(url: "{base}/openfood", from: "0.1.0")')
+manifest.write_text(text, encoding="utf-8")
+PY
+    fi
 done
 mkdir -p "$work/openfood/Sources/OpenFoodBridge"
 cp -- "$work/generated/OpenFoodBridge.swift" "$work/openfood/Sources/OpenFoodBridge/"
@@ -58,7 +71,7 @@ libdir=\${pcfiledir}/..
 Name: $pc_name
 Description: Prebuilt OpenFood SwiftPM native dependency
 Version: 0.1.0
-Libs: -L\${libdir} -l$library
+Libs: -L\${libdir} -Wl,-rpath,\${libdir} -l$library
 PC
 }
 
@@ -68,9 +81,11 @@ apple_framework() {
     local contents="$framework"
     local install_path="@rpath/$module.framework/$module"
     local plist_path
+    local min_key=MinimumOSVersion
     if [[ $platform == macos ]]; then
         contents="$framework/Versions/A"
         install_path="@rpath/$module.framework/Versions/A/$module"
+        min_key=LSMinimumSystemVersion
         mkdir -p "$contents/Resources"
         ln -s A "$framework/Versions/Current"
         for entry in "$module" Headers Modules Resources; do
@@ -96,7 +111,7 @@ apple_framework() {
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleSupportedPlatforms</key><array><string>$plist_platform</string></array>
-    <key>MinimumOSVersion</key><string>$minimum</string>
+    <key>$min_key</key><string>$minimum</string>
 </dict></plist>
 PLIST
     /usr/bin/codesign --force --sign - "$framework"

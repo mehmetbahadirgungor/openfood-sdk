@@ -11,6 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT = ROOT / "THIRD_PARTY_NOTICES.txt"
+MIRRORED_OUTPUTS = (
+    ROOT / "packages/python/openfood/THIRD_PARTY_NOTICES.txt",
+    ROOT / "packages/python/openfood-off/THIRD_PARTY_NOTICES.txt",
+    ROOT / "packages/python/openfood-usda/THIRD_PARTY_NOTICES.txt",
+)
 
 CLARIFIED_LICENSES = {
     "allo-isolate": "Apache-2.0 (per upstream LICENSE)",
@@ -98,19 +103,24 @@ def main() -> int:
 
     rendered = render_notices()
     output_path = args.output if args.output.is_absolute() else (ROOT / args.output)
+    targets = [output_path]
+    if args.output == DEFAULT_OUTPUT:
+        targets.extend(MIRRORED_OUTPUTS)
     if args.check:
-        if not output_path.is_file():
-            print(f"Missing third-party notices file: {output_path}", file=sys.stderr)
-            return 1
-        existing = output_path.read_text(encoding="utf-8")
-        if existing != rendered:
-            print(f"Stale third-party notices in {output_path}; run scripts/package/third-party-notices.py", file=sys.stderr)
-            return 1
-        print(f"Verified {output_path} matches Cargo.lock cleanly.")
+        for target in targets:
+            if not target.is_file():
+                print(f"Missing third-party notices file: {target}", file=sys.stderr)
+                return 1
+            existing = target.read_text(encoding="utf-8")
+            if existing != rendered:
+                print(f"Stale third-party notices in {target}; run scripts/package/third-party-notices.py", file=sys.stderr)
+                return 1
+            print(f"Verified {target} matches Cargo.lock cleanly.")
         return 0
 
-    output_path.write_text(rendered, encoding="utf-8")
-    print(f"Wrote {output_path}")
+    for target in targets:
+        target.write_text(rendered, encoding="utf-8")
+        print(f"Wrote {target}")
     return 0
 
 
