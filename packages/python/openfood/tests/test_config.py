@@ -12,6 +12,8 @@ from openfood import (
     CircuitBreakerConfig,
     ClientConfig,
     ErrorCode,
+    FallbackConfig,
+    FallbackTrigger,
     Food,
     FoodIdentity,
     FoodProvider,
@@ -344,3 +346,66 @@ asyncio.run(main())
             )
             self.assertFalse(client.get_provider("usda").enabled)
             self.assertEqual(client.get_provider("usda").priority, 9)
+
+    async def test_omitted_rate_limit_inherits_client_quota_and_fallback_routes(self):
+        config = ClientConfig(
+            cache=CacheConfig(enabled=False),
+            resilience=ResilienceConfig(
+                rate_limit=RateLimit(max_attempts=1, window=timedelta(minutes=1))
+            ),
+        )
+        async with OpenFoodClient(config=config) as client:
+            primary = Pantry("primary")
+            primary.failure = ErrorCode.PROVIDER_UNAVAILABLE
+            backup = Pantry("backup")
+            client.register_provider(
+                primary,
+                config=ProviderConfig(
+                    resilience=ResilienceConfig(timeout=timedelta(seconds=3))
+                ),
+            )
+            client.register_provider(backup)
+
+            # FR-028 fallback on get_by_barcode / search: test on Pantry supporting search
+            client.register_provider(
+                Pantry("rate_limited"),
+                config=ProviderConfig(
+                    resilience=ResilienceConfig(timeout=timedelta(seconds=3))
+                ),
+            )
+            await client.get_by_id("one", provider="rate_limited")
+            limited = await client.get_by_id("two", provider="rate_limited")
+            self.assertEqual(
+                limited.provider_results[0].outcome.error.code, ErrorCode.RATE_LIMIT
+            )
+
+        class SearchPantry(Pantry):
+            capabilities = ProviderCapabilities(text_search=True, id_lookup=True)
+
+            async def search(self, request, options):
+                if self.failure is not None:
+                    raise SdkError(self.failure)
+                return ProviderSearchPage((await self.get_by_id("s1", options),))
+
+        s1 = SearchPantry("s1")
+        s1.failure = ErrorCode.PROVIDER_UNAVAILABLE
+        s2 = SearchPantry("s2")
+        async with OpenFoodClient(
+            providers=[s1, s2],
+            config=ClientConfig(
+                cache=CacheConfig(enabled=False),
+                resilience=ResilienceConfig(retry=RetryConfig(max_retries=0)),
+            ),
+        ) as fallback_client:
+            routed = await fallback_client.search(
+                "oats",
+                options=QueryOptions(
+                    providers=("s1",),
+                    fallback=FallbackConfig(
+                        enabled=True,
+                        providers=("s2",),
+                        triggers={FallbackTrigger.PROVIDER_UNAVAILABLE},
+                    ),
+                ),
+            )
+            self.assertEqual(routed.items[0].primary.identity.provider_id, "s2")

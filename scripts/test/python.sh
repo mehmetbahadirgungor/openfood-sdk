@@ -3,8 +3,15 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
-python=${PYTHON:-python3}
-maturin=${MATURIN:-maturin}
+resolve_tool() {
+    case "$1" in
+        /*) printf '%s\n' "$1" ;;
+        */*) printf '%s\n' "$root/$1" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+python=$(resolve_tool "${PYTHON:-python3}")
+maturin=$(resolve_tool "${MATURIN:-maturin}")
 case "${1:-}" in
     ''|--providers) ;;
     *) printf 'Usage: %s [--providers]\n' "$0" >&2; exit 1 ;;
@@ -73,8 +80,8 @@ if [[ ${1:-} != --providers ]]; then
     exit 0
 fi
 
-build_python=${BUILD_PYTHON:-$python}
-auditwheel=${AUDITWHEEL:-auditwheel}
+build_python=$(resolve_tool "${BUILD_PYTHON:-$python}")
+auditwheel=$(resolve_tool "${AUDITWHEEL:-auditwheel}")
 mkdir -p "$work/staging" "$work/raw-wheels"
 for provider in off usda; do
     package="$work/staging/openfood-$provider"

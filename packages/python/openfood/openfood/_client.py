@@ -60,15 +60,18 @@ def _options(options: QueryOptions | None) -> str | None:
 
 
 def _page_result(
-    page: _native.SearchPage, cancellation: CancellationToken | None
+    page: _native.SearchPage, default_cancellation: CancellationToken | None
 ) -> SearchResult:
     data = json.loads(_call_native(lambda: page.result_json))
     if not data["has_next_page"]:
         return SearchResult.from_dict(data)
 
-    async def next_page() -> SearchResult | None:
-        result = await _await_native(page.next_page, _signal(cancellation))
-        return None if result is None else _page_result(result, cancellation)
+    async def next_page(
+        cancellation: CancellationToken | None = None,
+    ) -> SearchResult | None:
+        effective = default_cancellation if cancellation is None else cancellation
+        result = await _await_native(page.next_page, _signal(effective))
+        return None if result is None else _page_result(result, effective)
 
     return SearchResult.from_dict(data, next_page=next_page)
 
@@ -88,8 +91,18 @@ class OpenFoodClient:
             config = replace(config or ClientConfig(), defaults=default_options)
         host_ranker = None if ranker is None else _HostRanker(ranker)
         self._client = _call_native(_native.Client, _config_json(config), host_ranker)
-        for provider in providers:
-            self.register_provider(provider)
+        registered: list[str] = []
+        try:
+            for provider in providers:
+                self.register_provider(provider)
+                registered.append(provider.id)
+        except BaseException:
+            for provider_id in reversed(registered):
+                try:
+                    self._client.remove_provider(provider_id)
+                except Exception:
+                    pass
+            raise
 
     @property
     def lifecycle(self) -> ClientLifecycle:

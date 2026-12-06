@@ -12,6 +12,8 @@ from ._models import (
     DataProfile as DataProfile,
     ErrorCode as ErrorCode,
     ErrorDetails as ErrorDetails,
+    FallbackConfig as FallbackConfig,
+    FallbackTrigger as FallbackTrigger,
     FilterCapabilities as FilterCapabilities,
     Food as Food,
     FoodField as FoodField,

@@ -94,7 +94,11 @@ def _encode_config_value(value: Any) -> dict[str, Any]:
     if isinstance(value, QueryOptions):
         return value.to_dict()
     if is_dataclass(value) and not isinstance(value, type):
-        return {field.name: getattr(value, field.name) for field in fields(value)}
+        return {
+            field.name: getattr(value, field.name)
+            for field in fields(value)
+            if getattr(value, field.name) is not None
+        }
     raise TypeError("Invalid OpenFood configuration value")
 
 

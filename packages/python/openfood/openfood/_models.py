@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
+from datetime import datetime
 from enum import Enum
 import math
 import re
 from types import MappingProxyType
-from typing import Any, ClassVar, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
+
+if TYPE_CHECKING:
+    from ._client import CancellationToken
 
 
 __all__ = [
@@ -22,6 +26,8 @@ __all__ = [
     "DataProfile",
     "ErrorCode",
     "ErrorDetails",
+    "FallbackConfig",
+    "FallbackTrigger",
     "FilterCapabilities",
     "Food",
     "FoodField",
@@ -74,11 +80,23 @@ _WHITESPACE = (
     "\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
 )
 _STANDARD_ID = re.compile(r"[a-z][a-z0-9_]*")
+_TIMESTAMP_RE = re.compile(
+    r"^(?P<year>[+-]?\d{4,6})-(?P<month>\d{2})-(?P<day>\d{2})"
+    r"[Tt](?P<hour>\d{2}):(?P<minute>\d{2}):(?P<second>\d{2})"
+    r"(?:\.(?P<frac>\d{1,9}))?"
+    r"(?:(?P<z>[Zz])|(?P<offset_sign>[+-])(?P<offset_hour>\d{2}):(?P<offset_minute>\d{2}))$"
+)
 
 
 def _text(value: str) -> str:
     if not isinstance(value, str):
         raise TypeError("Expected text")
+    return value
+
+
+def _bool(value: Any) -> bool:
+    if type(value) is not bool:
+        raise TypeError("Expected a boolean")
     return value
 
 
@@ -90,6 +108,27 @@ def _required_text(value: str) -> str:
     value = _text(value)
     if not value.strip(_WHITESPACE) or _contains_control(value):
         raise ValueError("Expected nonblank text without control characters")
+    return value
+
+
+def _timestamp(value: str) -> str:
+    value = _text(value)
+    match = _TIMESTAMP_RE.fullmatch(value)
+    if match is None:
+        raise ValueError("Expected an RFC 3339 timestamp with UTC or explicit offset")
+    year = int(match.group("year"))
+    mapped_year = ((year % 400) + 400) % 400 or 400
+    datetime(
+        mapped_year,
+        int(match.group("month")),
+        int(match.group("day")),
+        int(match.group("hour")),
+        int(match.group("minute")),
+        int(match.group("second")),
+    )
+    if match.group("z") is None:
+        if int(match.group("offset_hour")) > 23 or int(match.group("offset_minute")) > 59:
+            raise ValueError("Expected a valid UTC offset in timestamp")
     return value
 
 
@@ -105,9 +144,28 @@ def _finite(value: float) -> float:
     return result
 
 
+def _nonnegative_finite(value: float) -> float:
+    result = _finite(value)
+    if result < 0:
+        raise ValueError("Expected a nonnegative measurement")
+    return 0.0 if result == 0 else result
+
+
 def _unsigned(value: int, bits: int) -> int:
     if type(value) is not int or not 0 <= value < 1 << bits:
         raise ValueError(f"Expected an unsigned {bits}-bit integer")
+    return value
+
+
+def _signed32(value: int) -> int:
+    if type(value) is not int or not -(1 << 31) <= value < (1 << 31):
+        raise ValueError("Expected a signed 32-bit integer")
+    return value
+
+
+def _positive_u32(value: int) -> int:
+    if type(value) is not int or not 1 <= value < (1 << 32):
+        raise ValueError("Expected a positive 32-bit integer")
     return value
 
 
@@ -122,8 +180,16 @@ def _object(value: Any) -> Mapping[str, Any]:
 
 
 def _items(value: Sequence[Any], convert: Callable[[Any], _T]) -> tuple[_T, ...]:
-    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+    if isinstance(value, (str, bytes, bytearray)) or not isinstance(value, Sequence):
         raise TypeError("Expected a sequence")
+    return tuple(convert(item) for item in value)
+
+
+def _collection(value: Iterable[Any], convert: Callable[[Any], _T]) -> tuple[_T, ...]:
+    if isinstance(value, (str, bytes, bytearray, Mapping)) or not isinstance(
+        value, Iterable
+    ):
+        raise TypeError("Expected an iterable collection")
     return tuple(convert(item) for item in value)
 
 
@@ -300,6 +366,10 @@ class NutritionBasis(_StringEnum):
     CUSTOM = "custom"
     UNKNOWN = "unknown"
 
+    @classmethod
+    def _missing_(cls, value: object) -> NutritionBasis | None:
+        return cls.UNKNOWN if isinstance(value, str) else None
+
 
 class PreparationKind(_StringEnum):
     AS_SOLD = "as_sold"
@@ -323,6 +393,10 @@ class NutrientValueKind(_StringEnum):
     ESTIMATED = "estimated"
     SDK_CALCULATED = "sdk_calculated"
     UNKNOWN = "unknown"
+
+    @classmethod
+    def _missing_(cls, value: object) -> NutrientValueKind | None:
+        return cls.UNKNOWN if isinstance(value, str) else None
 
 
 def _other(value: Mapping[str, Any]) -> str:
@@ -399,7 +473,7 @@ class NutrientAmount(_Record):
     qualifier: NutrientQualifier | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "value", _finite(self.value))
+        object.__setattr__(self, "value", _nonnegative_finite(self.value))
         object.__setattr__(self, "unit", Unit(self.unit))
         object.__setattr__(self, "kind", NutrientValueKind(self.kind))
         object.__setattr__(
@@ -429,9 +503,7 @@ class NutritionSet(_Record):
     provider_recommended: bool = False
 
     def __post_init__(self) -> None:
-        amount = _optional(self.amount, _finite)
-        if amount is not None and amount < 0:
-            raise ValueError("Nutrition reference amount must be nonnegative")
+        amount = _optional(self.amount, _nonnegative_finite)
         object.__setattr__(self, "amount", amount)
         object.__setattr__(self, "unit", _optional(self.unit, Unit))
         object.__setattr__(self, "basis", NutritionBasis(self.basis))
@@ -613,10 +685,10 @@ class Provenance(_Record):
     updated_at: str | None = None
 
     def __post_init__(self) -> None:
-        _required_text(self.retrieved_at)
+        _timestamp(self.retrieved_at)
         _optional(self.source_url, _text)
         _optional(self.license, _text)
-        _optional(self.updated_at, _required_text)
+        _optional(self.updated_at, _timestamp)
 
 
 class FoodType(_StringEnum):
@@ -682,6 +754,12 @@ class FoodImage(_Record):
     language: str | None = None
     license: str | None = None
 
+    def __post_init__(self) -> None:
+        _required_text(self.url)
+        _optional(self.role, _text)
+        _optional(self.language, _text)
+        _optional(self.license, _text)
+
 
 @dataclass(frozen=True, slots=True)
 class Packaging(_Record):
@@ -689,12 +767,22 @@ class Packaging(_Record):
     material: str | None = None
     quantity: str | None = None
 
+    def __post_init__(self) -> None:
+        _optional(self.shape, _text)
+        _optional(self.material, _text)
+        _optional(self.quantity, _text)
+
 
 @dataclass(frozen=True, slots=True)
 class LocalizedFood(_Record):
     name: str | None = None
     description: str | None = None
     ingredients_text: str | None = None
+
+    def __post_init__(self) -> None:
+        _optional(self.name, _text)
+        _optional(self.description, _text)
+        _optional(self.ingredients_text, _text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -836,11 +924,47 @@ class LanguageFallback(_StringEnum):
     NONE = "none"
 
 
+class FallbackTrigger(_StringEnum):
+    NETWORK = "network"
+    TIMEOUT = "timeout"
+    RATE_LIMIT = "rate_limit"
+    PROVIDER_UNAVAILABLE = "provider_unavailable"
+    AUTHENTICATION = "authentication"
+    UNSUPPORTED_OPERATION = "unsupported_operation"
+    PARSE = "parse"
+
+
+@dataclass(frozen=True, slots=True)
+class FallbackConfig(_Record):
+    enabled: bool = False
+    providers: tuple[str, ...] | None = None
+    triggers: tuple[FallbackTrigger, ...] | None = None
+    max_attempts: int | None = None
+
+    def __post_init__(self) -> None:
+        _bool(self.enabled)
+        if self.providers is not None:
+            providers = _collection(self.providers, _required_text)
+            if len(set(providers)) != len(providers):
+                raise ValueError("Duplicate fallback provider ID")
+            object.__setattr__(self, "providers", providers)
+        if self.triggers is not None:
+            object.__setattr__(
+                self, "triggers", _collection(self.triggers, FallbackTrigger)
+            )
+        _optional(self.max_attempts, lambda count: _unsigned(count, 32))
+
+
 @dataclass(frozen=True, slots=True)
 class SearchFilters(_Record):
     brand: str | None = None
     category: str | None = None
     country: str | None = None
+
+    def __post_init__(self) -> None:
+        _optional(self.brand, _text)
+        _optional(self.category, _text)
+        _optional(self.country, _text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -863,29 +987,47 @@ class QueryOptions(_Record):
     provider_priorities: Mapping[str, int] | None = None
     deduplicate: bool | None = None
     bypass_cache: bool | None = None
+    fallback: FallbackConfig | None = None
 
     def __post_init__(self) -> None:
-        for name, convert in (
-            ("providers", _text),
-            ("fields", FoodField),
-            ("nutrients", _nutrient_id),
-            ("fallback_languages", _text),
-        ):
-            value = getattr(self, name)
-            if value is not None:
-                object.__setattr__(self, name, _items(value, convert))
+        if self.providers is not None:
+            object.__setattr__(self, "providers", _items(self.providers, _text))
+        if self.fields is not None:
+            object.__setattr__(self, "fields", _collection(self.fields, FoodField))
+        if self.nutrients is not None:
+            object.__setattr__(
+                self, "nutrients", _collection(self.nutrients, _nutrient_id)
+            )
+        if self.fallback_languages is not None:
+            object.__setattr__(
+                self, "fallback_languages", _items(self.fallback_languages, _text)
+            )
         object.__setattr__(self, "profile", _optional(self.profile, DataProfile))
+        _optional(self.include_extensions, _bool)
+        _optional(self.include_raw_data, _bool)
+        _optional(self.page_size, _positive_u32)
+        _optional(self.language, _text)
         object.__setattr__(
             self,
             "language_fallback",
             _optional(self.language_fallback, LanguageFallback),
         )
+        _optional(self.country, _text)
         object.__setattr__(self, "ranking", _optional(self.ranking, RankingStrategy))
+        _optional(self.deduplicate, _bool)
+        _optional(self.bypass_cache, _bool)
         if self.filters is not None:
             object.__setattr__(self, "filters", _record(self.filters, SearchFilters))
         if self.provider_priorities is not None:
-            priorities = MappingProxyType(dict(_object(self.provider_priorities)))
+            priorities = MappingProxyType(
+                {
+                    key: _signed32(value)
+                    for key, value in _object(self.provider_priorities).items()
+                }
+            )
             object.__setattr__(self, "provider_priorities", priorities)
+        if self.fallback is not None:
+            object.__setattr__(self, "fallback", _record(self.fallback, FallbackConfig))
 
 
 class ErrorCode(_StringEnum):
@@ -966,6 +1108,17 @@ class SdkError(Exception):
     def to_dict(self) -> dict[str, Any]:
         return {"code": self.code.value, "details": self.details.to_dict()}
 
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, SdkError):
+            return NotImplemented
+        return self._code is other._code and self._details == other._details
+
+    def __hash__(self) -> int:
+        return hash((self._code, self._details))
+
+    def __repr__(self) -> str:
+        return f"SdkError(code={self._code!r}, details={self._details!r})"
+
 
 def _error(value: SdkError | Mapping[str, Any]) -> SdkError:
     return value if isinstance(value, SdkError) else SdkError.from_dict(_object(value))
@@ -1041,7 +1194,7 @@ class SearchResult(_Record):
     has_next_page: bool
     provider_results: tuple[ProviderResult, ...]
     total_count: int | None = None
-    _next_page: Callable[[], Awaitable[SearchResult | None]] | None = field(
+    _next_page: Callable[..., Awaitable[SearchResult | None]] | None = field(
         default=None, init=False, repr=False, compare=False
     )
     _include_null = frozenset({"total_count"})
@@ -1060,17 +1213,21 @@ class SearchResult(_Record):
         cls,
         data: Mapping[str, Any],
         *,
-        next_page: Callable[[], Awaitable[SearchResult | None]] | None = None,
+        next_page: Callable[..., Awaitable[SearchResult | None]] | None = None,
     ) -> SearchResult:
         result = super(SearchResult, cls).from_dict(data)
         if result.has_next_page:
             object.__setattr__(result, "_next_page", next_page)
         return result
 
-    async def next_page(self) -> SearchResult | None:
+    async def next_page(
+        self, *, cancellation: CancellationToken | None = None
+    ) -> SearchResult | None:
         if self._next_page is None:
             return None
-        return await self._next_page()
+        if cancellation is None:
+            return await self._next_page()
+        return await self._next_page(cancellation)
 
     @property
     def is_partial(self) -> bool:
@@ -1174,11 +1331,20 @@ class FilterCapabilities(_Record):
     category: bool = False
     country: bool = False
 
+    def __post_init__(self) -> None:
+        _bool(self.brand)
+        _bool(self.category)
+        _bool(self.country)
+
 
 @dataclass(frozen=True, slots=True)
 class LocalizationCapabilities(_Record):
     language: bool = False
     country: bool = False
+
+    def __post_init__(self) -> None:
+        _bool(self.language)
+        _bool(self.country)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1186,6 +1352,11 @@ class ProviderRestrictions(_Record):
     allow_caching: bool = False
     allow_raw_data: bool = False
     allow_extensions: bool = False
+
+    def __post_init__(self) -> None:
+        _bool(self.allow_caching)
+        _bool(self.allow_raw_data)
+        _bool(self.allow_extensions)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1205,6 +1376,17 @@ class ProviderCapabilities(_Record):
     restrictions: ProviderRestrictions = field(default_factory=ProviderRestrictions)
 
     def __post_init__(self) -> None:
+        for flag in (
+            self.text_search,
+            self.barcode_lookup,
+            self.id_lookup,
+            self.batch_lookup,
+            self.pagination,
+            self.upstream_field_selection,
+        ):
+            _bool(flag)
+        _optional(self.max_page_size, _positive_u32)
+        _optional(self.max_batch_size, _positive_u32)
         object.__setattr__(self, "filters", _record(self.filters, FilterCapabilities))
         object.__setattr__(
             self, "localization", _record(self.localization, LocalizationCapabilities)
@@ -1232,6 +1414,8 @@ class ProviderInfo(_Record):
 
     def __post_init__(self) -> None:
         _required_text(self.id)
+        _bool(self.enabled)
+        _signed32(self.priority)
         object.__setattr__(
             self, "capabilities", _record(self.capabilities, ProviderCapabilities)
         )

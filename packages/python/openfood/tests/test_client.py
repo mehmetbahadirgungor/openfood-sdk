@@ -18,6 +18,9 @@ from openfood import (
     FoodProvider,
     Gtin,
     NativeProvider,
+    Nutrition,
+    NutritionBasis,
+    NutritionSet,
     OpenFoodClient,
     Provenance,
     ProviderBarcodeResult,
@@ -26,7 +29,9 @@ from openfood import (
     QueryOptions,
     SdkError,
     Unit,
+    calculate_nutrition,
     convert_unit,
+    normalize_food_json,
 )
 from openfood._providers import _HostProvider
 
@@ -91,7 +96,63 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
             client.enable_provider("pantry")
             self.assertTrue(client.get_provider("pantry").enabled)
             self.assertEqual(convert_unit(2, Unit("kg"), Unit("g")), 2000)
+            normalized = normalize_food_json(
+                json.dumps(Pantry().food("norm").to_dict())
+            )
+            self.assertEqual(normalized.name, "Oats norm")
+            scaled = calculate_nutrition(
+                Nutrition(
+                    (
+                        NutritionSet(
+                            amount=100,
+                            unit=Unit.GRAM,
+                            basis=NutritionBasis.STANDARD_AMOUNT,
+                            nutrients={"protein": {"value": 10, "unit": "g"}},
+                        ),
+                    )
+                ),
+                50,
+                Unit.GRAM,
+            )
+            self.assertEqual(scaled.protein.value, 5.0)
         self.assertEqual(client.lifecycle, ClientLifecycle.CLOSED)
+
+    async def test_next_page_accepts_per_page_cancellation_and_partial_init_cleans_up(
+        self,
+    ):
+        entered, released = asyncio.Event(), asyncio.Event()
+
+        class PagedPantry(Pantry):
+            async def search(self, request, options):
+                if request.cursor == "002":
+                    entered.set()
+                    try:
+                        await options.cancellation.when_cancelled
+                    finally:
+                        released.set()
+                    raise SdkError(ErrorCode.CANCELLED)
+                return await super().search(request, options)
+
+        async with OpenFoodClient(providers=[PagedPantry()]) as client:
+            first = await client.search("oats")
+            page_token = CancellationToken()
+            task = asyncio.create_task(first.next_page(cancellation=page_token))
+            await asyncio.wait_for(entered.wait(), 5)
+            page_token.cancel()
+            with self.assertRaises(SdkError) as raised:
+                await asyncio.wait_for(task, 5)
+            self.assertEqual(raised.exception.code, ErrorCode.CANCELLED)
+            await asyncio.wait_for(released.wait(), 5)
+
+        first_provider = Pantry()
+        second_provider = Pantry()
+        ref = weakref.ref(first_provider)
+        with self.assertRaises(SdkError) as duplicate:
+            OpenFoodClient(providers=[first_provider, second_provider])
+        self.assertEqual(duplicate.exception.code, ErrorCode.INVALID_REQUEST)
+        del first_provider, second_provider
+        gc.collect()
+        self.assertIsNone(ref())
 
     async def test_removal_retains_in_flight_callback(self):
         entered, release = asyncio.Event(), asyncio.Event()

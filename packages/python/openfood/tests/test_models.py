@@ -3,6 +3,7 @@
 from dataclasses import FrozenInstanceError
 import asyncio
 import json
+import math
 from pathlib import Path
 import unittest
 
@@ -13,14 +14,21 @@ from openfood._models import (
     DataProfile,
     ErrorCode,
     ErrorDetails,
+    FallbackConfig,
+    FallbackTrigger,
+    FilterCapabilities,
     Food,
     FoodField,
+    FoodImage,
     Gtin,
     LookupResult,
     Nutrient,
     NutrientAmount,
+    NutrientValueKind,
+    NutritionBasis,
     NutritionSet,
     NutritionSource,
+    Provenance,
     ProviderCapabilities,
     ProviderInfo,
     ProviderOutcomeStatus,
@@ -265,3 +273,57 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(calls, 1)
         self.assertIsNone(asyncio.run(terminal.next_page()))
         self.assertNotIn("_next_page", initial.to_dict())
+
+    def test_validation_collections_equality_and_fallback_models(self) -> None:
+        # M-14: SdkError equality & hashability
+        a = SdkError(ErrorCode.RATE_LIMIT, ErrorDetails(http_status=429))
+        b = SdkError(ErrorCode.RATE_LIMIT, ErrorDetails(http_status=429))
+        c = SdkError(ErrorCode.TIMEOUT)
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+        self.assertEqual(len({a, b, c}), 2)
+        self.assertIn("RATE_LIMIT", repr(a))
+
+        # M-14 + H-01: Iterable collections (set) for fields/nutrients/triggers and FallbackConfig
+        opts = QueryOptions(
+            fields={FoodField.NUTRITION},
+            nutrients={Nutrient.PROTEIN},
+            fallback=FallbackConfig(
+                enabled=True,
+                providers=("usda",),
+                triggers={FallbackTrigger.PROVIDER_UNAVAILABLE, FallbackTrigger.PARSE},
+                max_attempts=2,
+            ),
+        )
+        wire = opts.to_dict()
+        decoded = QueryOptions.from_dict(wire)
+        self.assertEqual(decoded.fields, (FoodField.NUTRITION,))
+        self.assertEqual(decoded.fallback.enabled, True)
+        self.assertEqual(decoded.fallback.providers, ("usda",))
+        self.assertEqual(decoded.fallback.max_attempts, 2)
+        with self.assertRaises(TypeError):
+            QueryOptions(nutrients="protein")
+
+        # M-14 + M-01 + O-01 + O-05: validation and unknown enums
+        with self.assertRaises(ValueError):
+            NutrientAmount(-1.0, Unit.GRAM)
+        neg_zero = NutrientAmount(-0.0, Unit.GRAM)
+        self.assertFalse(math.copysign(1.0, neg_zero.value) < 0)
+        self.assertIs(NutritionBasis("future_basis"), NutritionBasis.UNKNOWN)
+        self.assertIs(NutrientValueKind("future_kind"), NutrientValueKind.UNKNOWN)
+
+        with self.assertRaises(ValueError):
+            FoodImage("")
+        with self.assertRaises(TypeError):
+            FilterCapabilities(brand=1)
+        with self.assertRaises(TypeError):
+            QueryOptions(deduplicate=1)
+        with self.assertRaises(ValueError):
+            Provenance(retrieved_at="2026-01-01T00:00:00")
+        with self.assertRaises(ValueError):
+            Provenance(retrieved_at="2026-02-31T00:00:00Z")
+        p = Provenance(
+            retrieved_at="2026-01-02T03:04:05.123456789Z",
+            updated_at="2026-11-30T15:00:00+03:00",
+        )
+        self.assertEqual(p.retrieved_at, "2026-01-02T03:04:05.123456789Z")
