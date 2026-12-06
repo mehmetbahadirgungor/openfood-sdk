@@ -1,22 +1,20 @@
 mod callback;
-mod provider;
-mod ranking;
 
 use std::{path::Path, sync::Arc};
 
+use crate::model_wire::{self, PartialResult, provider_info};
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 use openfood::{
-    BarcodeRequest, BatchRequest, CancellationToken, ClientLifecycle, ErrorCode, Food,
-    FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Nutrition, NutritionError, OpenFoodClient,
-    ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, ResilienceConfig, SdkError,
-    SearchPage, SearchRequest, Unit, UnitError,
+    BarcodeRequest, BatchRequest, CancellationToken, ClientLifecycle, Gtin, IdRequest,
+    OpenFoodClient, ProviderCapabilities, QueryOptions, ResilienceConfig, SdkError, SearchPage,
+    SearchRequest,
 };
 use openfood_client_wire::{client_config, diagnostics::local_diagnostics, provider_config};
 use openfood_provider_wire::javascript::{decode, encode};
 use serde::Serialize;
-use serde_json::{Value, json};
 
+use crate::{provider, ranking};
 use callback::JsCallback;
 
 #[napi(js_name = "Cancellation")]
@@ -90,7 +88,7 @@ impl NativeClient {
         match ranker {
             Some(ranker) => OpenFoodClient::new_with_async_ranker(
                 config,
-                Arc::new(ranking::NodeRanker(callback::new(ranker)?)),
+                Arc::new(ranking::HostRanker(callback::new(ranker)?)),
             ),
             None => OpenFoodClient::new(config),
         }
@@ -123,7 +121,7 @@ impl NativeClient {
         configuration: String,
         policy: Option<String>,
     ) -> Result<()> {
-        validate_registration(&self.client, &id)?;
+        model_wire::validate_registration(&self.client, &id).map_err(error)?;
         let (config, limits) =
             provider_config(policy.as_deref(), self.resilience).map_err(error)?;
         if limits.max_cache_ttl.is_some() || limits.quota.is_some() {
@@ -147,14 +145,14 @@ impl NativeClient {
         function: JsCallback<'_>,
         policy: Option<String>,
     ) -> Result<()> {
-        validate_registration(&self.client, &id)?;
+        model_wire::validate_registration(&self.client, &id).map_err(error)?;
         let capabilities: ProviderCapabilities = decode(&capabilities).map_err(invalid_input)?;
         let (config, limits) =
             provider_config(policy.as_deref(), self.resilience).map_err(error)?;
         let callback = callback::new(function)?;
         self.client
             .register_provider_with_config(
-                Arc::new(provider::NodeProvider {
+                Arc::new(provider::HostProvider {
                     id,
                     capabilities,
                     limits,
@@ -182,13 +180,9 @@ impl NativeClient {
 
     #[napi]
     pub fn set_provider_priority(&self, id: String, priority: f64) -> Result<()> {
-        if priority.fract() != 0.0
-            || !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&priority)
-        {
-            return Err(invalid_input(()));
-        }
+        let priority = model_wire::priority(priority).map_err(error)?;
         self.client
-            .set_provider_priority(&id, priority as i32)
+            .set_provider_priority(&id, priority)
             .map_err(error)
     }
 
@@ -300,37 +294,17 @@ impl NativeClient {
 
 #[napi]
 pub fn normalize_food_json(food: String) -> Result<String> {
-    let food: Food = decode(&food).map_err(invalid_input)?;
-    output(&food)
+    model_wire::normalize(&food).map_err(error)
 }
 
 #[napi]
 pub fn convert_unit(amount: f64, source: String, target: String) -> Result<f64> {
-    let source = Unit::new(source).map_err(invalid_input)?;
-    let target = Unit::new(target).map_err(invalid_input)?;
-    source
-        .convert(amount, &target)
-        .map_err(|failure| match failure {
-            UnitError::IncompatibleUnits { .. } => {
-                error(SdkError::new(ErrorCode::UnsupportedOperation))
-            }
-            _ => invalid_input(failure),
-        })
+    model_wire::convert(amount, source, target).map_err(error)
 }
 
 #[napi]
 pub fn calculate_nutrition(nutrition: String, amount: f64, unit: String) -> Result<String> {
-    let nutrition: Nutrition = decode(&nutrition).map_err(invalid_input)?;
-    let unit = Unit::new(unit).map_err(invalid_input)?;
-    let result = nutrition
-        .calculate(amount, unit)
-        .map_err(|failure| match failure {
-            NutritionError::NoCompatibleReference => {
-                error(SdkError::new(ErrorCode::UnsupportedOperation))
-            }
-            _ => invalid_input(failure),
-        })?;
-    output(&result)
+    model_wire::calculate(&nutrition, amount, unit).map_err(error)
 }
 
 fn error(failure: SdkError) -> Error {
@@ -338,61 +312,14 @@ fn error(failure: SdkError) -> Error {
     Error::new(Status::GenericFailure, reason)
 }
 
-fn invalid_input(_: impl Sized) -> Error {
-    error(SdkError::new(ErrorCode::InvalidRequest))
+fn invalid_input(failure: impl Sized) -> Error {
+    error(model_wire::invalid_input(failure))
 }
 
 fn output(value: &impl Serialize) -> Result<String> {
-    encode(value).map_err(|_| error(SdkError::new(ErrorCode::Parse)))
-}
-
-#[derive(Serialize)]
-struct PartialResult<'a, T> {
-    #[serde(flatten)]
-    result: &'a T,
-    is_partial: bool,
-}
-
-impl<'a, T> PartialResult<'a, T> {
-    fn new(result: &'a T, is_partial: bool) -> Self {
-        Self { result, is_partial }
-    }
+    model_wire::output(value).map_err(error)
 }
 
 fn options(text: Option<&str>) -> Result<QueryOptions> {
-    text.map_or_else(
-        || Ok(QueryOptions::default()),
-        |text| decode(text).map_err(invalid_input),
-    )
-}
-
-fn validate_registration(client: &OpenFoodClient, id: &str) -> Result<()> {
-    if matches!(
-        client.lifecycle(),
-        ClientLifecycle::Closing | ClientLifecycle::Closed
-    ) {
-        return Err(error(SdkError::new(ErrorCode::ClientClosed)));
-    }
-    FoodIdentity::validate_provider_id(id).map_err(|_| {
-        error(SdkError::invalid_request(
-            InvalidRequestReason::InvalidProviderId,
-        ))
-    })?;
-    if client.get_provider(id).is_some() {
-        return Err(error(SdkError::invalid_request(
-            InvalidRequestReason::DuplicateProvider,
-        )));
-    }
-    Ok(())
-}
-
-fn provider_info(info: ProviderInfo) -> Value {
-    let status = match info.status {
-        ProviderStatus::Unknown => "unknown",
-        ProviderStatus::Available => "available",
-        ProviderStatus::Unavailable => "unavailable",
-        ProviderStatus::RateLimited => "rate_limited",
-    };
-    json!({"id": info.id, "enabled": info.enabled, "priority": info.priority,
-        "capabilities": info.capabilities, "status": status})
+    model_wire::options(text).map_err(error)
 }

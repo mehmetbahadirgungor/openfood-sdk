@@ -22,3 +22,10 @@ implements the FoodData Central v1 routes and supplies its own upstream key.
 
 FoodData Central data is available under CC0 1.0. Retain source attribution
 and consult the [FoodData Central API guide](https://fdc.nal.usda.gov/api-guide/).
+
+## Browser use
+
+Import `UsdaProvider` from `openfood-usda/browser` and await
+`UsdaProvider.withProxy({ baseUrl })`. Use a trusted HTTPS proxy implementing
+the FoodData Central v1 routes and permitting your application's origin.
+The proxy adds upstream credentials on the server.

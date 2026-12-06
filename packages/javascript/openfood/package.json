@@ -7,9 +7,11 @@
   "engines": { "node": ">=22" },
   "exports": {
     ".": {
-      "types": "./node.d.mts",
-      "node": "./node.mjs"
-    }
+      "browser": { "types": "./browser.d.mts", "default": "./browser.mjs" },
+      "node": { "types": "./node.d.mts", "default": "./node.mjs" },
+      "default": "./browser.mjs"
+    },
+    "./browser": { "types": "./browser.d.mts", "default": "./browser.mjs" }
   },
-  "files": ["dist", "native", "node.mjs", "node.d.mts", "LICENSE-MIT", "LICENSE-APACHE"]
+  "files": ["dist", "native", "wasm", "node.mjs", "node.d.mts", "browser.mjs", "browser.d.mts", "LICENSE-MIT", "LICENSE-APACHE"]
 }

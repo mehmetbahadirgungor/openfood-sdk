@@ -12,8 +12,8 @@ Branch `implementation/mvp`, based on `cf3e356`. Scope is M01–M12 of the
 | M05 Rust SDK | Public Rust facade and standalone example implemented | Linux x86_64 and WASM compile checks passed. Published registry and full platform validation remain M12 gates. |
 | M06 Dart and Flutter | Production bridge, independent packages and standalone example implemented | Dart VM, AOT and Flutter passed on Linux x86_64. Dart Web and Flutter Web passed in Chromium and Firefox. Android ARM64 libraries linked. The full release matrix is open. |
 | M07 Python | Production PyO3 SDK, typed policies and ranking, and independent provider wheels implemented | Local roadmap acceptance passed on CPython 3.10.22 and 3.14, Linux x86_64. The production release matrix remains open. |
-| M08 JavaScript and TypeScript | Shared models and independent Node.js core, OFF and USDA packages with typed policies implemented | Linux x86_64 Node.js addon and offline npm checks passed. Browser and release targets remain open. |
-| M09 Swift | Pending | Pending |
+| M08 JavaScript and TypeScript | Node.js and direct browser SDKs, typed policies, and independent OFF and USDA packages implemented | Local roadmap acceptance passed on Linux x86_64, Chromium and Firefox. The release matrix remains open. |
+| M09 Swift | Active | Production UniFFI bridge and SwiftPM validation pending. |
 | M10 Kotlin and Java | Pending | Pending |
 | M11 C# | Pending | Pending |
 | M12 Release Readiness | Pending M01–M11 | Full production matrix, physical Android ARM64/iOS and maintainer approval pending |
@@ -568,7 +568,7 @@ single shared core instance. USDA configuration is kept out of inspection.
 
 ## M08 Node.js policies and local diagnostics
 
-`Share Python and JavaScript client policies` advances M08-T01 for
+`56adfa2` (`Share Python and JavaScript client policies`) advances M08-T01 for
 FR-020–022, FR-026–034, FR-037–043 and NFR-008–018. Node.js takes typed
 settings in whole milliseconds and uses the same Rust decoder, policy
 validation and scoped redacted diagnostics as Python.
@@ -583,11 +583,45 @@ validation and scoped redacted diagnostics as Python.
   passed strict Clippy, 117 tests, one doctest and the workspace build.
   `cargo audit --no-fetch` and `git diff --check` passed.
 
+## M08 direct browser WebAssembly and dual-runtime npm packages
+
+`Validate direct browser JavaScript and independent WebAssembly providers`
+completes the local M08 slice of M08-T01 and M08-T02 for FR-001–043 and
+NFR-008–025. The browser uses wasm-bindgen and the same TypeScript facade,
+Rust operations and host-provider packets as Node.js. Core and provider
+assets are separate. Browser policy diagnostics use the local console.
+
+- `bash scripts/test/javascript-browser.sh` built and installed the three
+  dual-runtime archives with only Node and npm on the install consumer PATH.
+  The declarations passed TypeScript 5.9.3 in NodeNext and browser bundler
+  mode. The same archives passed seven installed Node.js tests and combined
+  provider dispatch, then ran offline fixture retrieval in Chromium
+  158.0.8127.107 and Firefox 161.0.1 under a restrictive CSP.
+- Browser fixtures checked custom provider pagination, ranking, exact
+  `bigint` counts, registry policy defaults, redacted per-client diagnostics,
+  deferred USDA module loading, successful OFF and USDA retrieval, zero
+  nutrients and actual Fetch abort propagation. The fixture served
+  deterministic source responses with no live provider credentials.
+- Independent review found that an incompatible WASM module could leave
+  the generated initializer unusable and that the OFF browser declarations
+  selected a Node-only type through a shared import. Regression checks cover
+  pre-instantiation ABI validation and successful retry, and browser-condition
+  compilation from the installed archive.
+- `bash scripts/test/javascript-native.sh --providers` repeated six addon
+  and seven installed Node.js tests, the separate provider packaging and
+  Rust fixture tests. Node's coverage runner measured 84.55% installed
+  TypeScript-generated JavaScript lines and LLVM measured 93.30% Rust lines
+  in the native JavaScript binding. `bash scripts/test/rust.sh` passed 117
+  tests and one doctest, with strict native and targeted WASM Clippy checks.
+- Local M08 roadmap acceptance passed. Native release targets, supported
+  minimum versions, browser coverage and real upstream browser deployment,
+  and benchmarks remain production release validation items.
+
 ## Next eligible work
 
-Continue [M08-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/15)
-with the direct browser entry point and browser diagnostics. Finish M08-T02
-with independent browser provider modules.
+Continue [M09-T01](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/17)
+with the production UniFFI bridge and a generated Swift consumer. Verify
+the callback and request lifecycle locally before the Apple packaging matrix.
 
 ## Hosted validation and recovery
 

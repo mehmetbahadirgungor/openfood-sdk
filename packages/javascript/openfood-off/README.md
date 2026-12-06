@@ -26,3 +26,10 @@ The default endpoints are Product Opener and Search-a-licious. Pass both
 Preserve source attribution when reusing results. The database is available
 under the ODbL. Images and other assets have separate terms. See the
 [Open Food Facts licensing guide](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/tutorials/license-be-on-the-legal-side/).
+
+## Browser use
+
+Import `OpenFoodFactsProvider` from `openfood-off/browser` and await
+`OpenFoodFactsProvider.create(options)` before registering it. The provider
+loads its own WebAssembly asset. Use an HTTPS endpoint that permits your
+application's origin through CORS.

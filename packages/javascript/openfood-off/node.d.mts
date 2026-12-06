@@ -1,9 +1,7 @@
 import { NativeProvider } from "openfood";
+import type { OpenFoodFactsProviderOptions } from "./options.mjs";
 
-export type OpenFoodFactsProviderOptions = { readonly userAgent: string } & (
-  | { readonly productBase?: never; readonly searchBase?: never }
-  | { readonly productBase: string; readonly searchBase: string }
-);
+export type { OpenFoodFactsProviderOptions } from "./options.mjs";
 
 export declare class OpenFoodFactsProvider extends NativeProvider {
   constructor(options: OpenFoodFactsProviderOptions);

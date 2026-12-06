@@ -1,4 +1,4 @@
-# OpenFood SDK for Node.js
+# OpenFood SDK for JavaScript and TypeScript
 
 The `openfood` package provides a typed asynchronous client backed by the
 shared Rust SDK. The Node.js package uses a prebuilt native addon.
@@ -18,3 +18,9 @@ Pass provider-specific overrides as the second argument to `registerProvider`.
 Durations use whole milliseconds. Node.js writes redacted diagnostics to
 standard error. Select a level with `config.logLevel` or use `"none"` to disable
 the diagnostic output for a client.
+
+In a browser, import from `openfood/browser` and await `initializeOpenFood()`
+before creating a client. Serve the package's `wasm` assets alongside its
+JavaScript modules. Configure your bundler or import map to resolve package
+imports. Browser diagnostics use the local console. Lookup endpoints must
+permit the application's origin through CORS.

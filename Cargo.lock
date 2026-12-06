@@ -1224,11 +1224,13 @@ dependencies = [
 name = "openfood-client-wire"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "openfood",
  "serde",
  "serde_json",
  "tracing",
  "tracing-subscriber",
+ "wasm-bindgen",
 ]
 
 [[package]]

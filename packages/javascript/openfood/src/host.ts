@@ -55,6 +55,7 @@ export type FoodRanker = (request: RankingRequest) => MaybePromise<Iterable<bigi
 export interface NativeCancellation {
   readonly cancelled: boolean;
   cancel(): void;
+  free?(): void;
   whenCancelled(): Promise<void>;
 }
 

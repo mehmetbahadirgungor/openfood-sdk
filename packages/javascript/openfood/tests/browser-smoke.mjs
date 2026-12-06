@@ -1,0 +1,142 @@
+import { initializeOpenFood, OpenFoodClient, SdkError, Unit, convertUnit } from "openfood/browser";
+
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+const realFetch = fetch.bind(globalThis);
+const local = (path) => realFetch(new URL(path, location.href)).then((response) => response.text());
+let blockProduct = false;
+let didStart;
+let didAbort;
+const productStarted = new Promise((resolve) => { didStart = resolve; });
+const productAborted = new Promise((resolve) => { didAbort = resolve; });
+
+async function checkDiagnostics() {
+  const original = { debug: console.debug, error: console.error };
+  const messages = [];
+  console.debug = (message) => messages.push(message);
+  console.error = (message) => messages.push(message);
+  async function query(id, logLevel) {
+    const client = new OpenFoodClient({ config: { logLevel }, providers: [{
+      id, capabilities: { idLookup: true }, getById() { throw new SdkError("authentication"); },
+    }] });
+    try { await client.getById("private-record-fixture", { provider: id }); }
+    finally { await client.close(); }
+  }
+  try {
+    await Promise.all([query("audible", "debug"), query("quiet", "none")]);
+  } finally {
+    console.debug = original.debug;
+    console.error = original.error;
+  }
+  const logged = messages.join("\n");
+  check(/food provider selected.*provider="audible"/.test(logged), "browser debug diagnostics");
+  check(/provider="audible" code="authentication"/.test(logged), "browser error diagnostics");
+  check(!/quiet|private-record-fixture/.test(logged), "browser diagnostics leaked input or ignored the selected level");
+}
+
+async function smoke() {
+  const [product, foundation] = await Promise.all([local("product.json"), local("foundation-detail.json")]);
+  globalThis.fetch = async (input, options) => {
+    const request = new Request(input, options);
+    const target = new URL(request.url);
+    if (target.hostname === "off.fixture.invalid") {
+      check(target.pathname.includes("/product/"), "expected an OFF product request");
+      if (blockProduct) {
+        return new Promise((_resolve, reject) => {
+          request.signal.addEventListener("abort", () => {
+            didAbort();
+            reject(new DOMException("Cancelled", "AbortError"));
+          }, { once: true });
+          didStart();
+        });
+      }
+      return new Response(product);
+    }
+    if (target.hostname === "usda.fixture.invalid") {
+      check(target.pathname.endsWith("/food/90001"), "expected a USDA food request");
+      check(!target.searchParams.has("api_key"), "browser provider exposed a credential");
+      return new Response(foundation);
+    }
+    return realFetch(input, options);
+  };
+
+  const wrongModule = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+  const incompatible = await initializeOpenFood(wrongModule).then(
+    () => false, (error) => error instanceof SdkError && error.code === "unsupported_operation",
+  );
+  check(incompatible, "incompatible WASM module should fail before initialization");
+  await Promise.all([initializeOpenFood(), initializeOpenFood()]);
+  await checkDiagnostics();
+  check(convertUnit(2, Unit.kilogram, Unit.gram) === 2_000, "Rust unit conversion");
+  const { OpenFoodFactsProvider } = await import("openfood-off/browser");
+  const off = await OpenFoodFactsProvider.create({
+    userAgent: "OpenFood fixture/0.1 (contact@example.invalid)",
+    productBase: "https://off.fixture.invalid",
+    searchBase: "https://off.fixture.invalid",
+  });
+  const pantry = {
+    id: "pantry",
+    capabilities: { textSearch: true, pagination: true, localization: { language: true } },
+    search({ cursor }, { query }) {
+      check(query.language === "tr", "registration defaults were lost");
+      return {
+        foods: [{
+          identity: { providerId: "pantry", externalId: cursor ?? "one" },
+          name: "Pantry oats", provenance: { retrievedAt: "2026-01-01T00:00:00Z" },
+        }],
+        totalCount: (1n << 64n) - 1n,
+        ...(cursor === undefined && { nextCursor: "two" }),
+      };
+    },
+  };
+  const client = new OpenFoodClient({
+    providers: [off],
+    config: { defaults: { language: "en" }, logLevel: "none" },
+    ranker: async ({ candidates }) => candidates.map(() => -(1n << 63n)),
+  });
+  try {
+    client.registerProvider(pantry, { defaults: { language: "tr" } });
+    const page = await client.search("oats", { providers: ["pantry"], deduplicate: false, ranking: "custom" });
+    check(page.totalCount === (1n << 64n) - 1n, "full-width provider total");
+    const next = await page.nextPage();
+    check(next.items[0].primary.identity.externalId === "two", "provider continuation");
+    check(await next.nextPage() === null, "exhausted continuation");
+    check(!performance.getEntriesByType("resource").some(({ name }) => name.includes("openfood_usda_web_bg.wasm")), "USDA loaded before installation into the client");
+    const barcode = await client.getByBarcode("036000291452", { providers: ["off"] });
+    check(barcode.items[0].primary.name === "Fixture oat drink", "OFF fixture record");
+
+    const { UsdaProvider } = await import("openfood-usda/browser");
+    client.registerProvider(await UsdaProvider.withProxy({ baseUrl: "https://usda.fixture.invalid/fdc/v1" }));
+    const result = await client.getById("90001", { provider: "usda", profile: "full" });
+    const food = result.items[0].primary;
+    check(food.name === "Synthetic foundation oats", "USDA fixture record");
+    check(food.nutrition.sets[0].nutrients.protein.value === 0, "zero protein was lost");
+
+    blockProduct = true;
+    const controller = new AbortController();
+    const cancelled = client.getByBarcode("036000291452", {
+      providers: ["off"], bypassCache: true, signal: controller.signal,
+    }).then(() => false, (error) => error instanceof SdkError && error.code === "cancelled");
+    await productStarted;
+    controller.abort();
+    check(await cancelled, "request cancellation");
+    await productAborted;
+    client.removeProvider("off");
+    check(client.getProvider("off") === null, "provider removal");
+  } finally {
+    await client.close();
+  }
+  check(client.lifecycle === "closed", "client lifecycle");
+}
+
+let result = "PASS OpenFood JavaScript browser SDK";
+try {
+  await smoke();
+} catch (error) {
+  result = `FAIL OpenFood JavaScript browser SDK: ${error.stack ?? error}`;
+} finally {
+  globalThis.fetch = realFetch;
+  await realFetch("/verification", { method: "POST", body: result });
+}

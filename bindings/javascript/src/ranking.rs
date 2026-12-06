@@ -2,9 +2,9 @@ use openfood::{AsyncRanker, CancellationToken, Food, RankingCandidate, SdkError,
 use openfood_provider_wire::javascript::{decode, encode};
 use serde::{Deserialize, Serialize};
 
-use super::callback::{Callback, invoke, parse_error};
+use crate::bridge_callback::{HostCallback, parse_error};
 
-pub(super) struct NodeRanker(pub(super) Callback);
+pub(crate) struct HostRanker<C>(pub(crate) C);
 
 #[derive(Serialize)]
 struct Request<'a> {
@@ -25,8 +25,9 @@ enum Reply {
     Failure { error: SdkError },
 }
 
-#[async_trait]
-impl AsyncRanker for NodeRanker {
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+impl<C: HostCallback> AsyncRanker for HostRanker<C> {
     async fn score(
         &self,
         candidates: &[RankingCandidate],
@@ -44,7 +45,7 @@ impl AsyncRanker for NodeRanker {
                 .collect(),
         };
         let request = encode(&request).map_err(parse_error)?;
-        let response = invoke(&self.0, request, cancellation).await?;
+        let response = self.0.invoke(request, cancellation).await?;
         match decode(&response).map_err(parse_error)? {
             Reply::Success { scores } => scores
                 .into_iter()

@@ -62,7 +62,11 @@ ln -s "$(command -v npm)" "$work/bin/npm"
     fi
     npm install --offline --ignore-scripts --no-fund --no-audit "$work/$archive"
     "$tsc" --strict --exactOptionalPropertyTypes --module NodeNext --target ES2022 --noEmit installed-types.mts
-    node --expose-gc --test installed.test.mjs
+    coverage=()
+    if [[ ${OPENFOOD_NODE_COVERAGE:-0} == 1 ]]; then
+        coverage=(--experimental-test-coverage '--test-coverage-include=**/node_modules/openfood/dist/**/*.js')
+    fi
+    node --expose-gc --test "${coverage[@]}" installed.test.mjs
     pantry=$(node pantry.mjs)
     if [[ $pantry != 'Rolled oats (pantry)' ]]; then
         printf 'Unexpected pantry search output: %s\n' "$pantry" >&2
@@ -82,6 +86,9 @@ for provider in off usda; do
     fixture="$work/$provider"
     mkdir -p "$package/native/$platform" "$fixture"
     cp "packages/javascript/$name/"{package.json,node.mjs,node.d.mts,README.md} "$package/"
+    if [[ $provider == off ]]; then
+        cp "packages/javascript/$name/options.d.mts" "$package/"
+    fi
     cp LICENSE-MIT LICENSE-APACHE "$package/"
     cp "$target/$library" "$package/native/$platform/"
     provider_archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")

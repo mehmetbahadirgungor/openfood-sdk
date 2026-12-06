@@ -12,16 +12,16 @@ use openfood_provider_wire::{
     },
 };
 
-use super::callback::{Callback, invoke, parse_error};
+use crate::bridge_callback::{HostCallback, parse_error};
 
-pub(super) struct NodeProvider {
-    pub(super) id: String,
-    pub(super) capabilities: ProviderCapabilities,
-    pub(super) limits: ProviderLimits,
-    pub(super) callback: Callback,
+pub(crate) struct HostProvider<C> {
+    pub(crate) id: String,
+    pub(crate) capabilities: ProviderCapabilities,
+    pub(crate) limits: ProviderLimits,
+    pub(crate) callback: C,
 }
 
-impl NodeProvider {
+impl<C: HostCallback> HostProvider<C> {
     async fn call(
         &self,
         call: ProviderCall,
@@ -29,14 +29,15 @@ impl NodeProvider {
     ) -> Result<ProviderReply, SdkError> {
         let packet = ProviderCallPacket::new(call, CallOptions::from(options));
         let request = encode(&packet).map_err(parse_error)?;
-        let reply = invoke(&self.callback, request, &options.cancellation).await?;
+        let reply = self.callback.invoke(request, &options.cancellation).await?;
         let reply: ProviderReplyPacket = decode(&reply).map_err(parse_error)?;
         reply.into_result()
     }
 }
 
-#[async_trait]
-impl FoodProvider for NodeProvider {
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+impl<C: HostCallback> FoodProvider for HostProvider<C> {
     fn id(&self) -> &str {
         &self.id
     }

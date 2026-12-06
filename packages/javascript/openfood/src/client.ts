@@ -22,25 +22,26 @@ export type Batch = BatchResult & { readonly isPartial: boolean };
 export interface ClientOptions {
   readonly config?: ClientConfig;
   readonly defaultOptions?: QueryOptions;
-  readonly providers?: Iterable<FoodProvider | NativeProvider>;
+  readonly providers?: Iterable<FoodProvider | NativeProvider | WebProvider>;
   readonly ranker?: FoodRanker;
 }
 
 interface NativeSearchPage {
   readonly resultJson: string;
-  nextPage(token?: NativeCancellation): Promise<NativeSearchPage | null>;
+  nextPage(token?: NativeCancellation): Promise<NativeSearchPage | null | undefined>;
 }
 
 interface NativeClient {
   readonly lifecycle: ClientLifecycle;
   close(): Promise<void>;
   registerHost(id: string, capabilities: string, callback: HostCallback, policy?: string): void;
-  registerNative(id: string, library: string, configuration: string, policy?: string): void;
+  registerNative?(id: string, library: string, configuration: string, policy?: string): void;
+  registerWeb?(id: string, identify: () => string, open: (configuration: string) => unknown, configuration: string, policy?: string): void;
   removeProvider(id: string): void;
   enableProvider(id: string): void;
   disableProvider(id: string): void;
   setProviderPriority(id: string, priority: number): void;
-  getProviderJson(id: string): string | null;
+  getProviderJson(id: string): string | null | undefined;
   providersJson(): string;
   clearCache(): void;
   search(query: string, options?: string, token?: NativeCancellation): Promise<NativeSearchPage>;
@@ -52,17 +53,35 @@ interface NativeClient {
 export interface NativeBinding {
   readonly Client: new (configuration?: string, ranker?: HostCallback) => NativeClient;
   readonly Cancellation: new () => NativeCancellation;
+  readonly requiresCancellation?: boolean;
   normalizeFoodJson(json: string): string;
   convertUnit(amount: number, from: string, to: string): number;
   calculateNutrition(nutrition: string, amount: number, unit: string): string;
 }
 
 const libraries = new WeakMap<NativeProvider, { library: string; configuration: string }>();
+const modules = new WeakMap<WebProvider, {
+  identify: () => string;
+  open: (configuration: string) => unknown;
+  configuration: string;
+}>();
 
 /** Registration descriptor for a trusted, independently installed native library. */
 export class NativeProvider {
   constructor(readonly id: string, path: string, configuration: Readonly<Record<string, unknown>>) {
     libraries.set(this, { library: path, configuration: JSON.stringify(configuration) });
+  }
+}
+
+/** Registration descriptor for a trusted, initialized browser provider module. */
+export class WebProvider {
+  constructor(
+    readonly id: string,
+    identify: () => string,
+    open: (configuration: string) => unknown,
+    configuration: Readonly<Record<string, unknown>>,
+  ) {
+    modules.set(this, { identify, open, configuration: JSON.stringify(configuration) });
   }
 }
 
@@ -116,16 +135,26 @@ export class CoreClient {
 
   getProvider(id: string): ProviderInfo | null {
     const result = native(() => this.#native.getProviderJson(id));
-    return result === null ? null : decodeProviderInfo(JSON.parse(result));
+    return result == null ? null : decodeProviderInfo(JSON.parse(result));
   }
 
-  registerProvider(provider: FoodProvider | NativeProvider, config?: ProviderConfig): void {
+  registerProvider(provider: FoodProvider | NativeProvider | WebProvider, config?: ProviderConfig): void {
     const id = provider.id;
     const policy = providerConfigJson(config);
     if (provider instanceof NativeProvider) {
       const installed = libraries.get(provider);
       if (installed === undefined) throw new SdkError("invalid_request");
-      native(() => this.#native.registerNative(id, installed.library, installed.configuration, policy));
+      const register = this.#native.registerNative;
+      if (register === undefined) throw new SdkError("unsupported_operation");
+      native(() => register.call(this.#native, id, installed.library, installed.configuration, policy));
+      return;
+    }
+    if (provider instanceof WebProvider) {
+      const installed = modules.get(provider);
+      if (installed === undefined) throw new SdkError("invalid_request");
+      const register = this.#native.registerWeb;
+      if (register === undefined) throw new SdkError("unsupported_operation");
+      native(() => register.call(this.#native, id, installed.identify, installed.open, installed.configuration, policy));
       return;
     }
     let capabilities: string;
@@ -196,7 +225,7 @@ export class CoreClient {
       isPartial: data.is_partial === true,
       nextPage: async (nextSignal = signal) => {
         const next = await this.#operate(nextSignal, (token) => page.nextPage(token));
-        return next === null ? null : this.#page(next, nextSignal);
+        return next == null ? null : this.#page(next, nextSignal);
       },
     });
   }
@@ -210,7 +239,8 @@ export class CoreClient {
     // A private dependent signal receives real aborts even if a caller's listener
     // stops propagation on the original signal.
     const observed = signal === undefined ? undefined : AbortSignal.any([signal]);
-    const token = observed === undefined ? undefined : new this.#binding.Cancellation();
+    const token = observed === undefined && this.#binding.requiresCancellation !== true
+      ? undefined : new this.#binding.Cancellation();
     const cancel = () => token?.cancel();
     const retained = new Set<FoodProvider>();
     this.#inFlight.add(retained);
@@ -223,6 +253,7 @@ export class CoreClient {
     } finally {
       observed?.removeEventListener("abort", cancel);
       cancel();
+      token?.free?.();
       this.#inFlight.delete(retained);
     }
   }
