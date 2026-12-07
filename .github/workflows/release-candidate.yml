@@ -14,7 +14,7 @@ permissions:
 jobs:
   candidate-dry-run:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -28,18 +28,54 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: '3.10.0'
-      - name: Install Rust toolchain and TypeScript
+      - name: Install Rust, TypeScript, wasm-bindgen, and JVM packaging tools
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal --component rustfmt clippy
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal --component rustfmt clippy
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
+          rustup target add --toolchain 1.96.0 wasm32-unknown-unknown
+          cargo install --locked wasm-bindgen-cli --version 0.2.130
           npm install --no-save typescript@5.9.3
-      - name: Verify notices and crates.io dry-run packaging
+          jvm_tools="$RUNNER_TEMP/jvm-tools"
+          mkdir -p "$jvm_tools"
+          curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$jvm_tools/kotlin.zip"
+          unzip -q "$jvm_tools/kotlin.zip" -d "$jvm_tools"
+          curl -fsSL https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar -o "$jvm_tools/jna-5.17.0.jar"
+          curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar -o "$jvm_tools/kotlinx-coroutines-core-jvm-1.8.0.jar"
+          curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar -o "$jvm_tools/kotlinx-serialization-json-jvm-1.9.0.jar"
+          curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar -o "$jvm_tools/kotlinx-serialization-core-jvm-1.9.0.jar"
+      - name: Verify candidate version, notices, and crates.io dry-run packaging
         shell: bash
+        env:
+          RC_VERSION: ${{ inputs.version }}
         run: |
+          python3 - "$RC_VERSION" <<'PY'
+          import json, pathlib, re, sys, xml.etree.ElementTree as ET
+          ver = sys.argv[1]
+          cargo = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
+          assert re.search(rf'^version = "{re.escape(ver)}"$', cargo, re.M), f"Cargo.toml != {ver}"
+          for p in pathlib.Path("packages/javascript").glob("*/package.json"):
+              assert json.loads(p.read_text(encoding="utf-8"))["version"] == ver, f"{p} != {ver}"
+          for p in pathlib.Path("packages/dart").glob("*/pubspec.yaml"):
+              assert re.search(rf'^version: {re.escape(ver)}$', p.read_text(encoding="utf-8"), re.M), f"{p} != {ver}"
+          for p in pathlib.Path("packages/python").glob("*/pyproject.toml"):
+              assert re.search(rf'^version = "{re.escape(ver)}"$', p.read_text(encoding="utf-8"), re.M), f"{p} != {ver}"
+          for p in pathlib.Path("packages/dotnet").glob("OpenFood*/*.csproj"):
+              root = ET.fromstring(p.read_text(encoding="utf-8"))
+              assert root.findtext("./PropertyGroup/Version") == ver, f"{p} != {ver}"
+          for script in ("scripts/package/dart.sh", "scripts/package/jvm.sh", "scripts/package/swift.sh"):
+              assert ver in pathlib.Path(script).read_text(encoding="utf-8"), f"{script} missing {ver}"
+          print(f"Verified all manifests and packaging scripts match RC_VERSION={ver}")
+          PY
+          cargo fetch --locked
           python3 scripts/package/third-party-notices.py --check
           bash scripts/test/rust-packages.sh
       - name: Stage candidate artifacts and generate SHA-256 checksums
@@ -47,17 +83,25 @@ jobs:
         env:
           RC_VERSION: ${{ inputs.version }}
           TSC: ${{ github.workspace }}/node_modules/.bin/tsc
+          KOTLINC: ${{ runner.temp }}/jvm-tools/kotlinc/bin/kotlinc
+          JNA_JAR: ${{ runner.temp }}/jvm-tools/jna-5.17.0.jar
+          COROUTINES_JAR: ${{ runner.temp }}/jvm-tools/kotlinx-coroutines-core-jvm-1.8.0.jar
+          SERIALIZATION_JSON_JAR: ${{ runner.temp }}/jvm-tools/kotlinx-serialization-json-jvm-1.9.0.jar
+          SERIALIZATION_CORE_JAR: ${{ runner.temp }}/jvm-tools/kotlinx-serialization-core-jvm-1.9.0.jar
+          SERIALIZATION_PLUGIN: ${{ runner.temp }}/jvm-tools/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
         run: |
           out="$(mktemp -d)"
           trap 'rm -rf -- "$out"' EXIT
-          bash scripts/package/dart.sh "$out/dart"
+          bash scripts/package/dart.sh --web "$out/dart"
           bash scripts/package/javascript.sh "$out/javascript"
           bash scripts/package/dotnet.sh "$out/dotnet"
           python -m pip install --upgrade maturin==1.10.2 setuptools==80.9.0 auditwheel patchelf
           bash scripts/package/python.sh "$out/python"
+          bash scripts/package/jvm.sh "$out/jvm"
+          bash scripts/package/swift.sh "$out/swift"
           (
             cd "$out"
-            find . -maxdepth 2 -type f | sort | xargs sha256sum > SHA256SUMS.txt
+            find . -maxdepth 2 -type f ! -name SHA256SUMS.txt | LC_ALL=C sort | xargs sha256sum > SHA256SUMS.txt
             printf 'Verified release candidate %s artifacts:\n' "$RC_VERSION"
             cat SHA256SUMS.txt
           )

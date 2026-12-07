@@ -39,10 +39,11 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal --component rustfmt clippy
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal --component rustfmt clippy
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
           if [[ "${{ runner.os }}" == Linux ]]; then
-            rustup target add wasm32-unknown-unknown
+            rustup target add --toolchain 1.96.0 wasm32-unknown-unknown
           fi
       - name: Verify Rust workspace
         shell: bash
@@ -58,6 +59,23 @@ jobs:
             -p openfood-off-web -p openfood-usda-web -p openfood-javascript \
             -- -D warnings
 
+  msrv:
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'matrix' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install declared MSRV toolchain (1.91.0)
+        shell: bash
+        run: |
+          rustup toolchain install 1.91.0 --profile minimal
+          rustc +1.91.0 --version | grep -F "1.91.0"
+      - name: Verify MSRV compilation
+        shell: bash
+        run: cargo +1.91.0 check --locked --workspace
+
   packaging:
     if: ${{ inputs.suite == 'all' || inputs.suite == 'packaging' }}
     runs-on: ubuntu-24.04
@@ -69,8 +87,9 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
       - name: Verify publishable crates.io packages
         shell: bash
         run: bash scripts/test/rust-packages.sh
@@ -83,9 +102,11 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Check third-party notices
+      - name: Fetch locked crates and check third-party notices
         shell: bash
-        run: python3 scripts/package/third-party-notices.py --check
+        run: |
+          cargo fetch --locked
+          python3 scripts/package/third-party-notices.py --check
       - name: Install cargo-audit and cargo-deny
         shell: bash
         run: cargo install --locked cargo-audit cargo-deny

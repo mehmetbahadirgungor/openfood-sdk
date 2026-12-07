@@ -2,9 +2,9 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
-web=false
+source scripts/package/remap-rustflags.sh
+web=true
 if [[ ${1:-} == '--web' ]]; then
-    web=true
     shift
 fi
 if [[ $# != 1 ]]; then
@@ -15,6 +15,20 @@ fi
 tsc=$(command -v -- "${TSC:-tsc}")
 if [[ $("$tsc" --version) != 'Version 5.9.3' ]]; then
     printf '%s\n' 'The JavaScript packager uses TypeScript 5.9.3.' >&2
+    exit 1
+fi
+bindgen=${WASM_BINDGEN:-}
+if [[ -z $bindgen ]]; then
+    if command -v wasm-bindgen >/dev/null 2>&1; then
+        bindgen=$(command -v wasm-bindgen)
+    elif [[ -x $PWD/target/openfood-tools/wasm-bindgen-0.2.130/bin/wasm-bindgen ]]; then
+        bindgen=$PWD/target/openfood-tools/wasm-bindgen-0.2.130/bin/wasm-bindgen
+    else
+        bindgen=wasm-bindgen
+    fi
+fi
+if [[ $("$bindgen" --version) != 'wasm-bindgen 0.2.130' ]]; then
+    printf '%s\n' 'Browser WASM packaging requires wasm-bindgen 0.2.130.' >&2
     exit 1
 fi
 mkdir -- "$1"
@@ -32,16 +46,8 @@ platform=$(node -p '`${process.platform}-${process.arch}`')
 
 cargo build --locked --release -p openfood-javascript -p openfood-off-native -p openfood-usda-native
 target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
-
-if [[ $web == true ]]; then
-    bindgen=${WASM_BINDGEN:-wasm-bindgen}
-    if [[ $("$bindgen" --version) != 'wasm-bindgen 0.2.130' ]]; then
-        printf '%s\n' 'Browser WASM packaging requires wasm-bindgen 0.2.130.' >&2
-        exit 1
-    fi
-    cargo build --locked --release --target wasm32-unknown-unknown \
-        -p openfood-javascript -p openfood-off-web -p openfood-usda-web
-fi
+cargo build --locked --release --target wasm32-unknown-unknown \
+    -p openfood-javascript -p openfood-off-web -p openfood-usda-web
 
 for name in openfood openfood-off openfood-usda; do
     stage="$work/staging/$name"
@@ -72,5 +78,9 @@ for name in openfood openfood-off openfood-usda; do
         "$bindgen" --target web --no-typescript --out-dir "$stage/wasm" \
             "$target/wasm32-unknown-unknown/release/$wasm.wasm"
     fi
-    npm pack --offline --ignore-scripts --pack-destination "$output" "$stage" >/dev/null
+    archive=$(npm pack --offline --ignore-scripts --pack-destination "$output" "$stage")
+    tar -tf "$output/$archive" > "$work/files"
+    for required in node.mjs node.d.mts browser.mjs browser.d.mts "wasm/${wasm}_bg.wasm" LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt; do
+        grep -Fxq "package/$required" "$work/files"
+    done
 done

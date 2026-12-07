@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+source scripts/package/remap-rustflags.sh
 root=$PWD
 if [[ $# != 1 ]]; then
     printf 'Usage: %s <new-output-directory>\n' "$0" >&2

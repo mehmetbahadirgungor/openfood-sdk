@@ -41,8 +41,9 @@ jobs:
       - name: Install Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
       - name: Install TypeScript
         shell: bash
         run: npm install --no-save typescript@5.9.3
@@ -75,8 +76,9 @@ jobs:
       - name: Install Rust toolchain and packaging tools
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
           python -m pip install --upgrade maturin==1.10.2 setuptools==80.9.0
       - name: Verify Python source tests and wheels
         shell: bash
@@ -85,8 +87,28 @@ jobs:
             python -m pip install --upgrade auditwheel patchelf
             bash scripts/test/python.sh --providers
           else
+            work="$RUNNER_TEMP/python-check"
+            rm -rf -- "$work"
+            python -m venv "$work/venv"
+            consumer="$work/venv/bin"
+            if [[ ! -x "$consumer/python" ]]; then
+              consumer="$work/venv/Scripts"
+            fi
+            mkdir -p "$work/wheels"
+            (
+              cd packages/python/openfood
+              maturin build --locked --release --interpreter "$consumer/python" --out "$work/wheels"
+            )
             cargo build --locked --release -p openfood-off-native -p openfood-usda-native
-            python -m unittest discover -s packages/python/openfood/tests -v
+            case "${{ runner.os }}" in
+              macOS) prefix=lib; suffix=dylib ;;
+              Windows) prefix=''; suffix=dll ;;
+              *) prefix=lib; suffix=so ;;
+            esac
+            "$consumer/python" -m pip install --no-index --find-links "$work/wheels" openfood
+            OPENFOOD_OFF_LIBRARY="$PWD/target/release/${prefix}openfood_off_native.$suffix" \
+            OPENFOOD_USDA_LIBRARY="$PWD/target/release/${prefix}openfood_usda_native.$suffix" \
+              "$consumer/python" -m unittest discover -s packages/python/openfood/tests -v
           fi
 
   dart:
@@ -103,8 +125,9 @@ jobs:
       - name: Install Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
       - name: Run native Dart suite
         shell: bash
         run: bash scripts/test/dart-native.sh
@@ -126,8 +149,9 @@ jobs:
       - name: Install Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
       - name: Run Swift model and package verification
         shell: bash
         run: |
@@ -157,8 +181,9 @@ jobs:
       - name: Install Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
       - name: Run Rust-JVM FFI check
         shell: bash
         run: cargo test --locked -p openfood-uniffi
@@ -184,8 +209,9 @@ jobs:
       - name: Install Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup default 1.88.0
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          rustc --version | grep -F "1.96.0"
       - name: Run C# models, bridge, client, and NuGet packaging checks
         shell: bash
         run: |

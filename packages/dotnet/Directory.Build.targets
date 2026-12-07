@@ -16,5 +16,12 @@
   <Target Name="VerifyOpenFoodNativeAssets" BeforeTargets="GenerateNuspec">
     <Error Condition="'$(OpenFoodNativeLibrary)' == '' and '$(OpenFoodNativeDir)' == ''"
            Text="OpenFood NuGet packages require -p:OpenFoodNativeLibrary=... or -p:OpenFoodNativeDir=..." />
+    <Error Condition="'$(OpenFoodNativeLibrary)' != '' and !Exists('$(OpenFoodNativeLibrary)')"
+           Text="OpenFoodNativeLibrary does not exist: $(OpenFoodNativeLibrary)" />
+    <ItemGroup Condition="'$(OpenFoodNativeDir)' != ''">
+      <_OpenFoodNativeFiles Include="$(OpenFoodNativeDir)/**/*.so;$(OpenFoodNativeDir)/**/*.dylib;$(OpenFoodNativeDir)/**/*.dll" />
+    </ItemGroup>
+    <Error Condition="'$(OpenFoodNativeDir)' != '' and '@(_OpenFoodNativeFiles)' == ''"
+           Text="OpenFoodNativeDir contains no native libraries (.so, .dylib, .dll): $(OpenFoodNativeDir)" />
   </Target>
 </Project>

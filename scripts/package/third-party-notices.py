@@ -49,11 +49,14 @@ def render_notices() -> str:
     )
     workspace_ids = set(metadata["workspace_members"])
     crates: dict[tuple[str, str], tuple[str, str]] = {}
+    ring_dir: Path | None = None
     for pkg in metadata["packages"]:
         if pkg["id"] in workspace_ids:
             continue
         name = pkg["name"]
         version = pkg["version"]
+        if name == "ring":
+            ring_dir = Path(pkg["manifest_path"]).parent
         lic = CLARIFIED_LICENSES.get(name) or pkg.get("license") or pkg.get("license_file") or "UNKNOWN"
         repo = pkg.get("repository") or pkg.get("homepage") or ""
         crates[(name, version)] = (lic, repo)
@@ -67,7 +70,8 @@ def render_notices() -> str:
         "",
         "Notes on Binary & Weak-Copyleft Notices:",
         "- `ring` incorporates portions derived from OpenSSL/BoringSSL and ISC-licensed",
-        "  cryptographic implementations; see upstream `ring` LICENSE in Rust crate metadata.",
+        "  cryptographic implementations; its copyright and permission texts from the",
+        "  locked crate are reproduced in full in Section 3 below.",
         "- `uniffi` crates (MPL-2.0) are used in prebuilt FFI bridges (`bindings/uniffi`)",
         "  for Swift and Kotlin/Java artifacts, and are NOT dependencies of the 6",
         "  publishable Rust crates (`openfood`, `openfood-types`, `openfood-core`,",
@@ -90,6 +94,20 @@ def render_notices() -> str:
         lines.append(f"[{ecosystem}]")
         for name, version, lic, url in deps:
             lines.append(f"- {name} {version} — {lic} ({url})")
+        lines.append("")
+
+    if ring_dir is None:
+        raise RuntimeError("Locked Cargo metadata is missing ring package")
+    lines.extend([
+        "3. Required Binary License & Copyright Texts",
+        "--------------------------------------------",
+    ])
+    for filename in ("LICENSE", "LICENSE-other-bits", "LICENSE-BoringSSL"):
+        license_path = ring_dir / filename
+        if not license_path.is_file():
+            raise RuntimeError(f"Missing ring license file: {license_path}")
+        lines.append(f"[ring/{filename}]")
+        lines.extend(license_path.read_text(encoding="utf-8").replace("\r\n", "\n").splitlines())
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"

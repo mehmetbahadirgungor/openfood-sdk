@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+source scripts/package/remap-rustflags.sh
 root=$PWD
 tsc=$(command -v -- "${TSC:-tsc}")
 bindgen=${WASM_BINDGEN:-wasm-bindgen}

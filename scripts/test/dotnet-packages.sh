@@ -30,6 +30,13 @@ if "$dotnet" pack packages/dotnet/OpenFood/OpenFood.csproj --configuration Relea
     printf '%s\n' 'Expected dotnet pack without native assets to fail VerifyOpenFoodNativeAssets guard.' >&2
     exit 1
 fi
+mkdir -p "$work/empty-natives"
+if "$dotnet" pack packages/dotnet/OpenFood/OpenFood.csproj --configuration Release \
+    --artifacts-path "$work/guard-empty-artifacts" --output "$work/guard-empty-fail" \
+    -p:OpenFoodNativeDir="$work/empty-natives" >/dev/null 2>&1; then
+    printf '%s\n' 'Expected dotnet pack with empty OpenFoodNativeDir to fail VerifyOpenFoodNativeAssets guard.' >&2
+    exit 1
+fi
 
 run_consumer() {
     local mode=$1 constants=$2

@@ -10,20 +10,15 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
 fi
 
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
+mkdir -p -- "$CARGO_TARGET_DIR"
 target=$(cd -- "$CARGO_TARGET_DIR" && pwd)
 
 # Resolve local toolchains cleanly (respect env overrides if caller sets them).
 TSC=${TSC:-tsc}
-if ! command -v "$TSC" >/dev/null 2>&1 && [[ -x <HOME>/.npm/_npx/67eb4586ca667318/node_modules/.bin/tsc ]]; then
-    TSC=<HOME>/.npm/_npx/67eb4586ca667318/node_modules/.bin/tsc
-fi
 WASM_BINDGEN=${WASM_BINDGEN:-$root/target/openfood-tools/wasm-bindgen-0.2.130/bin/wasm-bindgen}
 PYTHON=${PYTHON:-python3}
 if [[ -x $root/target/openfood-tools/python-packaging/bin/python ]]; then
     PYTHON=$root/target/openfood-tools/python-packaging/bin/python
-fi
-if [[ -d <HOME>/flutter/bin ]] && ! command -v dart >/dev/null 2>&1; then
-    export PATH="<HOME>/flutter/bin:$PATH"
 fi
 SWIFT_BIN=${SWIFT_BIN:-$root/target/openfood-tools/swift-6.4.3/swift-6.4.3-RELEASE-ubuntu24.04/usr/bin}
 SWIFTC=${SWIFTC:-$SWIFT_BIN/swiftc}

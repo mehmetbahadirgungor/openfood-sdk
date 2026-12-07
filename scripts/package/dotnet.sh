@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+source scripts/package/remap-rustflags.sh
 if [[ $# != 1 ]]; then
     printf 'Usage: %s <new-output-directory>\n' "$0" >&2
     exit 2
@@ -37,7 +38,7 @@ pack() {
         native_props+=(-p:OpenFoodNativeRid="$os-$arch" -p:OpenFoodNativeLibrary="$target/release/$prefix$library.$suffix")
     fi
     "$dotnet" pack "packages/dotnet/$package/$package.csproj" --configuration Release \
-        --artifacts-path "$work/artifacts" --output "$output" \
+        --artifacts-path "$work/artifacts" -p:PackageOutputPath="$output" \
         -p:RestoreSources="$output" "${native_props[@]}"
 }
 

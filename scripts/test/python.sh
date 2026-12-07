@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+source scripts/package/remap-rustflags.sh
 root=$PWD
 resolve_tool() {
     case "$1" in
