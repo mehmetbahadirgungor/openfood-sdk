@@ -1005,29 +1005,23 @@ positive on Swift 6.4.3 and `H-13` partially valid and clarified):
   `installed.test.mjs` and `installed-providers.mjs`.
 - **Cross-language compatibility & Linux coverage (`C-05`, `U-02`, `L-06`):**
   Added the shared offline ephemeral-TLS compatibility suite
-  (`scripts/test/compatibility.sh`) passing across all seven ecosystems. On
-  Linux x86_64 (excl. generated bindings/tests): Rust Core+Types+Provider
-  measured `97.07%` (`openfood-core` `96.35%`, `openfood-types` `98.23%`,
-  `openfood-provider` `98.92%`), Providers `96.25%` (`openfood-off` `95.56%`,
-  `openfood-usda` `97.34%`), Bridges (`openfood-dart-bridge` `94.03%`,
-  `openfood-provider-wire` `94.53%`, `openfood-client-wire` `87.87%`,
-  `openfood-provider-native --include-ignored` `82.07%`), Dart `87.36%`,
-  Python `96%` stmts, JavaScript `89.05%`, Swift `90.67%`, Kotlin/JVM
-  `85.35%`, and C#/.NET `85.51%`. Browser/WASM runtime coverage and re-running
-  instrumented foreign-harness cdylib coverage (`openfood-{python,javascript,
-  uniffi,csharp}`) remain documented M12 scope alongside the earlier M12
-  UniFFI (`83.50%`) and C# C ABI (`84.94%`) runs.
+  (`scripts/test/compatibility.sh`) passing across all seven ecosystems. See the
+  post-remediation checkpoint below and [docs/release-validation.md](docs/release-validation.md)
+  for the current post-remediation Linux x86_64 coverage figures across all 13
+  measurable Rust crates, all 4 foreign-harness Rust bridges, and all 6 host
+  SDKs (`wasm32` Rust source-based coverage constrained by missing
+  `profiler_builtins`).
 - **Security, packaging, notices & manual CI:** Expanded `tests/fuzz/` to four
   targets (`common_model`, `off_parser`, `usda_parser`, `wire_codec`; 0 crashes
   via `scripts/test/release-fuzz.sh`), ran `openfood-provider-native` under
-  Miri (`3/3` OK), added `deny.toml` + `.cargo/audit.toml` (`cargo audit
-  --no-fetch --deny warnings` PASS), verified deterministic
-  `THIRD_PARTY_NOTICES.txt` bundling across all seven ecosystems
-  (`third-party-notices.py --check`), completed ODbL Section 7.3.1 review,
-  enabled CMake Flutter Linux auto-bundling (`U-05`), aligned canonical GitHub
-  repository URLs (`https://github.com/mehmetbahadirgungor/openfood-sdk`), and
-  replaced stale PoC workflows with three `actionlint`-clean manual-dispatch
-  CI workflows (`0` hosted CI minutes used).
+  Miri (`4/4` unit tests OK; `3` dynamic-library tests ignored under Miri),
+  added `deny.toml` + `.cargo/audit.toml` (`cargo audit --no-fetch --deny warnings`
+  PASS), verified deterministic `THIRD_PARTY_NOTICES.txt` bundling across all
+  seven ecosystems (`third-party-notices.py --check`), completed ODbL Section
+  7.3.1 review, enabled CMake Flutter Linux auto-bundling (`U-05`), aligned
+  canonical GitHub repository URLs (`https://github.com/mehmetbahadirgungor/openfood-sdk`),
+  and replaced stale PoC workflows with three `actionlint`-clean
+  manual-dispatch CI workflows (`0` hosted CI minutes used).
 - **Performance baselines & developer experience (`U-03`, `H-21`):** Fixed
   `benchmark.rs` multi-thread Tokio + `Barrier`/`JoinSet` concurrency,
   verified flat RSS across 2,000 bounded-cache churn searches (`47,152 ->
@@ -1037,14 +1031,71 @@ positive on Swift 6.4.3 and `H-13` partially valid and clarified):
   `examples/{swift,jvm,dotnet}` (`Rolled oats (pantry)`), and fixed packaged
   README links/snippets plus `CHANGELOG.md`.
 
+### Post-remediation checkpoint (`f0fc6d0`..`63c1cd1`)
+
+Commits `f0fc6d0`, `00d2f59`, `1c368e4`, and `63c1cd1` on `implementation/mvp`
+resolved every confirmed defect, lower-priority residual, path leak, and
+Linux-measurable coverage gap identified in the post-remediation audit at
+`d131418`:
+
+- **Core, localization, cache, & adapters (`f0fc6d0`):** Fixed OFF
+  mixed-language relabeling (`model.rs`), exact-before-prefix language lookup
+  (`openfood-types/src/food.rs`), `response_cache.rs` byte accounting and
+  removed-provider late-write/eviction prevention (`RegisteredMeta.active`),
+  `FoodProjection::nutrients` gating in `completeness()`, `>1h` `Retry-After`
+  preservation (`http.rs`/`resilience.rs`), removal of USDA `brandOwner` ->
+  `manufacturer` mapping (`openfood-usda/src/model.rs`), and `Method::HEAD`
+  content-length check bypass (`transport/{browser,native}.rs`).
+- **Host SDK parity & exported APIs (`00d2f59`):** Restored JS `encodeFood` on
+  both `node` and `browser` entries, aligned JS `maxAttempts: 0` fallback and
+  cross-realm `AbortSignal` support (`client.ts`), disambiguated
+  `new JavaOpenFoodClient(null, null)` (`JavaClient.kt`), added Swift/C# host
+  model validation prior to wire serialization (`Nutrition.{swift,cs}`,
+  `Food.{swift,cs}`), and matched Python `_timestamp` validation to
+  `jiff::Timestamp::from_str`.
+- **Packaging, notices, CI workflows & path hygiene (`1c368e4`):** Enabled
+  dual Node+Web JS bundling by default in `scripts/package/javascript.sh`,
+  enforced non-empty native libs in NuGet `VerifyOpenFoodNativeAssets` and
+  `-p:PackageOutputPath`, pinned `rust-version = "1.91"` and aligned CI
+  workflows to `1.96.0` + `+1.91.0` MSRV check + non-Linux Python venv
+  install-before-test + `RC_VERSION`/Web/JVM/Swift artifact staging in
+  `release-candidate.yml` (all strictly `workflow_dispatch:`), embedded full
+  verbatim `ring` ISC/BoringSSL texts in `THIRD_PARTY_NOTICES.txt`, added
+  `scripts/package/remap-rustflags.sh`, and removed all host-local home paths
+  (`0` `$HOME` matches across repo).
+- **Linux x86_64 coverage & final verification (`63c1cd1`):**
+  - Production-only Rust lines (isolated `cargo llvm-cov --no-cfg-coverage`,
+    excluding inline `#[cfg(test)]` & `frb_generated.rs`): `openfood-types`
+    `97.50%`, `openfood-provider` `99.46%`, `openfood-core` `97.18%`,
+    `openfood-off` `95.55%`, `openfood-usda` `98.15%`,
+    `openfood-provider-wire` `96.84%`, `openfood-client-wire` `90.48%`,
+    `openfood-provider-native` `90.65%`, `openfood-dart-bridge` `94.73%`.
+  - Foreign-harness Rust bridges (`--no-cfg-coverage`): `openfood-csharp`
+    `84.98%`, `openfood-uniffi` `80.47%`, `openfood-python` `91.90%`,
+    `openfood-javascript` `83.98%`.
+  - Host SDKs: JavaScript full 11-file Node V8 + Chromium CDP surface `82.62%`
+    (`1269/1536`), Python `96%` (`1312/1362` stmts across `openfood`,
+    `openfood_off`, `openfood_usda`), Swift `90.04%` (`841/934`), JVM `87.49%`
+    (`895/1023`), C# `82.40%` (`782/949`), Dart `87.36%` (`1009/1155`).
+  - Final local sweep: `bash scripts/test/rust.sh` (42 test suites: `146`
+    passed, `7` ignored), `wasm32-unknown-unknown` Clippy (`-D warnings`),
+    `bash scripts/test/compatibility.sh` (all 7 ecosystems), `cargo +nightly
+    miri test --locked -p openfood-provider-native` (`4/4` unit tests + `3`
+    dynlib tests ignored), `cargo audit --no-fetch --deny warnings`,
+    `python3 scripts/package/third-party-notices.py --check`,
+    `actionlint .github/workflows/*.yml`, `gitleaks git --log-opts="d131418..HEAD"`,
+    `rg -F "$HOME" .` (`0` matches), and an independent read-only
+    audit of `d131418..63c1cd1` (`CLEAN`) all passed.
+
 ## Next eligible work
 
 Complete remaining non-Linux / M12 gates before requesting maintainer readiness
 approval (stop before M13): non-Linux OS/architecture matrix & package builds
 (macOS, iOS, Windows, Android AAR), physical Android ARM64 and iOS device runs,
-Safari & browser runtime coverage, live staging browser CORS/proxy validation,
-hosted CI `cargo-deny` / manual workflow verification within the USD 0 policy,
-and independent final release review.
+Safari validation & live staging browser CORS/proxy verification (noting
+`wasm32-unknown-unknown` Rust coverage is blocked by missing toolchain
+`profiler_builtins`), hosted CI `cargo-deny` / manual workflow verification
+within the USD 0 policy, and independent final release review.
 
 ## Hosted validation and recovery
 

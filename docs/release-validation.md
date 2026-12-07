@@ -9,61 +9,62 @@ governs release acceptance.
 
 | Component | Local coverage | Required | Status |
 | --- | ---: | ---: | --- |
-| Rust common data model (`openfood-types`) | 98.23% | 90% | Pass |
-| Rust provider contract (`openfood-provider`) | 98.92% | 90% | Pass |
-| Rust core engine on Linux (`openfood-core`) | 96.35% | 90% | Pass |
-| Rust Open Food Facts adapter | 95.56% | 85% | Pass |
-| Rust USDA FoodData Central adapter | 97.34% | 85% | Pass |
-| Rust Dart FFI bridge (`openfood-dart-bridge`, excl. `frb_generated.rs`) | 94.03% | 80% | Pass |
-| Rust provider wire codec (`openfood-provider-wire`) | 94.53% | 80% | Pass |
-| Rust host callback/config wire (`openfood-client-wire`) | 87.87% | 80% | Pass |
-| Rust native provider loader (`openfood-provider-native --include-ignored`) | 82.07% | 80% | Pass |
+| Rust common data model (`openfood-types`, prod lines) | 97.50% | 90% | Pass |
+| Rust provider contract (`openfood-provider`, prod lines) | 99.46% | 90% | Pass |
+| Rust core engine (`openfood-core`, prod lines) | 97.18% | 90% | Pass |
+| Rust Open Food Facts adapter (`openfood-off`, prod lines) | 95.55% | 85% | Pass |
+| Rust USDA FoodData Central adapter (`openfood-usda`, prod lines) | 98.15% | 85% | Pass |
+| Rust provider wire codec (`openfood-provider-wire`, prod lines) | 96.84% | 80% | Pass |
+| Rust host callback/config wire (`openfood-client-wire`, prod lines) | 90.48% | 80% | Pass |
+| Rust native provider loader (`openfood-provider-native --include-ignored`, prod lines) | 90.65% | 80% | Pass |
+| Rust Dart FFI bridge (`openfood-dart-bridge`, excl. `frb_generated.rs`, prod lines) | 94.73% | 80% | Pass |
+| Rust C ABI bridge (`openfood-csharp` via `csharp-bridge.sh` + `csharp-client.sh`) | 84.98% | 80% | Pass |
+| Shared Rust UniFFI bridge (`openfood-uniffi` via `swift-uniffi.sh` + `jvm-client.sh`) | 80.47% | 80% | Pass |
+| Rust PyO3 bridge (`openfood-python` via `python.sh --providers`) | 91.90% | 80% | Pass |
+| Rust N-API bridge (`openfood-javascript` via `javascript-native.sh --providers`) | 83.98% | 80% | Pass |
 | Dart SDK on Linux (excl. `lib/src/generated/`) | 87.36% | 80% | Pass on measured SDK sources |
-| Python SDK on Linux (CPython 3.14 statements) | 96% | 80% | Pass on measured SDK sources |
-| JavaScript SDK on Linux (`openfood/dist/**/*.js`) | 89.05% | 80% | Pass on measured SDK sources |
-| Swift SDK on Linux | 90.67% | 80% | Pass on measured SDK sources |
-| Kotlin/JVM SDK on Linux | 85.35% | 80% | Pass on measured SDK sources |
-| Shared Rust UniFFI bridge on Linux (prior M12 isolated run) | 83.50% | 80% | Recorded baseline |
-| C# SDK on Linux | 85.51% | 80% | Pass on measured SDK sources |
-| Rust C ABI for C# on Linux (prior M12 isolated run) | 84.94% | 80% | Recorded baseline |
+| Python SDK on Linux (`openfood` + `openfood_off` + `openfood_usda`, CPython 3.14 stmts) | 96% | 80% | Pass on measured SDK sources |
+| JavaScript SDK on Linux+Chromium (all 11 Node + Browser production files) | 82.62% | 80% | Pass on measured SDK sources |
+| Swift SDK on Linux (`Sources/OpenFood/*.swift`, `llvm-cov`) | 90.04% | 80% | Pass on measured SDK sources |
+| Kotlin/JVM SDK on Linux (`openfood` + `openfood-off` + `openfood-usda`, JaCoCo lines) | 87.49% | 80% | Pass on measured SDK sources |
+| C# SDK on Linux (`OpenFood` + `OpenFood.Off` + `OpenFood.Usda`, `dotnet-coverage`) | 82.40% | 80% | Pass on measured SDK sources |
 
-These Linux x86_64 measurements exclude automatically generated bindings and
-test files. `bash scripts/test/compatibility.sh` passed the shared offline
-ephemeral-TLS compatibility suite across all seven ecosystems (Rust, Dart,
-Python, JavaScript/Node, Swift, Kotlin/JVM, C#/.NET). Browser/WASM runtime
-coverage and re-running instrumented foreign-harness cdylib coverage for
-`openfood-{python,javascript,uniffi,csharp}` remain open M12 gates; the prior
-isolated M12 cdylib baselines for `openfood-uniffi` (`83.50%`) and
-`openfood-csharp` (`84.94%`) are preserved above.
-
-Rust uses `cargo llvm-cov --locked -p <crate> --summary-only
---fail-under-lines <threshold>` with a fresh `CARGO_TARGET_DIR` per measurement.
-The initial shared coverage directory yielded 64.24% for core, and its
-LCOV export yielded 88.94% using distinct source lines. The fresh directory
-reported 96.96% for the same Linux tests and 3,162 counted lines instead of
-4,773. It passed the original gate with the same compiler and test command.
+These Linux x86_64 measurements exclude generated bindings and test code.
+Rust workspace/native coverage uses isolated `CARGO_TARGET_DIR` runs with
+`cargo llvm-cov` (`--no-cfg-coverage`) and strips inline `#[cfg(test)]`,
+integration tests, and `frb_generated.rs` via LCOV filtering; each of the four
+foreign-harness Rust bridges (`openfood-{csharp,uniffi,python,javascript}`) was
+measured against its real language consumer harness (`80.47%`–`91.90%`).
+JavaScript coverage combines `NODE_V8_COVERAGE` across Node suites and Chromium
+CDP `Profiler` across `browser-smoke.mjs` for all 11 production files
+(`1269/1536` lines: `openfood/dist/client.js` `70.37%`, `config.js` `76.39%`,
+`host.js` `76.43%`, `models.js` `97.03%`, `models/wire.js` `84.91%`,
+`openfood/node.mjs` `78.69%`, `openfood/browser.mjs` `89.33%`,
+`openfood-off/node.mjs` `84.48%`, `openfood-off/browser.mjs` `80.00%`,
+`openfood-usda/node.mjs` `85.71%`, `openfood-usda/browser.mjs` `81.25%`).
+Rust-compiled `wasm32-unknown-unknown` targets (`openfood-core/src/transport/browser.rs`,
+`bindings/javascript/src/wasm.rs`, and `bindings/provider-web/*`) cannot be
+source-instrumented in the Rust toolchain because `profiler_builtins` is
+unavailable on `wasm32-unknown-unknown`. `bash scripts/test/compatibility.sh`
+passed the shared offline ephemeral-TLS compatibility suite across all seven
+ecosystems (Rust, Dart, Python, JavaScript/Node, Swift, Kotlin/JVM, C#/.NET).
 
 Swift uses `llvm-profdata` and `llvm-cov` with the model and typed client
-consumers. The combined JVM check uses JaCoCo 0.8.14 with the Kotlin and Java
-consumers. C# uses `dotnet-coverage` 18.12.0 with the typed client consumer.
-These host-language measurements exclude generated bindings. They cover the
-core SDK sources measured on Linux x86_64. The typed C# client also passed
-against an instrumented Rust C ABI from `cargo llvm-cov show-env --sh` and
-`cargo build --locked -p openfood-csharp`. `cargo llvm-cov report
--p openfood-csharp --summary-only --fail-under-lines 80` passed. The Kotlin and
-Java consumers reached 80.13% of the instrumented shared Rust UniFFI bridge.
-The Swift consumer passed with the instrumented bridge preloaded and the
-combined `cargo llvm-cov report -p openfood-uniffi --summary-only
---fail-under-lines 80` passed at 83.50%. The ledger preserves the previous
-Dart, Python and Node.js measurements. Browser coverage remains open.
+consumers. JVM uses JaCoCo 0.8.14 across `openfood`, `openfood-off`, and
+`openfood-usda` (excluding UniFFI generated bridge classes) with Kotlin/Java
+model, client, and packaged-provider tests. C# uses `dotnet-coverage` 18.12.0
+with Debug symbols across `OpenFood`, `OpenFood.Off`, and `OpenFood.Usda`.
+Python uses CPython `coverage` 7.12.0 (`1312/1362` statements across `openfood`,
+`openfood_off`, `openfood_usda`). Dart uses `dart test --coverage` (`1009/1155`
+lines excluding `src/generated/`).
 
-`bash scripts/test/rust.sh` passed the workspace formatting, strict Clippy,
-120 tests, one doctest and debug builds. The default suite skips three live
-provider checks and three dynamic library checks. `bash
-scripts/test/provider-native.sh` ran the three dynamic library checks against
+`bash scripts/test/rust.sh` passed formatting, strict Clippy, 42 workspace test
+suites (`146` passed, `7` ignored across live/dynamic-library gates), doc-tests,
+and debug builds; `wasm32-unknown-unknown` Clippy (`-D warnings`) also passed.
+`bash scripts/test/provider-native.sh` ran the dynamic library checks against
 independently built provider binaries and passed. Typed consumers exercised
-new cases for provider routing, pagination and missing data, host-created
-models, structured errors and exact numeric values.
+provider routing, pagination, missing/conflicting localization and nutrition
+data, host-created validation, structured errors, and exact numeric values.
 
 `bash scripts/test/rust-packages.sh` verified all six Cargo packages and
 passed offline standalone consumer and independent-provider tests. The
@@ -203,8 +204,8 @@ remain open.
 | --- | --- |
 | Platforms and devices | Full non-Linux OS, architecture and minimum-runtime matrix (Windows, macOS, iOS, Android AAR), and production Flutter artifacts running on physical Android ARM64 and iOS devices. Android emulator results and Linux packages/examples are recorded in the ledger. |
 | Package distribution | Final multi-platform archives and compatibility checks, versioned SwiftPM/Maven/NuGet/pub/PyPI/npm candidate artifacts with multi-arch binaries, `cargo-deny` CI check, and release checksums/provenance. |
-| Browser deployment | Safari validation, browser/WASM runtime coverage, and live staging OFF/USDA proxy CORS verification under current provider requirements. |
-| Performance and security | Non-Linux performance baselines, re-running instrumented foreign-harness cdylib coverage where required, manual hosted workflow verification (within USD 0 policy), and external legal review if required before public release. |
-| Approval | Independent final review against the complete production evidence, followed by explicit maintainer readiness approval (before M13). |
+| Browser deployment | Safari validation and live staging OFF/USDA proxy CORS verification under current provider requirements (`wasm32-unknown-unknown` Rust coverage cannot be collected because the Rust toolchain lacks `profiler_builtins`; browser JS runtime coverage is collected via Chromium CDP). |
+| Performance and security | Non-Linux performance baselines, manual hosted workflow verification (within USD 0 policy), and external legal review if required before public release. |
+| Approval | Independent final release review against the full non-Linux/device evidence, followed by explicit maintainer readiness approval (before M13). |
 
 No hosted CI minutes were consumed in this checkpoint.
