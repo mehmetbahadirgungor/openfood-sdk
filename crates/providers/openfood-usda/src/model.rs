@@ -176,7 +176,6 @@ impl SourceFood<'_> {
             brands: nonblank(self.brand_name.as_deref()).map(|value| vec![value.to_owned()]),
             categories: category.map(|value| vec![value.to_owned()]),
             description: nonblank(self.additional_descriptions.as_deref()).map(str::to_owned),
-            manufacturer: nonblank(self.brand_owner.as_deref()).map(str::to_owned),
             food_type: Some(food_type),
             ingredients: nonblank(self.ingredients.as_deref()).map(|value| Ingredients {
                 text: Some(value.to_owned()),

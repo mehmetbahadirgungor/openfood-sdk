@@ -94,75 +94,104 @@ impl Food {
                 })
             });
         for language in candidates {
-            if localized.language.as_deref().is_some_and(|actual| {
-                actual.eq_ignore_ascii_case(language) || matches_prefix(actual, language)
-            }) {
+            if localized
+                .language
+                .as_deref()
+                .is_some_and(|actual| actual.eq_ignore_ascii_case(language))
+            {
                 return true;
             }
-            let selected = localized
-                .variants
-                .iter()
-                .find_map(|(actual, value)| {
-                    let name = value
-                        .name
-                        .as_ref()
-                        .filter(|name| crate::identity::is_valid_text(name))?;
-                    actual
-                        .eq_ignore_ascii_case(language)
-                        .then(|| (actual.clone(), value.clone(), name.clone()))
-                })
-                .or_else(|| {
-                    localized.variants.iter().find_map(|(actual, value)| {
-                        let name = value
-                            .name
-                            .as_ref()
-                            .filter(|name| crate::identity::is_valid_text(name))?;
-                        matches_prefix(actual, language)
-                            .then(|| (actual.clone(), value.clone(), name.clone()))
-                    })
-                });
-            let Some((actual, variant, name)) = selected else {
-                continue;
-            };
-            if let Some(original) = localized.language.replace(actual) {
-                localized
-                    .variants
-                    .entry(original)
-                    .or_insert_with(|| LocalizedFood {
-                        name: Some(self.name.clone()),
-                        description: self.details.description.clone(),
-                        ingredients_text: self
-                            .details
-                            .ingredients
-                            .as_ref()
-                            .and_then(|value| value.text.clone()),
-                    });
+            if let Some(selected) = find_variant(&localized.variants, language, |actual, cand| {
+                actual.eq_ignore_ascii_case(cand)
+            }) {
+                apply_variant(
+                    &mut self.name,
+                    &mut self.details.description,
+                    &mut self.details.ingredients,
+                    localized,
+                    selected,
+                    fallback,
+                );
+                return true;
             }
-            self.name = name;
-            if fallback == LanguageFallback::None {
-                self.details.description = variant.description;
-                self.details.ingredients = variant.ingredients_text.map(|text| Ingredients {
-                    text: Some(text),
-                    items: None,
-                });
-            } else {
-                if let Some(description) = variant.description {
-                    self.details.description = Some(description);
-                }
-                if let Some(ingredients_text) = variant.ingredients_text {
-                    self.details.ingredients = Some(Ingredients {
-                        text: Some(ingredients_text),
-                        items: None,
-                    });
-                }
+            if localized
+                .language
+                .as_deref()
+                .is_some_and(|actual| matches_prefix(actual, language))
+            {
+                return true;
             }
-            return true;
+            if let Some(selected) = find_variant(&localized.variants, language, matches_prefix) {
+                apply_variant(
+                    &mut self.name,
+                    &mut self.details.description,
+                    &mut self.details.ingredients,
+                    localized,
+                    selected,
+                    fallback,
+                );
+                return true;
+            }
         }
         fallback != LanguageFallback::None
     }
 
     pub(crate) fn details_mut(&mut self) -> &mut FoodDetails {
         &mut self.details
+    }
+}
+
+fn find_variant(
+    variants: &BTreeMap<String, LocalizedFood>,
+    candidate: &str,
+    matches: impl Fn(&str, &str) -> bool,
+) -> Option<(String, LocalizedFood, String)> {
+    variants.iter().find_map(|(actual, value)| {
+        let name = value
+            .name
+            .as_ref()
+            .filter(|name| crate::identity::is_valid_text(name))?;
+        matches(actual, candidate).then(|| (actual.clone(), value.clone(), name.clone()))
+    })
+}
+
+fn apply_variant(
+    food_name: &mut String,
+    food_description: &mut Option<String>,
+    food_ingredients: &mut Option<Ingredients>,
+    localized: &mut Localization,
+    (actual, variant, name): (String, LocalizedFood, String),
+    fallback: LanguageFallback,
+) {
+    if let Some(original) = localized.language.replace(actual) {
+        localized
+            .variants
+            .entry(original)
+            .or_insert_with(|| LocalizedFood {
+                name: Some(food_name.clone()),
+                description: food_description.clone(),
+                ingredients_text: food_ingredients
+                    .as_ref()
+                    .and_then(|value| value.text.clone()),
+            });
+    }
+    *food_name = name;
+    if fallback == LanguageFallback::None {
+        *food_description = variant.description;
+        *food_ingredients = variant.ingredients_text.map(|text| Ingredients {
+            text: Some(text),
+            items: None,
+        });
+    } else {
+        if let Some(description) = variant.description {
+            *food_description = Some(description);
+        }
+        if let Some(ingredients_text) = variant.ingredients_text {
+            *food_ingredients = Some(Ingredients {
+                text: Some(ingredients_text),
+                items: None,
+            });
+        }
     }
 }
 

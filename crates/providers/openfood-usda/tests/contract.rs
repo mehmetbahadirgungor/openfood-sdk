@@ -586,13 +586,14 @@ fn maps_energy_kj_legacy_atwater_manufacturer_label_nutrients_and_barcode_cancel
         }
     });
     let (mut options, _) = prepared([response(StatusCode::OK, &payload.to_string())]);
-    options.projection = FoodProjection::new(DataProfile::Full, None, None, false, false);
+    options.projection = FoodProjection::new(DataProfile::Full, None, None, true, false);
     let food = block_on(provider.get_by_id("90010", &options))
         .unwrap()
         .unwrap();
+    assert_eq!(food.details().manufacturer, None);
     assert_eq!(
-        food.details().manufacturer.as_deref(),
-        Some("Example Holdings")
+        food.details().extensions.as_ref().unwrap().0["usda"]["brand_owner"],
+        json!("Example Holdings")
     );
     assert_eq!(food.details().description, None);
     assert_eq!(food.servings().unwrap()[0].details().description, None);

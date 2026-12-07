@@ -290,4 +290,73 @@ fn language_selection_preserves_unlocalized_fields_on_original_fallback_and_matc
 
     assert!(regional.select_language("zh-Hant-TW", &[], LanguageFallback::None));
     assert_eq!(regional.name(), "燕麥飲");
+
+    // FR-038 / FR-041: An exact language variant wins over a regional original language tag.
+    let mut regional_original = Food::new(
+        FoodIdentity::new("fixture", "002", None).unwrap(),
+        "American oats",
+        Provenance::new(Timestamp::UNIX_EPOCH),
+        FoodDetails {
+            description: Some("US desc".into()),
+            ingredients: Some(openfood_types::Ingredients {
+                text: Some("US ingredients".into()),
+                items: None,
+            }),
+            localization: Some(Localization {
+                language: Some("en-US".into()),
+                variants: BTreeMap::from([(
+                    "en".into(),
+                    LocalizedFood {
+                        name: Some("Generic oats".into()),
+                        description: Some("Generic desc".into()),
+                        ingredients_text: Some("Generic ingredients".into()),
+                    },
+                )]),
+            }),
+            ..FoodDetails::default()
+        },
+    )
+    .unwrap();
+    assert!(regional_original.select_language("en", &[], LanguageFallback::None));
+    assert_eq!(regional_original.name(), "Generic oats");
+    assert_eq!(
+        regional_original.details().description.as_deref(),
+        Some("Generic desc")
+    );
+    assert_eq!(
+        regional_original
+            .details()
+            .localization
+            .as_ref()
+            .unwrap()
+            .language
+            .as_deref(),
+        Some("en")
+    );
+    assert!(
+        regional_original
+            .details()
+            .localization
+            .as_ref()
+            .unwrap()
+            .variants
+            .contains_key("en-US")
+    );
+
+    // Without an exact "en" variant, original "en-US" satisfies "en" via prefix match.
+    let mut prefix_only = Food::new(
+        FoodIdentity::new("fixture", "003", None).unwrap(),
+        "American oats",
+        Provenance::new(Timestamp::UNIX_EPOCH),
+        FoodDetails {
+            localization: Some(Localization {
+                language: Some("en-US".into()),
+                variants: BTreeMap::new(),
+            }),
+            ..FoodDetails::default()
+        },
+    )
+    .unwrap();
+    assert!(prefix_only.select_language("en", &[], LanguageFallback::None));
+    assert_eq!(prefix_only.name(), "American oats");
 }

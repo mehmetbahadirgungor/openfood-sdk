@@ -61,9 +61,10 @@ impl NativeHttpTransport {
         }
         let mut response = outgoing.send().await.map_err(transport_error)?;
         let limit = request.max_response_bytes().get();
-        if response
-            .content_length()
-            .is_some_and(|length| length > limit as u64)
+        if request.method() != reqwest::Method::HEAD
+            && response
+                .content_length()
+                .is_some_and(|length| length > limit as u64)
         {
             return Err(body_limit_error());
         }
@@ -253,13 +254,14 @@ mod tests {
                     b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 2\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n12\r\n3\r\n345\r\n0\r\n\r\n",
                     b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n12\r\n4\r\n3456\r\n0\r\n\r\n",
                     b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n123456",
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 999\r\nConnection: close\r\n\r\n",
                 ];
                 for response in fixtures {
                     let (mut stream, _) = accept(&listener, &acceptor).await;
                     respond(&mut stream, response).await;
                 }
             });
-            let request = HttpRequest::new(Method::GET, url)
+            let request = HttpRequest::new(Method::GET, url.clone())
                 .unwrap()
                 .with_max_response_bytes(NonZeroUsize::new(5).unwrap());
             let token = CancellationToken::new();
@@ -272,6 +274,12 @@ mod tests {
                 assert_eq!(error, body_limit_error());
                 assert!(!format!("{error:?} {error}").contains("fixture-query"));
             }
+            let head = HttpRequest::new(Method::HEAD, url)
+                .unwrap()
+                .with_max_response_bytes(NonZeroUsize::new(5).unwrap());
+            let head_response = client.send(head, &token).await.unwrap();
+            assert_eq!(head_response.status(), StatusCode::OK);
+            assert!(head_response.body().is_empty());
             server.await.unwrap();
         });
     }

@@ -160,28 +160,52 @@ pub(crate) fn normalize(
     };
     let identity = FoodIdentity::new(ID, code, gtin).map_err(|_| parse())?;
     let mut localization = localizations(value);
-    let name = localized_text(&value["product_name"], localization.language.as_deref())
-        .or_else(|| {
-            localization.language.as_deref().and_then(|language| {
-                localization
-                    .variants
-                    .iter()
-                    .find(|(key, _)| key.eq_ignore_ascii_case(language))
-                    .and_then(|(_, variant)| variant.name.as_deref())
+    let original_language = localization.language.clone();
+    let (name, used_fallback) = if let Some(name) =
+        localized_text(&value["product_name"], original_language.as_deref())
+    {
+        (name.to_owned(), false)
+    } else if let Some(name) = original_language.as_deref().and_then(|language| {
+        localization
+            .variants
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(language))
+            .and_then(|(_, variant)| variant.name.as_deref())
+    }) {
+        (name.to_owned(), false)
+    } else if let Some((fallback_lang, fallback_name)) =
+        localization
+            .variants
+            .iter()
+            .find_map(|(language, variant)| {
+                variant
+                    .name
+                    .as_deref()
+                    .map(|name| (language.clone(), name.to_owned()))
             })
-        })
-        .or_else(|| {
-            let (fallback_lang, fallback_name) =
-                localization
-                    .variants
-                    .iter()
-                    .find_map(|(language, variant)| {
-                        variant.name.as_deref().map(|name| (language.clone(), name))
-                    })?;
-            localization.language = Some(fallback_lang);
-            Some(fallback_name)
-        })
-        .ok_or_else(parse)?;
+    {
+        if let Some(original) = original_language
+            .as_deref()
+            .filter(|orig| !orig.eq_ignore_ascii_case(&fallback_lang))
+        {
+            let original_entry = localization
+                .variants
+                .entry(original.to_ascii_lowercase())
+                .or_default();
+            if original_entry.description.is_none() {
+                original_entry.description =
+                    localized_text(&value["generic_name"], Some(original)).map(str::to_owned);
+            }
+            if original_entry.ingredients_text.is_none() {
+                original_entry.ingredients_text =
+                    localized_text(&value["ingredients_text"], Some(original)).map(str::to_owned);
+            }
+        }
+        localization.language = Some(fallback_lang);
+        (fallback_name, true)
+    } else {
+        return Err(parse());
+    };
     let projection = &options.projection;
     let (nutrition, servings) =
         if projection.includes(FoodField::Nutrition) || projection.includes(FoodField::Servings) {
@@ -215,23 +239,36 @@ pub(crate) fn normalize(
     };
     let contains = strings(&value[allergens]);
     let traces = strings(&value[traces]);
-    let ingredients_text =
-        localized_text(&value["ingredients_text"], localization.language.as_deref())
+    let (description_text, ingredients_text, ingredients) = if used_fallback {
+        let lang = localization.language.as_deref();
+        let variant = lang.and_then(|lang| localization.variants.get(lang));
+        let desc = variant
+            .and_then(|v| v.description.clone())
+            .or_else(|| strict_localized_text(&value["generic_name"], lang).map(str::to_owned));
+        let ing_text = variant
+            .and_then(|v| v.ingredients_text.clone())
+            .or_else(|| strict_localized_text(&value["ingredients_text"], lang).map(str::to_owned));
+        (desc, ing_text, None)
+    } else {
+        let desc = localized_text(&value["generic_name"], localization.language.as_deref())
             .map(str::to_owned);
-    let ingredients = value["ingredients"].as_array().map(|values| {
-        values
-            .iter()
-            .filter_map(|item| {
-                text(&item["text"])
-                    .or_else(|| text(&item["id"]))
-                    .map(str::to_owned)
-            })
-            .collect()
-    });
+        let ing_text = localized_text(&value["ingredients_text"], localization.language.as_deref())
+            .map(str::to_owned);
+        let ing_items = value["ingredients"].as_array().map(|values| {
+            values
+                .iter()
+                .filter_map(|item| {
+                    text(&item["text"])
+                        .or_else(|| text(&item["id"]))
+                        .map(str::to_owned)
+                })
+                .collect()
+        });
+        (desc, ing_text, ing_items)
+    };
     let details = FoodDetails {
         brands,
-        description: localized_text(&value["generic_name"], localization.language.as_deref())
-            .map(str::to_owned),
+        description: description_text,
         categories: strings(&value[category]).or_else(|| strings(&value["categories_tags"])),
         tags: strings(&value[labels]).or_else(|| strings(&value["labels_tags"])),
         nutrition,
@@ -333,6 +370,20 @@ fn localized_text<'a>(value: &'a Value, language: Option<&str>) -> Option<&'a st
             .and_then(text)
             .or_else(|| values.get("main").and_then(text))
     })
+}
+
+fn strict_localized_text<'a>(value: &'a Value, language: Option<&str>) -> Option<&'a str> {
+    let language = language?;
+    let values = value.as_object()?;
+    values
+        .get(language)
+        .or_else(|| {
+            values
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(language))
+                .map(|(_, entry)| entry)
+        })
+        .and_then(text)
 }
 
 fn media(value: &Value) -> Option<Vec<Image>> {

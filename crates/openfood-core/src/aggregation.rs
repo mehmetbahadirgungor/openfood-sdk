@@ -324,10 +324,11 @@ fn completeness(food: &Food, projection: Option<&FoodProjection>) -> usize {
         included(FoodField::Tags) && details.tags.as_ref().is_some_and(|list| !list.is_empty()),
         included(FoodField::Nutrition)
             && details.nutrition.as_ref().is_some_and(|nutrition| {
-                nutrition
-                    .sets()
-                    .iter()
-                    .any(|set| !set.nutrients().is_empty())
+                let selected_nutrients = projection.and_then(FoodProjection::nutrients);
+                nutrition.sets().iter().any(|set| match selected_nutrients {
+                    Some(ids) => ids.iter().any(|id| set.nutrients().contains_key(id)),
+                    None => !set.nutrients().is_empty(),
+                })
             }),
         included(FoodField::Servings)
             && details
@@ -751,5 +752,85 @@ mod tests {
             &settings(RankingStrategy::Relevance),
         );
         assert_eq!(labels(&prefix_ranked), ["Oat milk", "Oats", "Bread"]);
+
+        // FR-015: A protein-only record receives no completeness advantage under a fat-only projection.
+        let mut fat_projection = BTreeMap::new();
+        fat_projection.insert(
+            "p".into(),
+            FoodProjection::new(
+                openfood_types::DataProfile::Custom,
+                Some(std::collections::BTreeSet::new()),
+                Some(std::collections::BTreeSet::from([
+                    StandardNutrient::Fat.into()
+                ])),
+                false,
+                false,
+            ),
+        );
+        let protein_only = record(
+            "p",
+            "protein-only",
+            None,
+            "Oats",
+            1,
+            FoodDetails {
+                nutrition: Some(Nutrition::new(vec![
+                    NutritionSet::new(
+                        Some(100.0),
+                        Some(Unit::GRAM),
+                        NutritionBasis::StandardAmount,
+                        [(
+                            StandardNutrient::Protein.into(),
+                            NutrientAmount::new(10.0, Unit::GRAM).unwrap(),
+                        )],
+                    )
+                    .unwrap(),
+                ])),
+                ..FoodDetails::default()
+            },
+        );
+        let no_nutrition = record("p", "no-nut", None, "Oats", 5, FoodDetails::default());
+        let fat_only_ranked = aggregate(
+            vec![protein_only.clone(), no_nutrition.clone()],
+            "oats",
+            &settings(RankingStrategy::Default),
+            &fat_projection,
+        );
+        assert_eq!(
+            fat_only_ranked[0].primary().identity().external_id(),
+            "no-nut"
+        );
+        let fat_present = record(
+            "p",
+            "fat-present",
+            None,
+            "Oats",
+            0,
+            FoodDetails {
+                nutrition: Some(Nutrition::new(vec![
+                    NutritionSet::new(
+                        Some(100.0),
+                        Some(Unit::GRAM),
+                        NutritionBasis::StandardAmount,
+                        [(
+                            StandardNutrient::Fat.into(),
+                            NutrientAmount::new(2.0, Unit::GRAM).unwrap(),
+                        )],
+                    )
+                    .unwrap(),
+                ])),
+                ..FoodDetails::default()
+            },
+        );
+        let fat_beats_protein = aggregate(
+            vec![protein_only, fat_present],
+            "oats",
+            &settings(RankingStrategy::DataCompleteness),
+            &fat_projection,
+        );
+        assert_eq!(
+            fat_beats_protein[0].primary().identity().external_id(),
+            "fat-present"
+        );
     }
 }

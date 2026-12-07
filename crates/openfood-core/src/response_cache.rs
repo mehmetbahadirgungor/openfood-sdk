@@ -1,4 +1,13 @@
-use std::{future::Future, mem, num::NonZeroU32, sync::Mutex, time::Duration};
+use std::{
+    future::Future,
+    mem,
+    num::NonZeroU32,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 #[cfg(target_arch = "wasm32")]
 use std::rc::Rc as Shared;
@@ -97,11 +106,10 @@ impl ClientCache {
         self.contents.lock().expect("cache lock poisoned").clear();
     }
 
-    pub(crate) fn clear_provider(&self, generation: u64) {
-        self.contents
-            .lock()
-            .expect("cache lock poisoned")
-            .remove_matching(|key| key.generation == generation);
+    pub(crate) fn clear_provider(&self, generation: u64, active: &AtomicBool) {
+        let mut contents = self.contents.lock().expect("cache lock poisoned");
+        active.store(false, Ordering::Release);
+        contents.remove_matching(|key| key.generation == generation);
     }
 
     pub(crate) fn now(&self) -> Duration {
@@ -177,6 +185,12 @@ impl<'a> CacheAccess<'a> {
         };
         let cached = {
             let mut cache = self.cache.contents.lock().expect("cache lock poisoned");
+            if !self.provider.meta.active.load(Ordering::Acquire) {
+                return CacheLookup::Miss(Box::new(PendingCacheWrite {
+                    epoch: cache.epoch(),
+                    key,
+                }));
+            }
             if let Some(cached) = cache.get_cloned(&key, self.cache.now()) {
                 Some(cached)
             } else {
@@ -214,18 +228,18 @@ impl<'a> CacheAccess<'a> {
         }
         let bytes = estimate_page_bytes(&stored);
         let stored = Shared::new(stored);
-        self.cache
-            .contents
-            .lock()
-            .expect("cache lock poisoned")
-            .insert_if_current(
-                &pending.epoch,
-                pending.key,
-                stored,
-                self.cache.now(),
-                Some(self.ttl),
-                bytes,
-            );
+        let mut contents = self.cache.contents.lock().expect("cache lock poisoned");
+        if !self.provider.meta.active.load(Ordering::Acquire) {
+            return;
+        }
+        contents.insert_if_current(
+            &pending.epoch,
+            pending.key,
+            stored,
+            self.cache.now(),
+            Some(self.ttl),
+            bytes,
+        );
     }
 }
 
@@ -239,6 +253,17 @@ fn estimate_page_bytes(page: &ProviderSearchPage) -> usize {
         total = total.saturating_add(estimate_food_bytes(food));
     }
     total.max(1)
+}
+
+fn estimate_string_slice(strings: &[String]) -> usize {
+    strings
+        .iter()
+        .map(|s| s.len() + mem::size_of::<String>())
+        .sum()
+}
+
+fn estimate_nutrition_source(source: &openfood_types::NutritionSource) -> usize {
+    source.name().map_or(0, str::len) + source.reference().map_or(0, str::len)
 }
 
 fn estimate_food_bytes(food: &Food) -> usize {
@@ -258,12 +283,7 @@ fn estimate_food_bytes(food: &Food) -> usize {
     .into_iter()
     .flatten()
     {
-        bytes = bytes.saturating_add(
-            slice
-                .iter()
-                .map(|s| s.len() + mem::size_of::<String>())
-                .sum(),
-        );
+        bytes = bytes.saturating_add(estimate_string_slice(slice));
     }
     for opt in [&details.description, &details.manufacturer]
         .into_iter()
@@ -274,11 +294,27 @@ fn estimate_food_bytes(food: &Food) -> usize {
     if let Some(nutrition) = &details.nutrition {
         for set in nutrition.sets() {
             bytes = bytes.saturating_add(mem::size_of_val(set));
+            bytes = bytes.saturating_add(set.serving_id().map_or(0, str::len));
+            if let openfood_types::PreparationState::Other(other) = set.preparation() {
+                bytes = bytes.saturating_add(other.len());
+            }
+            if let Some(source) = set.source() {
+                bytes = bytes.saturating_add(estimate_nutrition_source(source));
+            }
             bytes = bytes.saturating_add(
                 set.nutrients()
                     .iter()
                     .map(|(id, amount)| {
-                        id.as_str().len() + amount.unit().as_str().len() + mem::size_of_val(amount)
+                        let source_bytes = amount.source().map_or(0, estimate_nutrition_source);
+                        let qualifier_bytes = match amount.qualifier() {
+                            Some(openfood_types::NutrientQualifier::Other(other)) => other.len(),
+                            _ => 0,
+                        };
+                        id.as_str().len()
+                            + amount.unit().as_str().len()
+                            + mem::size_of_val(amount)
+                            + source_bytes
+                            + qualifier_bytes
                     })
                     .sum::<usize>(),
             );
@@ -288,25 +324,61 @@ fn estimate_food_bytes(food: &Food) -> usize {
         bytes = bytes.saturating_add(
             servings
                 .iter()
-                .map(|s| s.id().len() + s.unit().as_str().len() + mem::size_of_val(s))
+                .map(|s| {
+                    s.id().len()
+                        + s.unit().as_str().len()
+                        + s.details().description.as_ref().map_or(0, String::len)
+                        + mem::size_of_val(s)
+                })
                 .sum::<usize>(),
         );
     }
     if let Some(ingredients) = &details.ingredients {
         bytes = bytes.saturating_add(ingredients.text.as_ref().map_or(0, String::len));
         if let Some(items) = &ingredients.items {
-            bytes = bytes.saturating_add(
-                items
-                    .iter()
-                    .map(|s| s.len() + mem::size_of::<String>())
-                    .sum(),
-            );
+            bytes = bytes.saturating_add(estimate_string_slice(items));
         }
+    }
+    if let Some(allergens) = &details.allergens {
+        for slice in [&allergens.contains, &allergens.traces]
+            .into_iter()
+            .flatten()
+        {
+            bytes = bytes.saturating_add(estimate_string_slice(slice));
+        }
+    }
+    if let Some(media) = &details.media {
+        bytes = bytes.saturating_add(
+            media
+                .iter()
+                .map(|img| {
+                    mem::size_of_val(img)
+                        + img.url.len()
+                        + img.role.as_ref().map_or(0, String::len)
+                        + img.language.as_ref().map_or(0, String::len)
+                        + img.license.as_ref().map_or(0, String::len)
+                })
+                .sum::<usize>(),
+        );
+    }
+    if let Some(packaging) = &details.packaging {
+        bytes = bytes.saturating_add(
+            packaging
+                .iter()
+                .map(|pkg| {
+                    mem::size_of_val(pkg)
+                        + pkg.shape.as_ref().map_or(0, String::len)
+                        + pkg.material.as_ref().map_or(0, String::len)
+                        + pkg.quantity.as_ref().map_or(0, String::len)
+                })
+                .sum::<usize>(),
+        );
     }
     if let Some(localization) = &details.localization {
         bytes = bytes.saturating_add(localization.language.as_ref().map_or(0, String::len));
         for (lang, variant) in &localization.variants {
             bytes = bytes
+                .saturating_add(mem::size_of::<(String, openfood_types::LocalizedFood)>())
                 .saturating_add(lang.len())
                 .saturating_add(variant.name.as_ref().map_or(0, String::len))
                 .saturating_add(variant.description.as_ref().map_or(0, String::len))

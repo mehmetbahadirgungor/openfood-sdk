@@ -28,8 +28,8 @@ pub trait HttpTransport: ProviderPlatform {
 /// The default response-body cap for one provider HTTP attempt.
 pub const DEFAULT_MAX_RESPONSE_BYTES: NonZeroUsize = NonZeroUsize::new(4 * 1024 * 1024).unwrap();
 
-/// Maximum upstream `Retry-After` deferral honored by the SDK.
-pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(3_600);
+/// Maximum upstream `Retry-After` deferral honored by the SDK (`retry_after_millis: u64` bound).
+pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(u64::MAX / 1_000);
 
 /// A validated HTTPS request. Header values, body, and URL are absent from its debug formatting.
 #[derive(Clone)]
@@ -347,15 +347,18 @@ mod tests {
             parse_retry_after(" Thu, 01 Jan 1970 00:00:00 GMT "),
             Some(Duration::ZERO)
         );
-        assert_eq!(parse_retry_after("999999999"), Some(MAX_RETRY_AFTER));
+        assert_eq!(parse_retry_after("7200"), Some(Duration::from_secs(7_200)));
+        assert_eq!(
+            parse_retry_after("86400"),
+            Some(Duration::from_secs(86_400))
+        );
         assert_eq!(
             parse_retry_after("99999999999999999999999"),
             Some(MAX_RETRY_AFTER)
         );
-        assert_eq!(
-            parse_retry_after("Thu, 31 Dec 2099 23:59:59 GMT"),
-            Some(MAX_RETRY_AFTER)
-        );
+        let year_2099 = parse_retry_after("Thu, 31 Dec 2099 23:59:59 GMT").unwrap();
+        assert!(year_2099 > Duration::from_secs(86_400 * 365));
+        assert!(year_2099 <= MAX_RETRY_AFTER);
         assert_eq!(parse_retry_after("+5"), None);
         assert_eq!(parse_retry_after("invalid"), None);
     }

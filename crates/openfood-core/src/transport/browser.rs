@@ -36,11 +36,12 @@ impl BrowserHttpTransport {
         let status = StatusCode::from_u16(response.status()).map_err(|_| network_error())?;
         let headers = response_headers(&response.headers())?;
         let limit = request.max_response_bytes().get();
-        if headers
-            .get(http::header::CONTENT_LENGTH)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.trim().parse::<u64>().ok())
-            .is_some_and(|length| length > limit as u64)
+        if request.method() != http::Method::HEAD
+            && headers
+                .get(http::header::CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                .is_some_and(|length| length > limit as u64)
         {
             return Err(super::body_limit_error());
         }
@@ -203,6 +204,9 @@ export function installFetchFixture() {
         Object.defineProperty(response, 'type', { value: 'opaqueredirect' });
         return response;
       }
+      case '/head-large': {
+        return new Response(null, { status: 200, headers: { 'Content-Length': '999999' } });
+      }
       default: {
         const body = new ReadableStream({ start(controller) {
           controller.enqueue(Uint8Array.of(1, 2));
@@ -290,5 +294,14 @@ export function abortCount() { return aborts; }
                 .code(),
             ErrorCode::UnsupportedOperation
         );
+        let head = HttpRequest::new(
+            Method::HEAD,
+            "https://example.test/head-large".parse().unwrap(),
+        )
+        .unwrap()
+        .with_max_response_bytes(NonZeroUsize::new(4).unwrap());
+        let head_res = transport.send(head, &token).await.unwrap();
+        assert_eq!(head_res.status(), StatusCode::OK);
+        assert!(head_res.body().is_empty());
     }
 }

@@ -604,7 +604,7 @@ fn remaining_quota_on_200_honors_retry_after_and_remove_provider_scopes_cache() 
         retry_after: Some("999999999"),
         remaining: Some("0"),
     });
-    let (client, _) = client(
+    let (first_client, _) = client(
         ClientConfig {
             transport: Some(transport),
             resilience: quality(Duration::from_secs(1), 0, 5),
@@ -614,16 +614,49 @@ fn remaining_quota_on_200_honors_retry_after_and_remove_provider_scopes_cache() 
         None,
     );
     assert_eq!(
-        lookup(&client, "1", QueryOptions::default()).items().len(),
+        lookup(&first_client, "1", QueryOptions::default())
+            .items()
+            .len(),
         1
     );
-    let blocked = lookup(&client, "2", QueryOptions::default());
+    let blocked = lookup(&first_client, "2", QueryOptions::default());
     let err = blocked.provider_results()[0].outcome().error().unwrap();
     assert_eq!(err.code(), ErrorCode::RateLimit);
+    let retry_ms = err.details().retry_after_millis.unwrap();
     assert!(
-        err.details().retry_after_millis.unwrap() <= 3_600_000,
-        "clamped retry_after exceeded ceiling"
+        (999_999_900_000..=999_999_999_000).contains(&retry_ms),
+        "unexpected retry_after_millis: {retry_ms}"
     );
+
+    // Retry-After > 1 hour (7200s) is honored beyond 3600s without capping at 1h.
+    let long_attempts = Arc::new(AtomicUsize::new(0));
+    let long_transport = Arc::new(FixtureTransport {
+        calls: long_attempts.clone(),
+        statuses: vec![StatusCode::TOO_MANY_REQUESTS],
+        retry_after: Some("7200"),
+        remaining: None,
+    });
+    let (long_client, _) = client(
+        ClientConfig {
+            transport: Some(long_transport),
+            resilience: quality(Duration::from_secs(1), 0, 5),
+            ..ClientConfig::default()
+        },
+        Mode::HttpRead,
+        None,
+    );
+    let first_res = lookup(&long_client, "1", QueryOptions::default());
+    let first_err = first_res.provider_results()[0].outcome().error().unwrap();
+    assert_eq!(first_err.code(), ErrorCode::RateLimit);
+    let second_res = lookup(&long_client, "2", QueryOptions::default());
+    let second_err = second_res.provider_results()[0].outcome().error().unwrap();
+    assert_eq!(second_err.code(), ErrorCode::RateLimit);
+    let second_retry_ms = second_err.details().retry_after_millis.unwrap();
+    assert!(
+        (7_000_000..=7_200_000).contains(&second_retry_ms),
+        "unexpected second retry_after_millis: {second_retry_ms}"
+    );
+    assert_eq!(long_attempts.load(Ordering::Relaxed), 1);
 
     // O-04: Removing one provider leaves another provider's cached responses intact.
     let calls_a = Arc::new(AtomicUsize::new(0));
@@ -688,6 +721,231 @@ fn remaining_quota_on_200_honors_retry_after_and_remove_provider_scopes_cache() 
     .unwrap();
     assert_eq!(calls_a.load(Ordering::Relaxed), 1);
     assert_eq!(calls_b.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn cache_enforces_byte_budget_for_media_and_ignores_late_writes_from_removed_provider() {
+    use openfood_core::{CacheConfig, ClientConfig};
+    use openfood_types::{Image, Packaging};
+    use std::num::NonZeroUsize;
+    use tokio::sync::Notify;
+
+    struct LargeMediaProvider(Arc<AtomicUsize>);
+    #[async_trait]
+    impl FoodProvider for LargeMediaProvider {
+        fn id(&self) -> &str {
+            "media"
+        }
+        fn capabilities(&self) -> ProviderCapabilities {
+            ProviderCapabilities {
+                id_lookup: true,
+                restrictions: ProviderRestrictions {
+                    allow_caching: true,
+                    ..ProviderRestrictions::default()
+                },
+                ..ProviderCapabilities::default()
+            }
+        }
+        async fn get_by_id(&self, id: &str, _: &ProviderOptions) -> Result<Option<Food>, SdkError> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            let big = "x".repeat(5 * 1024 * 1024);
+            Ok(Some(
+                Food::new(
+                    FoodIdentity::new("media", id, None).unwrap(),
+                    "Media Item",
+                    Provenance::new(Timestamp::UNIX_EPOCH),
+                    FoodDetails {
+                        media: Some(vec![Image {
+                            url: format!("https://example.test/{big}"),
+                            role: Some("front".into()),
+                            language: None,
+                            license: None,
+                        }]),
+                        packaging: Some(vec![Packaging {
+                            shape: Some("bottle".into()),
+                            material: None,
+                            quantity: None,
+                        }]),
+                        ..FoodDetails::default()
+                    },
+                )
+                .unwrap(),
+            ))
+        }
+    }
+
+    let media_calls = Arc::new(AtomicUsize::new(0));
+    let media_client = OpenFoodClient::with_providers(
+        ClientConfig::default(),
+        [Arc::new(LargeMediaProvider(media_calls.clone())) as ProviderRef],
+    )
+    .unwrap();
+    for id in ["1", "2", "3", "4"] {
+        block_on(media_client.get_by_id(
+            IdRequest {
+                provider_id: "media".into(),
+                external_id: id.into(),
+                options: QueryOptions::default(),
+            },
+            &CancellationToken::new(),
+        ))
+        .unwrap();
+    }
+    // 4 x 5 MiB = 20 MiB > 16 MiB default budget, so "1" must have been evicted.
+    block_on(media_client.get_by_id(
+        IdRequest {
+            provider_id: "media".into(),
+            external_id: "1".into(),
+            options: QueryOptions::default(),
+        },
+        &CancellationToken::new(),
+    ))
+    .unwrap();
+    assert_eq!(media_calls.load(Ordering::Relaxed), 5);
+
+    // Scoped invalidation: late response from removed provider must not evict live entry in 1-slot cache.
+    struct GatedProvider {
+        id: &'static str,
+        started: Arc<Notify>,
+        release: Arc<Notify>,
+        calls: Arc<AtomicUsize>,
+    }
+    #[async_trait]
+    impl FoodProvider for GatedProvider {
+        fn id(&self) -> &str {
+            self.id
+        }
+        fn capabilities(&self) -> ProviderCapabilities {
+            ProviderCapabilities {
+                id_lookup: true,
+                restrictions: ProviderRestrictions {
+                    allow_caching: true,
+                    ..ProviderRestrictions::default()
+                },
+                ..ProviderCapabilities::default()
+            }
+        }
+        async fn get_by_id(&self, id: &str, _: &ProviderOptions) -> Result<Option<Food>, SdkError> {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            self.started.notify_one();
+            self.release.notified().await;
+            Ok(Some(
+                Food::new(
+                    FoodIdentity::new(self.id, id, None).unwrap(),
+                    "Item",
+                    Provenance::new(Timestamp::UNIX_EPOCH),
+                    FoodDetails::default(),
+                )
+                .unwrap(),
+            ))
+        }
+    }
+
+    struct FastProvider(Arc<AtomicUsize>);
+    #[async_trait]
+    impl FoodProvider for FastProvider {
+        fn id(&self) -> &str {
+            "live"
+        }
+        fn capabilities(&self) -> ProviderCapabilities {
+            ProviderCapabilities {
+                id_lookup: true,
+                restrictions: ProviderRestrictions {
+                    allow_caching: true,
+                    ..ProviderRestrictions::default()
+                },
+                ..ProviderCapabilities::default()
+            }
+        }
+        async fn get_by_id(&self, id: &str, _: &ProviderOptions) -> Result<Option<Food>, SdkError> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(Some(
+                Food::new(
+                    FoodIdentity::new("live", id, None).unwrap(),
+                    "Live Item",
+                    Provenance::new(Timestamp::UNIX_EPOCH),
+                    FoodDetails::default(),
+                )
+                .unwrap(),
+            ))
+        }
+    }
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let started = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        let stale_calls = Arc::new(AtomicUsize::new(0));
+        let live_calls = Arc::new(AtomicUsize::new(0));
+        let single_slot = Arc::new(
+            OpenFoodClient::with_providers(
+                ClientConfig {
+                    cache: CacheConfig {
+                        enabled: true,
+                        max_entries: NonZeroUsize::new(1).unwrap(),
+                        ttl: Duration::from_secs(60),
+                    },
+                    ..ClientConfig::default()
+                },
+                [
+                    Arc::new(GatedProvider {
+                        id: "stale",
+                        started: started.clone(),
+                        release: release.clone(),
+                        calls: stale_calls.clone(),
+                    }) as ProviderRef,
+                    Arc::new(FastProvider(live_calls.clone())) as ProviderRef,
+                ],
+            )
+            .unwrap(),
+        );
+        let client_ref = single_slot.clone();
+        let inflight = tokio::spawn(async move {
+            client_ref
+                .get_by_id(
+                    IdRequest {
+                        provider_id: "stale".into(),
+                        external_id: "x".into(),
+                        options: QueryOptions::default(),
+                    },
+                    &CancellationToken::new(),
+                )
+                .await
+                .unwrap()
+        });
+        started.notified().await;
+        single_slot.remove_provider("stale").unwrap();
+        single_slot
+            .get_by_id(
+                IdRequest {
+                    provider_id: "live".into(),
+                    external_id: "y".into(),
+                    options: QueryOptions::default(),
+                },
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        release.notify_one();
+        let _ = inflight.await.unwrap();
+        // Now "live" must still be cached (calls stays 1).
+        single_slot
+            .get_by_id(
+                IdRequest {
+                    provider_id: "live".into(),
+                    external_id: "y".into(),
+                    options: QueryOptions::default(),
+                },
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(stale_calls.load(Ordering::Relaxed), 1);
+        assert_eq!(live_calls.load(Ordering::Relaxed), 1);
+    });
 }
 
 #[test]

@@ -750,9 +750,18 @@ mod tests {
 
         let mut unlimited = RateLimiter::new(None);
         assert_eq!(unlimited.acquire(seconds(30)), RateDecision::Granted);
-        unlimited.defer_for(seconds(30), Duration::MAX);
+        unlimited.defer_for(seconds(30), Duration::from_secs(86_400));
         assert_eq!(
-            unlimited.delay(seconds(30)),
+            unlimited.acquire(seconds(30 + 3_601)),
+            RateDecision::Delay(Duration::from_secs(86_400 - 3_601))
+        );
+        assert_eq!(
+            unlimited.acquire(seconds(30 + 86_400)),
+            RateDecision::Granted
+        );
+        unlimited.defer_for(seconds(30 + 86_400), Duration::MAX);
+        assert_eq!(
+            unlimited.delay(seconds(30 + 86_400)),
             Some(openfood_provider::MAX_RETRY_AFTER)
         );
         let mut near_end = RateLimiter::new(Some(RateLimit::new(1, Duration::MAX).unwrap()));

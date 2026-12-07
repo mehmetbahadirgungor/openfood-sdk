@@ -2,7 +2,10 @@ use std::{
     collections::BTreeMap,
     mem,
     num::NonZeroUsize,
-    sync::{Mutex, MutexGuard},
+    sync::{
+        Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -119,6 +122,7 @@ pub(crate) struct RegisteredMeta {
     pub(crate) cache_ttl: Option<Duration>,
     pub(crate) limits: ProviderLimits,
     pub(crate) policy: Shared<ProviderPolicy>,
+    pub(crate) active: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -349,6 +353,7 @@ impl OpenFoodClient {
                     cache_ttl: config.cache_ttl,
                     limits,
                     policy,
+                    active: AtomicBool::new(true),
                 }),
                 enabled: config.enabled,
                 priority,
@@ -368,7 +373,11 @@ impl OpenFoodClient {
             )
         };
         if let Some(runtime) = runtime {
-            runtime.cache.clear_provider(registration.meta.generation);
+            runtime
+                .cache
+                .clear_provider(registration.meta.generation, &registration.meta.active);
+        } else {
+            registration.meta.active.store(false, Ordering::Release);
         }
         Ok(registration.meta.provider.clone())
     }

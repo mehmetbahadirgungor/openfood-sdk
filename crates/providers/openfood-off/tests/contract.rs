@@ -605,4 +605,70 @@ fn normalizes_units_localization_fallbacks_legacy_sets_and_basic_search() {
     let internal_res = block_on(provider().get_by_barcode(&internal_gtin, &nut_opts)).unwrap();
     assert!(internal_res.foods.is_empty());
     assert_eq!(transport2.requests.lock().unwrap().len(), 1);
+
+    // FR-038 / FR-041: Relabeling a record to a fallback variant must not inherit primary-language
+    // untagged description/ingredients_text/ingredients items into the relabeled language.
+    let mixed_payload = r#"{
+        "status":"success",
+        "product":{
+            "code":"0036000291452",
+            "lang":"en",
+            "product_name_fr":"Lait d'avoine",
+            "generic_name":"Dairy alternative",
+            "ingredients_text":"Water, oats",
+            "ingredients":[{"text":"Water"},{"text":"Oats"}]
+        }
+    }"#;
+    let (_mixed_tx, mut fr_opts) = fixture(
+        [response(StatusCode::OK, mixed_payload)],
+        projection(DataProfile::Full),
+    );
+    fr_opts.language = Some("fr".into());
+    fr_opts.language_fallback = openfood_types::LanguageFallback::None;
+    let fr_food = block_on(provider().get_by_id("0036000291452", &fr_opts))
+        .unwrap()
+        .unwrap();
+    assert_eq!(fr_food.name(), "Lait d'avoine");
+    assert_eq!(
+        fr_food
+            .details()
+            .localization
+            .as_ref()
+            .unwrap()
+            .language
+            .as_deref(),
+        Some("fr")
+    );
+    assert_eq!(fr_food.details().description, None);
+    assert_eq!(fr_food.details().ingredients, None);
+    let en_variant = &fr_food.details().localization.as_ref().unwrap().variants["en"];
+    assert_eq!(en_variant.ingredients_text.as_deref(), Some("Water, oats"));
+
+    let fr_with_fr_ing = r#"{
+        "status":"success",
+        "product":{
+            "code":"0036000291452",
+            "lang":"en",
+            "product_name_fr":"Lait d'avoine",
+            "ingredients_text":"Water, oats",
+            "ingredients_text_fr":"Eau, avoine"
+        }
+    }"#;
+    let (_fr_tx, mut fr_opts2) = fixture(
+        [response(StatusCode::OK, fr_with_fr_ing)],
+        projection(DataProfile::Full),
+    );
+    fr_opts2.language = Some("fr".into());
+    fr_opts2.language_fallback = openfood_types::LanguageFallback::None;
+    let fr_food_with_ing = block_on(provider().get_by_id("0036000291452", &fr_opts2))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        fr_food_with_ing
+            .details()
+            .ingredients
+            .as_ref()
+            .and_then(|i| i.text.as_deref()),
+        Some("Eau, avoine")
+    );
 }
