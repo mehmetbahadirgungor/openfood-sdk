@@ -329,6 +329,51 @@ class ModelTests(unittest.TestCase):
         )
         self.assertEqual(p.retrieved_at, "2026-01-02T03:04:05.123456789Z")
 
+        # Timestamp acceptance parity with Rust jiff::Timestamp::from_str.
+        timestamp_cases = [
+            "2026-01-01T00:00:00Z",
+            "2026-01-01 00:00:00z",
+            "20260101T000000Z",
+            "2026-01-01T12:30Z",
+            "2026-01-01T12Z",
+            "2026-01-01T23:59:60,123456789+02:00",
+            "2026-01-01T00:00:00+02",
+            "2026-01-01T00:00:00+0200",
+            "2026-01-01T00:00:00+02:00:30.5",
+            "+002026-01-01T00:00:00Z",
+            "-000100-02-29T00:00:00Z",
+            "+000000-02-29T00:00:00Z",
+            "1900-02-29T00:00:00Z",
+            "2000-02-29T00:00:00Z",
+            "-000000-01-01T00:00:00Z",
+            "+2026-01-01T00:00:00Z",
+            "12345-01-01T00:00:00Z",
+            "+010000-01-01T00:00:00Z",
+            "2026-01-01T00:00:00.1234567890Z",
+            "2026-01-01T00:00:00+26:00",
+            "2026-01-01T00:00:00+25:59:59.5",
+            "9999-12-31T23:59:59-00:00",
+            "9999-12-31T00:00:00-25:00",
+            "-009999-01-01T00:00:00+25:00",
+            "2026-01-01T00:00:00",
+        ]
+        base_food = _food()
+        for ts in timestamp_cases:
+            with self.subTest(timestamp=ts):
+                payload = json.loads(json.dumps(base_food))
+                payload["provenance"]["retrieved_at"] = ts
+                try:
+                    normalize_food_json(json.dumps(payload))
+                    rust_ok = True
+                except SdkError:
+                    rust_ok = False
+                try:
+                    Provenance(retrieved_at=ts)
+                    py_ok = True
+                except ValueError:
+                    py_ok = False
+                self.assertEqual(py_ok, rust_ok, f"Timestamp parity mismatch for {ts!r}")
+
     def test_normalize_food_json_and_calculate_nutrition_helpers(self) -> None:
         fixture = Path(__file__).resolve().parents[4] / "tests/fixtures/common/food.json"
         food = normalize_food_json(fixture.read_text(encoding="utf-8"))

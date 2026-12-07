@@ -1,4 +1,7 @@
-import { initializeOpenFood, OpenFoodClient, per100g, per100ml, perServing, SdkError, Unit, convertUnit } from "openfood/browser";
+import {
+  calculateNutrition, convertUnit, encodeFood, initializeOpenFood, normalizeFoodJson,
+  OpenFoodClient, per100g, per100ml, perServing, SdkError, Unit,
+} from "openfood/browser";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -131,12 +134,36 @@ async function smoke() {
     check(per100g(food.nutrition)?.nutrients.protein.value === 0, "per100g browser helper");
     check(per100ml(food.nutrition) === undefined && perServing(food.nutrition) === undefined, "per100ml/perServing browser helper");
 
-    // FR-028 fallback in browser/WASM.
+    // Public encodeFood / normalizeFoodJson / calculateNutrition round-trip in browser.
+    const reEncoded = normalizeFoodJson(JSON.stringify(encodeFood(food)));
+    check(reEncoded.identity.externalId === "90001", "browser encodeFood round trip");
+    check(calculateNutrition(food.nutrition, 200, Unit.gram).nutrients.protein.value === 0, "browser calculateNutrition");
+
+    // FR-028 fallback in browser/WASM (and maxAttempts: 0 parity).
     const fallbackResult = await client.getByBarcode("036000291452", {
       providers: ["pantry"],
       fallback: { enabled: true, providers: ["off"], triggers: ["unsupported_operation"] },
     });
     check(fallbackResult.items[0].primary.identity.providerId === "off", "browser FR-028 fallback");
+    const zeroFallback = await client.getByBarcode("036000291452", {
+      providers: ["pantry"],
+      fallback: { enabled: true, providers: ["off"], triggers: ["unsupported_operation"], maxAttempts: 0 },
+    });
+    check(zeroFallback.items.length === 0, "browser maxAttempts: 0 disables fallback");
+
+    // Cross-realm AbortSignal from an iframe must be accepted.
+    const iframe = document.createElement("iframe");
+    document.body.appendChild(iframe);
+    try {
+      const foreignController = new iframe.contentWindow.AbortController();
+      foreignController.abort();
+      const foreignCancelled = await client.getByBarcode("036000291452", {
+        providers: ["off"], bypassCache: true, signal: foreignController.signal,
+      }).then(() => false, (error) => error instanceof SdkError && error.code === "cancelled");
+      check(foreignCancelled, "cross-realm iframe AbortSignal");
+    } finally {
+      iframe.remove();
+    }
 
     blockProduct = true;
     const controller = new AbortController();

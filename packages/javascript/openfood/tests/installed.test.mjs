@@ -5,7 +5,7 @@ import test from "node:test";
 import { Worker } from "node:worker_threads";
 import * as openfood from "openfood";
 import {
-  OpenFoodClient, SdkError, Unit, convertUnit,
+  OpenFoodClient, SdkError, Unit, convertUnit, encodeFood, normalizeFoodJson,
   getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities, serving, standardNutrients,
 } from "openfood";
 
@@ -228,10 +228,12 @@ test("diagnostics are local, editable per client and redacted", () => {
 });
 
 test("public exports, strict validation, fallback routing, rate-limit null clearing and lifecycle cleanup hold", async () => {
-  // Public package exports exclude internal codecs and expose nutrition helpers.
+  // Public package exports expose canonical JSON encode/decode and nutrition helpers.
   assert.equal("decodeFood" in openfood, false);
-  assert.equal("encodeFood" in openfood, false);
+  assert.equal(typeof encodeFood, "function");
   assert.equal("decodeSearchResult" in openfood, false);
+  const roundTripped = normalizeFoodJson(JSON.stringify(encodeFood(food("export-check"))));
+  assert.equal(roundTripped.identity.externalId, "export-check");
   assert.equal(typeof per100g, "function");
   assert.equal(typeof per100ml, "function");
   assert.equal(typeof perServing, "function");
@@ -260,7 +262,7 @@ test("public exports, strict validation, fallback routing, rate-limit null clear
   // Argument validation, fallback routing, rateLimit null override, and asyncDispose.
   const calls = [];
   const client = new OpenFoodClient({
-    config: { resilience: { retry: { maxRetries: 0 }, rateLimit: { maxAttempts: 1, window: 60_000 } } },
+    config: { resilience: { retry: { maxRetries: 0 }, rateLimit: { maxAttempts: 2, window: 60_000 } } },
     providers: [
       {
         id: "primary",
@@ -296,7 +298,7 @@ test("public exports, strict validation, fallback routing, rate-limit null clear
     await assert.rejects(client.search(123), { code: "invalid_request" });
     await assert.rejects(client.getBatch("not-array", { provider: "primary" }), { code: "invalid_request" });
 
-    // FR-028 sequential fallback on provider_unavailable.
+    // FR-028 sequential fallback on provider_unavailable, plus maxAttempts: 0 and cross-realm AbortSignal.
     const lookup = await client.getByBarcode("00036000291452", {
       providers: ["primary"],
       fallback: { enabled: true, providers: ["backup"], triggers: ["provider_unavailable"] },
@@ -304,7 +306,31 @@ test("public exports, strict validation, fallback routing, rate-limit null clear
     assert.equal(lookup.items[0].primary.identity.providerId, "backup");
     assert.deepEqual(calls, ["primary", "backup"]);
 
-    // Second direct call to primary hits inherited client rateLimit (1 attempt / 60s).
+    const zeroAttemptFallback = await client.getByBarcode("00036000291452", {
+      providers: ["primary"],
+      fallback: { enabled: true, providers: ["backup"], triggers: ["provider_unavailable"], maxAttempts: 0 },
+    });
+    assert.equal(zeroAttemptFallback.items.length, 0);
+    assert.equal(zeroAttemptFallback.providerResults[0].outcome.error.code, "provider_unavailable");
+    assert.deepEqual(calls, ["primary", "backup", "primary"]);
+
+    const foreignSignal = Object.assign(
+      Object.create({ [Symbol.toStringTag]: "AbortSignal" }),
+      { aborted: true, addEventListener() {}, removeEventListener() {} },
+    );
+    await assert.rejects(
+      client.getById("oats-foreign", { provider: "primary", signal: foreignSignal }),
+      { code: "cancelled" },
+    );
+    await assert.rejects(
+      client.getById("oats-spoof", {
+        provider: "primary",
+        signal: { aborted: false, addEventListener() {}, removeEventListener() {} },
+      }),
+      { code: "invalid_request" },
+    );
+
+    // Third direct call to primary hits inherited client rateLimit (2 attempts / 60s).
     const limited = await client.getById("oats-2", { provider: "primary" });
     assert.equal(limited.providerResults[0].outcome.error.code, "rate_limit");
 

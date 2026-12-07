@@ -112,12 +112,41 @@ public struct Serving: Codable, Equatable, Sendable {
     public let description: String?
 
     public init(id: String, amount: Double, unit: Unit, weightG: Double? = nil, volumeMl: Double? = nil, description: String? = nil) {
+        precondition(amount.isFinite && amount > 0.0, "Serving amount must be finite and positive")
+        if let weightG {
+            precondition(weightG.isFinite && weightG > 0.0, "Serving weight must be finite and positive")
+        }
+        if let volumeMl {
+            precondition(volumeMl.isFinite && volumeMl > 0.0, "Serving volume must be finite and positive")
+        }
         self.id = id
         self.amount = amount
         self.unit = unit
         self.weightG = weightG
         self.volumeMl = volumeMl
         self.description = description
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        let decodedAmount = try values.decode(Double.self, forKey: .amount)
+        guard decodedAmount.isFinite, decodedAmount > 0.0 else {
+            throw DecodingError.dataCorruptedError(forKey: .amount, in: values, debugDescription: "Serving amount must be finite and positive")
+        }
+        amount = decodedAmount
+        unit = try values.decode(Unit.self, forKey: .unit)
+        let decodedWeight = try values.decodeIfPresent(Double.self, forKey: .weightG)
+        if let decodedWeight, !decodedWeight.isFinite || decodedWeight <= 0.0 {
+            throw DecodingError.dataCorruptedError(forKey: .weightG, in: values, debugDescription: "Serving weight must be finite and positive")
+        }
+        weightG = decodedWeight
+        let decodedVolume = try values.decodeIfPresent(Double.self, forKey: .volumeMl)
+        if let decodedVolume, !decodedVolume.isFinite || decodedVolume <= 0.0 {
+            throw DecodingError.dataCorruptedError(forKey: .volumeMl, in: values, debugDescription: "Serving volume must be finite and positive")
+        }
+        volumeMl = decodedVolume
+        description = try values.decodeIfPresent(String.self, forKey: .description)
     }
 
     private enum CodingKeys: String, CodingKey {

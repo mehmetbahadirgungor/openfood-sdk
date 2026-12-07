@@ -1,4 +1,7 @@
-import { OpenFoodClient, type FoodProvider, type FoodRanker, type SearchPage } from "openfood";
+import {
+  encodeFood, normalizeFoodJson, OpenFoodClient,
+  type FoodProvider, type FoodRanker, type JsonValue, type SearchPage,
+} from "openfood";
 
 const provider: FoodProvider = {
   id: "pantry",
@@ -14,4 +17,6 @@ const client = new OpenFoodClient({ providers: [provider], ranker });
 const result: SearchPage = await client.search("oats", { ranking: "custom" });
 const count: bigint | null | undefined = result.totalCount;
 void count;
+const encodedFood: JsonValue = encodeFood(normalizeFoodJson("{}"));
+void encodedFood;
 await client.close();

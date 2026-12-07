@@ -80,6 +80,19 @@ try { _ = OpenFoodJson.Deserialize<FoodType>("123"); throw new InvalidOperationE
 catch (JsonException) { }
 try { _ = new NutrientAmount(-1, Unit.Gram); throw new InvalidOperationException("Negative NutrientAmount accepted"); }
 catch (ArgumentOutOfRangeException) { }
+var validAmount = new NutrientAmount(1, Unit.Gram);
+try { _ = validAmount with { Value = -1 }; throw new InvalidOperationException("Negative NutrientAmount with-init accepted"); }
+catch (ArgumentOutOfRangeException) { }
+try { _ = new NutritionSet(new Dictionary<string, NutrientAmount>()) { Amount = -1 }; throw new InvalidOperationException("Negative NutritionSet.Amount accepted"); }
+catch (ArgumentOutOfRangeException) { }
+try { _ = new NutritionSet(new Dictionary<string, NutrientAmount>()) { Amount = double.NaN }; throw new InvalidOperationException("NaN NutritionSet.Amount accepted"); }
+catch (ArgumentOutOfRangeException) { }
+try { _ = new Serving("bad", 0, Unit.Gram); throw new InvalidOperationException("Zero Serving.Amount accepted"); }
+catch (ArgumentOutOfRangeException) { }
+try { _ = new Serving("ok", 10, Unit.Gram) with { WeightG = -1 }; throw new InvalidOperationException("Negative Serving.WeightG accepted"); }
+catch (ArgumentOutOfRangeException) { }
+try { _ = OpenFoodJson.Deserialize<Serving>("""{"id":"bad","amount":0,"unit":"g"}"""); throw new InvalidOperationException("Zero JSON Serving accepted"); }
+catch (JsonException) { }
 var fallbackQuery = new QueryOptions
 {
     Fallback = new FallbackConfig(Enabled: true, Providers: ["usda"], Triggers: [FallbackTrigger.Timeout, FallbackTrigger.ProviderUnavailable], MaxAttempts: 2),

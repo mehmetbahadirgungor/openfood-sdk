@@ -12,6 +12,14 @@ private func check(_ condition: Bool, _ message: String) throws {
 @main
 struct ModelConsumer {
     static func main() throws {
+        if CommandLine.arguments.dropFirst().first == "--probe-negative-nutrient" {
+            _ = NutrientAmount(value: -1, unit: .gram)
+            return
+        }
+        if CommandLine.arguments.dropFirst().first == "--probe-negative-serving" {
+            _ = Serving(id: "bad", amount: 0, unit: .gram)
+            return
+        }
         let decoder = JSONDecoder()
         let encoder = JSONEncoder()
         let fixture = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -108,6 +116,10 @@ struct ModelConsumer {
         do {
             _ = try decoder.decode(NutrientAmount.self, from: Data(#"{"value":-1,"unit":"g"}"#.utf8))
             throw CheckFailure(message: "negative nutrient accepted")
+        } catch is DecodingError {}
+        do {
+            _ = try decoder.decode(Serving.self, from: Data(#"{"id":"dish","amount":0,"unit":"g"}"#.utf8))
+            throw CheckFailure(message: "nonpositive serving accepted")
         } catch is DecodingError {}
         let fallbackQuery = try roundTrip(
             #"{"fallback":{"enabled":true,"providers":["usda"],"triggers":["timeout","provider_unavailable"],"max_attempts":2}}"#,

@@ -172,12 +172,26 @@ public struct NutrientAmount: Codable, Equatable, Sendable {
         value: Double, unit: Unit, kind: NutrientValueKind = .unknown,
         originalKind: NutrientValueKind? = nil, source: NutritionSource? = nil, qualifier: NutrientQualifier? = nil
     ) {
+        precondition(value.isFinite && value >= 0.0, "Nutrient value must be finite and nonnegative")
         self.value = value == 0.0 ? 0.0 : value
         self.unit = unit
         self.kind = kind
         self.originalKind = originalKind
         self.source = source
         self.qualifier = qualifier
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        guard value.isFinite, value >= 0.0 else {
+            throw EncodingError.invalidValue(value, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "Nutrient value must be finite and nonnegative"))
+        }
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(value == 0.0 ? 0.0 : value, forKey: .value)
+        try values.encode(unit, forKey: .unit)
+        try values.encode(kind, forKey: .kind)
+        try values.encodeIfPresent(originalKind, forKey: .originalKind)
+        try values.encodeIfPresent(source, forKey: .source)
+        try values.encodeIfPresent(qualifier, forKey: .qualifier)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -215,6 +229,9 @@ public struct NutritionSet: Codable, Equatable, Sendable {
         preparation: PreparationState = .unknown, source: NutritionSource? = nil,
         servingId: String? = nil, providerRecommended: Bool = false, nutrients: [String: NutrientAmount]
     ) {
+        if let amount {
+            precondition(amount.isFinite && amount >= 0.0, "Reference amount must be finite and nonnegative")
+        }
         self.amount = amount.map { $0 == 0.0 ? 0.0 : $0 }
         self.unit = unit
         self.basis = basis
@@ -223,6 +240,21 @@ public struct NutritionSet: Codable, Equatable, Sendable {
         self.servingId = servingId
         self.providerRecommended = providerRecommended
         self.nutrients = nutrients
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        if let amount, !amount.isFinite || amount < 0.0 {
+            throw EncodingError.invalidValue(amount, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "Reference amount must be finite and nonnegative"))
+        }
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(amount.map { $0 == 0.0 ? 0.0 : $0 }, forKey: .amount)
+        try values.encodeIfPresent(unit, forKey: .unit)
+        try values.encode(basis, forKey: .basis)
+        try values.encode(preparation, forKey: .preparation)
+        try values.encodeIfPresent(source, forKey: .source)
+        try values.encodeIfPresent(servingId, forKey: .servingId)
+        try values.encode(providerRecommended, forKey: .providerRecommended)
+        try values.encode(nutrients, forKey: .nutrients)
     }
 
     public subscript(_ nutrient: StandardNutrient) -> NutrientAmount? { nutrients[nutrient.rawValue] }

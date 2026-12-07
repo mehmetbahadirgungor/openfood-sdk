@@ -253,6 +253,9 @@ test("model helpers, defaults, error messages and strict codecs maintain parity"
     triggers: ["timeout", "provider_unavailable"],
     maxAttempts: 2,
   });
+  const zeroAttempts = encodeQueryOptions({ fallback: { enabled: true, maxAttempts: 0 } });
+  assert.equal(decodeQueryOptions(zeroAttempts).fallback.maxAttempts, 0);
+  assert.throws(() => encodeQueryOptions({ fallback: { enabled: true, maxAttempts: -1 } }), TypeError);
   assert.throws(() => encodeQueryOptions({ unknownOption: true }), TypeError);
 
   // SdkError preserves invalidRequest reason in its message without leaking upstream text.

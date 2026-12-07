@@ -331,7 +331,7 @@ const fallbackConfig = strictRecord({
   enabled: defaulted(boolean, false),
   providers: optional(array(text)),
   triggers: optional(array(fallbackTrigger)),
-  maxAttempts: optional(nonzeroU32),
+  maxAttempts: optional(u32),
 });
 const searchFilters = strictRecord({ brand: optional(text), category: optional(text), country: optional(text) });
 export type DataProfile = Decoded<typeof dataProfile>;

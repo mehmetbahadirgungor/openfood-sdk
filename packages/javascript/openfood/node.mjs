@@ -4,8 +4,8 @@ import { calculate, convert, CoreClient, NativeProvider, normalizeFood } from ".
 import { SdkError } from "./dist/models.js";
 
 export {
-  getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities, SdkError, serving,
-  standardNutrients, Unit,
+  encodeFood, getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities,
+  SdkError, serving, standardNutrients, Unit,
 } from "./dist/models.js";
 export { NativeProvider };
 

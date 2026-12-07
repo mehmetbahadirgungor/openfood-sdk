@@ -21,11 +21,10 @@ class JavaOpenFoodClient @JvmOverloads constructor(configuration: ClientConfigur
         it.score(candidates, query, cancellation).await()
     } })
 
-    @JvmOverloads
     constructor(
-        configuration: ClientConfiguration? = null,
+        configuration: ClientConfiguration?,
         providers: List<JavaFoodProvider>,
-        ranker: JavaRanker? = null,
+        ranker: JavaRanker?,
     ) : this(configuration, ranker) {
         val registered = mutableListOf<String>()
         try {
@@ -41,6 +40,16 @@ class JavaOpenFoodClient @JvmOverloads constructor(configuration: ClientConfigur
             scope.cancel()
             throw error
         }
+    }
+
+    companion object {
+        @JvmStatic
+        fun withProviders(providers: List<JavaFoodProvider>): JavaOpenFoodClient =
+            JavaOpenFoodClient(null, providers, null)
+
+        @JvmStatic
+        fun withProviders(configuration: ClientConfiguration?, providers: List<JavaFoodProvider>): JavaOpenFoodClient =
+            JavaOpenFoodClient(configuration, providers, null)
     }
 
     val lifecycle: ClientLifecycle get() = client.lifecycle

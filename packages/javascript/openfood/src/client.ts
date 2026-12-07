@@ -94,9 +94,19 @@ function requireInteger32(value: unknown): number {
   return value;
 }
 
+function isAbortSignal(value: unknown): value is AbortSignal {
+  if (typeof AbortSignal === "function" && value instanceof AbortSignal) return true;
+  if (typeof value !== "object" || value === null) return false;
+  if (Object.prototype.toString.call(value) !== "[object AbortSignal]") return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.aborted === "boolean" &&
+    typeof candidate.addEventListener === "function" &&
+    typeof candidate.removeEventListener === "function";
+}
+
 function requireSignal(signal: unknown): AbortSignal | undefined {
   if (signal === undefined) return undefined;
-  if (!(signal instanceof AbortSignal)) throw new SdkError("invalid_request");
+  if (!isAbortSignal(signal)) throw new SdkError("invalid_request");
   return signal;
 }
 

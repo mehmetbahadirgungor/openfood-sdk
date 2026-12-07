@@ -46,7 +46,7 @@ public final class JavaPantryExample {
     }
 
     public static void main(String[] args) throws Exception {
-        var client = new JavaOpenFoodClient(null, List.of(new Pantry()));
+        var client = JavaOpenFoodClient.withProviders(List.of(new Pantry()));
         try (var page = client.search("oats").join()) {
             for (var group : page.getResult().getItems()) {
                 var food = group.getPrimary();

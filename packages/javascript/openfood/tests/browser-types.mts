@@ -1,6 +1,6 @@
 import {
-  initializeOpenFood, OpenFoodClient, per100g,
-  type FallbackConfig, type FoodProvider, type RetryConfig,
+  encodeFood, initializeOpenFood, normalizeFoodJson, OpenFoodClient, per100g,
+  type FallbackConfig, type FoodProvider, type JsonValue, type RetryConfig,
 } from "openfood/browser";
 import { OpenFoodFactsProvider } from "openfood-off/browser";
 import { UsdaProvider, type UsdaProxyOptions } from "openfood-usda/browser";
@@ -20,6 +20,8 @@ await using client = new OpenFoodClient({
   providers: [...providers, pantry],
 });
 void per100g;
+const encodedFood: JsonValue = encodeFood(normalizeFoodJson("{}"));
+void encodedFood;
 void client;
 
 // @ts-expect-error Browser OpenFoodClient rejects plain objects without capabilities.

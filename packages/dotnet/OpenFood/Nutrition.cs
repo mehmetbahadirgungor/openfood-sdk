@@ -202,14 +202,14 @@ public sealed record NutritionSource(string? Name = null, ulong? Index = null, s
 
 public sealed record NutrientAmount
 {
+    private readonly double value;
+    private readonly Unit unit = null!;
+
     [JsonConstructor]
     public NutrientAmount(double Value, Unit Unit, NutrientValueKind Kind = NutrientValueKind.Unknown,
         NutrientValueKind? OriginalKind = null, NutritionSource? Source = null, NutrientQualifier? Qualifier = null)
     {
-        ArgumentNullException.ThrowIfNull(Unit);
-        if (!double.IsFinite(Value) || Value < 0.0)
-            throw new ArgumentOutOfRangeException(nameof(Value), "OpenFood nutrient value must be finite and nonnegative");
-        this.Value = Value == 0.0 ? 0.0 : Value;
+        this.Value = Value;
         this.Unit = Unit;
         this.Kind = Kind;
         this.OriginalKind = OriginalKind;
@@ -218,8 +218,26 @@ public sealed record NutrientAmount
     }
 
     [JsonConverter(typeof(NonNegativeDoubleConverter))]
-    public double Value { get; init; }
-    public Unit Unit { get; init; }
+    public double Value
+    {
+        get => value;
+        init
+        {
+            if (!double.IsFinite(value) || value < 0.0)
+                throw new ArgumentOutOfRangeException(nameof(Value), "OpenFood nutrient value must be finite and nonnegative");
+            this.value = value == 0.0 ? 0.0 : value;
+        }
+    }
+
+    public Unit Unit
+    {
+        get => unit;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(Unit));
+            unit = value;
+        }
+    }
     public NutrientValueKind Kind { get; init; }
     public NutrientValueKind? OriginalKind { get; init; }
     public NutritionSource? Source { get; init; }
@@ -228,8 +246,26 @@ public sealed record NutrientAmount
 
 public sealed record NutritionSet([property: JsonConverter(typeof(NutrientMapConverter))] IReadOnlyDictionary<string, NutrientAmount> Nutrients)
 {
+    private readonly double? amount;
+
     [JsonConverter(typeof(NonNegativeDoubleConverter))]
-    public double? Amount { get; init; }
+    public double? Amount
+    {
+        get => amount;
+        init
+        {
+            if (value is double number)
+            {
+                if (!double.IsFinite(number) || number < 0.0)
+                    throw new ArgumentOutOfRangeException(nameof(Amount), "OpenFood nutrition reference amount must be finite and nonnegative");
+                amount = number == 0.0 ? 0.0 : number;
+            }
+            else
+            {
+                amount = null;
+            }
+        }
+    }
     public Unit? Unit { get; init; }
     public NutritionBasis Basis { get; init; } = NutritionBasis.Unknown;
     public PreparationState Preparation { get; init; } = PreparationState.Unknown;

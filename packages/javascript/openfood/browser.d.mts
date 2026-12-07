@@ -4,8 +4,8 @@ import type { FoodProvider } from "./dist/host.js";
 import type { Food, Nutrition, NutritionSet, Unit } from "./dist/models.js";
 
 export {
-  getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities, SdkError, serving,
-  standardNutrients, Unit,
+  encodeFood, getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities,
+  SdkError, serving, standardNutrients, Unit,
 } from "./dist/models.js";
 export type {
   Allergens, BatchItem, BatchItemOutcome, BatchResult, DataProfile, ErrorCode, ErrorDetails,

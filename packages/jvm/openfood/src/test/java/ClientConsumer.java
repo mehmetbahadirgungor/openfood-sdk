@@ -157,6 +157,40 @@ public final class ClientConsumer {
         presetClient.removeProvider("pantry");
         check(presetClient.providers().isEmpty(), "Java removed provider");
         get(presetClient.closeAsync());
+
+        // Constructor source compatibility: (null, null) resolves unambiguously to (ClientConfiguration, JavaRanker).
+        var nullPairClient = new JavaOpenFoodClient(null, null);
+        get(nullPairClient.closeAsync());
+
+        // Java withProviders factory + end-to-end FR-028 fallback invocation.
+        JavaFoodProvider failingPrimary = new JavaFoodProvider() {
+            @Override public String getId() { return "primary"; }
+            @Override public ProviderCapabilities getCapabilities() { return new ProviderCapabilities(false, true, false, false, false); }
+            @Override public CompletionStage<ProviderBarcodeResult> getByBarcode(String gtin, ProviderContext context) {
+                return CompletableFuture.failedFuture(new SDKException(ErrorCode.PROVIDER_UNAVAILABLE));
+            }
+        };
+        var fallbackClient = JavaOpenFoodClient.withProviders(List.of(failingPrimary, new Pantry()));
+        try {
+            var fbResult = get(fallbackClient.getByBarcode(
+                    "036000291452",
+                    new QueryOptions.Builder()
+                            .providers(List.of("primary"))
+                            .fallback(new FallbackConfig(true, List.of("pantry"), java.util.Set.of(FallbackTrigger.PROVIDER_UNAVAILABLE), 1L))
+                            .build()));
+            check(fbResult.getItems().size() == 1
+                    && fbResult.getItems().get(0).getPrimary().getIdentity().getProviderId().equals("pantry"),
+                    "Java FR-028 fallback execution");
+            var fbZero = get(fallbackClient.getByBarcode(
+                    "036000291452",
+                    new QueryOptions.Builder()
+                            .providers(List.of("primary"))
+                            .fallback(new FallbackConfig(true, List.of("pantry"), java.util.Set.of(FallbackTrigger.PROVIDER_UNAVAILABLE), 0L))
+                            .build()));
+            check(fbZero.getItems().isEmpty(), "Java fallback maxAttempts 0");
+        } finally {
+            get(fallbackClient.closeAsync());
+        }
         System.out.println("PASS OpenFood typed Java client");
     }
 
