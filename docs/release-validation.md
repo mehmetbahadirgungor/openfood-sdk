@@ -30,16 +30,29 @@ governs release acceptance.
 | C# SDK on Linux (`OpenFood` + `OpenFood.Off` + `OpenFood.Usda`, `dotnet-coverage`) | 82.40% | 80% | Pass on measured SDK sources |
 
 These Linux x86_64 measurements exclude generated bindings and test code.
-Rust workspace/native coverage uses isolated `CARGO_TARGET_DIR` runs with
-`cargo llvm-cov` (`--no-cfg-coverage`) and strips inline `#[cfg(test)]`,
-integration tests, and `frb_generated.rs` via LCOV filtering; each of the four
-foreign-harness Rust bridges (`openfood-{csharp,uniffi,python,javascript}`) was
-measured against its real language consumer harness (`80.47%`–`91.90%`).
-JavaScript coverage combines `NODE_V8_COVERAGE` across Node suites and Chromium
-CDP `Profiler` across `browser-smoke.mjs` for all 11 production files
-(`1269/1536` lines: `openfood/dist/client.js` `70.37%`, `config.js` `76.39%`,
-`host.js` `76.43%`, `models.js` `97.03%`, `models/wire.js` `84.91%`,
-`openfood/node.mjs` `78.69%`, `openfood/browser.mjs` `89.33%`,
+Tracked reproduction harnesses live under
+[scripts/test/coverage/](../scripts/test/coverage/README.md) (see the coverage
+README for prerequisite toolchains and optional environment overrides):
+
+```bash
+python3 scripts/test/coverage/measure_rust_prod_coverage.py
+bash scripts/test/coverage/measure_bridge_coverage.sh
+python3 scripts/test/coverage/measure_js_coverage.py
+bash scripts/test/coverage/measure_host_coverage.sh
+```
+
+Rust workspace/native coverage (`measure_rust_prod_coverage.py`) uses an isolated
+`CARGO_TARGET_DIR` with `cargo llvm-cov --no-cfg-coverage` and strips inline
+`#[cfg(test)]` / `#[cfg(all(test, ...))]` items, integration/example/bench
+targets, and `frb_generated.rs` via LCOV filtering; each of the four
+foreign-harness Rust bridges (`measure_bridge_coverage.sh`:
+`openfood-{csharp,uniffi,python,javascript}`) is measured against its real
+language consumer harness (`80.47%`–`91.90%`, `--fail-under-lines 80`).
+JavaScript coverage (`measure_js_coverage.py`) combines `NODE_V8_COVERAGE` across
+Node suites and Chromium CDP `Profiler` across `browser-smoke.mjs` for all 11
+production files (`1269/1536` lines: `openfood/dist/client.js` `70.37%`,
+`config.js` `76.39%`, `host.js` `76.43%`, `models.js` `97.03%`, `models/wire.js`
+`84.91%`, `openfood/node.mjs` `78.69%`, `openfood/browser.mjs` `89.33%`,
 `openfood-off/node.mjs` `84.48%`, `openfood-off/browser.mjs` `80.00%`,
 `openfood-usda/node.mjs` `85.71%`, `openfood-usda/browser.mjs` `81.25%`).
 Rust-compiled `wasm32-unknown-unknown` targets (`openfood-core/src/transport/browser.rs`,
@@ -49,14 +62,15 @@ unavailable on `wasm32-unknown-unknown`. `bash scripts/test/compatibility.sh`
 passed the shared offline ephemeral-TLS compatibility suite across all seven
 ecosystems (Rust, Dart, Python, JavaScript/Node, Swift, Kotlin/JVM, C#/.NET).
 
-Swift uses `llvm-profdata` and `llvm-cov` with the model and typed client
-consumers. JVM uses JaCoCo 0.8.14 across `openfood`, `openfood-off`, and
-`openfood-usda` (excluding UniFFI generated bridge classes) with Kotlin/Java
-model, client, and packaged-provider tests. C# uses `dotnet-coverage` 18.12.0
-with Debug symbols across `OpenFood`, `OpenFood.Off`, and `OpenFood.Usda`.
-Python uses CPython `coverage` 7.12.0 (`1312/1362` statements across `openfood`,
-`openfood_off`, `openfood_usda`). Dart uses `dart test --coverage` (`1009/1155`
-lines excluding `src/generated/`).
+Using `measure_host_coverage.sh`, Swift uses `llvm-profdata` and `llvm-cov` with
+the model and typed client consumers (excluding `Tests/` and `OpenFoodBridge.swift`).
+JVM uses JaCoCo 0.8.14 across `openfood`, `openfood-off`, and `openfood-usda`
+(excluding UniFFI generated bridge classes) with Kotlin/Java model, client, and
+packaged-provider tests. C# uses `dotnet-coverage` 18.12.0 with Debug symbols
+across `OpenFood`, `OpenFood.Off`, and `OpenFood.Usda`. Python uses CPython
+`coverage` 7.12.0 (`1312/1362` statements across `openfood`, `openfood_off`,
+`openfood_usda`). Dart uses `dart test --coverage` (`1009/1155` lines excluding
+`src/generated/`).
 
 `bash scripts/test/rust.sh` passed formatting, strict Clippy, 42 workspace test
 suites (`146` passed, `7` ignored across live/dynamic-library gates), doc-tests,

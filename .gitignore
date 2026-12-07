@@ -51,6 +51,7 @@ packages/dotnet/**/obj/
 *.jar
 *.aar
 coverage/
+!/scripts/test/coverage/
 
 # Editors and OS
 .DS_Store
