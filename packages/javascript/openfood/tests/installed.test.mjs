@@ -5,7 +5,7 @@ import test from "node:test";
 import { Worker } from "node:worker_threads";
 import * as openfood from "openfood";
 import {
-  OpenFoodClient, SdkError, Unit, convertUnit, encodeFood, normalizeFoodJson,
+  calculateNutrition, OpenFoodClient, SdkError, Unit, convertUnit, encodeFood, normalizeFoodJson,
   getNutrient, nutrientIds, per100g, per100ml, perServing, providerCapabilities, serving, standardNutrients,
 } from "openfood";
 
@@ -234,6 +234,12 @@ test("public exports, strict validation, fallback routing, rate-limit null clear
   assert.equal("decodeSearchResult" in openfood, false);
   const roundTripped = normalizeFoodJson(JSON.stringify(encodeFood(food("export-check"))));
   assert.equal(roundTripped.identity.externalId, "export-check");
+  const calculated = calculateNutrition(
+    { sets: [{ basis: "standard_amount", amount: 100, unit: Unit.gram, nutrients: { protein: { value: 10, unit: Unit.gram } } }] },
+    50,
+    Unit.gram,
+  );
+  assert.equal(getNutrient(calculated, nutrientIds.protein).value, 5);
   assert.equal(typeof per100g, "function");
   assert.equal(typeof per100ml, "function");
   assert.equal(typeof perServing, "function");

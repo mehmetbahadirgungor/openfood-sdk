@@ -1,4 +1,7 @@
 # Source this helper in release packaging scripts to strip host-local paths from binaries.
+if [[ -n ${CARGO_LLVM_COV:-} ]]; then
+    return 0 2>/dev/null || exit 0
+fi
 _openfood_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 _openfood_sysroot=$(rustc --print sysroot)
 _openfood_cargo_home=${CARGO_HOME:-${HOME:-/build}/.cargo}

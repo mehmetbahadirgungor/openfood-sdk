@@ -269,4 +269,34 @@ mod tests {
             ErrorCode::InvalidRequest
         );
     }
+
+    #[test]
+    fn decodes_client_config_fields_and_log_levels() {
+        let default_cfg = client_config(None).unwrap();
+        assert_eq!(
+            default_cfg.max_concurrent_providers,
+            ClientConfig::default().max_concurrent_providers
+        );
+
+        let custom = client_config(Some(
+            r#"{"max_concurrent_providers":4,"cache":{"enabled":false,"max_entries":16,"ttl":{"secs":60,"nanos":0}},"resilience":{"timeout":{"secs":2,"nanos":0}},"log_level":"info"}"#,
+        ))
+        .unwrap();
+        assert_eq!(custom.max_concurrent_providers.get(), 4);
+        assert!(!custom.cache.enabled);
+        assert_eq!(custom.cache.max_entries.get(), 16);
+        assert_eq!(custom.cache.ttl, Duration::from_secs(60));
+        assert_eq!(custom.resilience.timeout(), Duration::from_secs(2));
+        assert_eq!(custom.log_level, LogLevel::Info);
+
+        for (raw, expected) in [
+            ("none", LogLevel::None),
+            ("error", LogLevel::Error),
+            ("warning", LogLevel::Warning),
+            ("debug", LogLevel::Debug),
+        ] {
+            let cfg = client_config(Some(&format!(r#"{{"log_level":"{raw}"}}"#))).unwrap();
+            assert_eq!(cfg.log_level, expected);
+        }
+    }
 }
