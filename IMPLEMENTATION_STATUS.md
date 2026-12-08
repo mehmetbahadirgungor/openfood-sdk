@@ -1034,9 +1034,9 @@ positive on Swift 6.4.3 and `H-13` partially valid and clarified):
 ### Post-remediation checkpoint (`f0fc6d0`..`63c1cd1`)
 
 Commits `f0fc6d0`, `00d2f59`, `1c368e4`, and `63c1cd1` on `implementation/mvp`
-resolved every confirmed defect, lower-priority residual, path leak, and
-Linux-measurable coverage gap identified in the post-remediation audit at
-`d131418`:
+addressed the findings identified in the post-remediation audit at
+`d131418`. The measurements in this checkpoint are historical. The later
+targeted audit at `6c275e7` found additional local failures:
 
 - **Core, localization, cache, & adapters (`f0fc6d0`):** Fixed OFF
   mixed-language relabeling (`model.rs`), exact-before-prefix language lookup
@@ -1087,15 +1087,25 @@ Linux-measurable coverage gap identified in the post-remediation audit at
     `rg -F "$HOME" .` (`0` matches), and an independent read-only
     audit of `d131418..63c1cd1` (`CLEAN`) all passed.
 
+### Targeted acceptance remediation of `6c275e7`
+
+| M12 task and requirements | Correction | Verification | Commit |
+| --- | --- | --- | --- |
+| M12-T01, NFR-018, NFR-025, NFR-026 | Set the workspace and fuzz manifest floor to serde_json 1.0.157, refresh both committed lockfiles, and version the internal binding dependencies under the existing deny policy. | Fresh `cargo audit --deny warnings` passed. `cargo-deny --locked check` passed advisories, bans, licenses, and sources. Explicit `cargo +1.91.0 check --locked --workspace --all-targets --all-features` passed. | `dbf7135` |
+| M12-T01, FR-010, NFR-021, NFR-022 | Restore the six-output public C# `Serving.Deconstruct` API and retain numeric validation. | The new consumer failed compilation before the fix. `bash scripts/test/csharp-models.sh` passed against the correction. | `8335282` |
+| M12-T01, FR-032, NFR-002 | Account for nutrition reference units, request keys, GTINs, map allocations, and nested extension values in the cache estimate. | The reference-unit regression reproduced the pre-fix eviction failure. `cargo test --locked -p openfood-core` passed 60 tests, including media, units, extensions and removed-provider invalidation. Strict targeted Clippy passed. | `f98afb7` |
+| M12-T01, FR-010, NFR-021 | Delegate Python provenance timestamp validation to the shared Rust parser and retain accepted input text. | The installed-wheel model test reproduced four mismatches before the fix. The newly built wheel passed all 10 model tests including retrieved and updated timestamps. | `7d10432` |
+| M12-T01, FR-005, FR-029, NFR-021, NFR-026 | Retain Python callbacks through live continuations and release ownership from terminal results. | Keeping a completed terminal future alive reproduced retention before the fix. `bash scripts/test/python.sh --providers` passed 36 installed tests and three native provider tests. Repeating both Python lifetime cases passed 200 times. | `7ddcc03` |
+| M12-T01, NFR-026 | Refresh the separate fuzz lockfile after updating the cache dependency graph. | `OPENFOOD_FUZZ_SECONDS=15 bash scripts/test/release-fuzz.sh` completed all four targets for 190,776 executions with zero crashes. `cargo +nightly miri test --locked -p openfood-types -p openfood-provider-native` passed 34 tests with three dynamic-library tests ignored in Miri. | `12e0c72` |
+
 ## Next eligible work
 
-Complete remaining non-Linux / M12 gates before requesting maintainer readiness
-approval (stop before M13): non-Linux OS/architecture matrix & package builds
-(macOS, iOS, Windows, Android AAR), physical Android ARM64 and iOS device runs,
-Safari validation & live staging browser CORS/proxy verification (noting
-`wasm32-unknown-unknown` Rust coverage is blocked by missing toolchain
-`profiler_builtins`), hosted CI `cargo-deny` / manual workflow verification
-within the USD 0 policy, and independent final release review.
+Finish the local coverage, packaging, dependency, and compatibility sweep.
+External validation remains a separate M12 gate. It includes the non-Linux
+OS, architecture, and minimum-runtime matrix, physical Android ARM64 and iOS,
+Safari, live staging browser CORS and USDA proxy, final multi-architecture
+artifacts, and an independent final release review. M12 remains open and
+maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
 
