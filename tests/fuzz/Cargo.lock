@@ -681,6 +681,7 @@ dependencies = [
  "openfood-types",
  "reqwest",
  "rustls",
+ "serde_json",
  "tokio",
  "tracing",
  "wasm-bindgen",
