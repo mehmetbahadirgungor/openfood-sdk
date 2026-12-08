@@ -14,7 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT = ROOT / "THIRD_PARTY_NOTICES.txt"
 FALLBACK_LICENSES = Path(__file__).resolve().with_name("third-party-licenses")
-LEGAL_FILENAME = re.compile(r"^(?:licen[cs]e|notice|copying|copyright)(?:$|[._-])", re.IGNORECASE)
+LEGAL_FILENAME = re.compile(
+    r"^(?:licen[cs]e|notice|copying|copyrights?|unlicense|third[._-]party)(?:$|[._-])",
+    re.IGNORECASE,
+)
 MIRRORED_OUTPUTS = (
     ROOT / "packages/python/openfood/THIRD_PARTY_NOTICES.txt",
     ROOT / "packages/python/openfood-off/THIRD_PARTY_NOTICES.txt",

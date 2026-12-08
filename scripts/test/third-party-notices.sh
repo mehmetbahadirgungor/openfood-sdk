@@ -6,7 +6,8 @@ python3 scripts/package/third-party-notices.py --check
 
 for notice in 'libloading 0.9.1 / LICENSE' 'rustls-webpki 0.103.17 / LICENSE' \
     'untrusted 0.9.0 / LICENSE.txt' 'ring 0.17.14 / third_party/fiat/LICENSE' \
-    'regex-syntax 0.8.12 / src/unicode_tables/LICENSE-UNICODE' 'uniffi 0.33.0 / LICENSE ('; do
+    'regex-syntax 0.8.12 / src/unicode_tables/LICENSE-UNICODE' 'uniffi 0.33.0 / LICENSE (' \
+    'security-framework 3.7.0 / THIRD_PARTY' 'jiff 0.2.46 / UNLICENSE'; do
     grep -Fq -- "[$notice" THIRD_PARTY_NOTICES.txt
 done
 
