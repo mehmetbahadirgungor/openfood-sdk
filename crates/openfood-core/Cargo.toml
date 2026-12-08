@@ -16,6 +16,7 @@ futures.workspace = true
 lru = "0.18.1"
 openfood-provider.workspace = true
 openfood-types.workspace = true
+serde_json.workspace = true
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 web-time = "1.1.0"
 

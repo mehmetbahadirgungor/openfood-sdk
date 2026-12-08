@@ -18,13 +18,15 @@ use openfood_provider::{
     ProviderCursor, ProviderOptions, ProviderSearchPage, ProviderSearchRequest,
 };
 use openfood_types::{
-    Food, FoodProjection, Gtin, LanguageFallback, QueryOptions, SdkError, SearchFilters,
+    Food, FoodField, FoodProjection, Gtin, LanguageFallback, LocalizedFood, NutrientAmount,
+    NutrientId, QueryOptions, SdkError, SearchFilters,
 };
+use serde_json::Value;
 use web_time::Instant;
 
 use crate::{
     CacheConfig, LogLevel,
-    cache::{CacheEpoch, ResponseCache},
+    cache::{CacheEpoch, DEFAULT_MAX_CACHE_BYTES, ResponseCache},
     client::{Operation, RegisteredProvider},
 };
 
@@ -226,7 +228,7 @@ impl<'a> CacheAccess<'a> {
         for food in &mut stored.foods {
             safe.apply(food);
         }
-        let bytes = estimate_page_bytes(&stored);
+        let bytes = estimate_key_bytes(&pending.key).saturating_add(estimate_page_bytes(&stored));
         let stored = Shared::new(stored);
         let mut contents = self.cache.contents.lock().expect("cache lock poisoned");
         if !self.provider.meta.active.load(Ordering::Acquire) {
@@ -243,8 +245,41 @@ impl<'a> CacheAccess<'a> {
     }
 }
 
+fn estimate_key_bytes(key: &CacheKey) -> usize {
+    let request = match &key.request {
+        CachedRequest::Search {
+            query,
+            cursor,
+            filters,
+            ..
+        } => {
+            query.capacity()
+                + cursor.as_ref().map_or(0, |cursor| cursor.as_str().len())
+                + filters.brand.as_ref().map_or(0, String::capacity)
+                + filters.category.as_ref().map_or(0, String::capacity)
+                + filters.country.as_ref().map_or(0, String::capacity)
+        }
+        CachedRequest::Barcode(gtin) => gtin.as_str().len(),
+        CachedRequest::Id(id) => id.capacity(),
+    };
+    // A field selector cannot contain more than this many distinct fields.
+    let field_selector = estimate_tree_bytes::<FoodField>(FoodField::ALL.len());
+    let nutrient_selector = key.projection.nutrients().map_or(0, |ids| {
+        estimate_tree_bytes::<NutrientId>(ids.len())
+            + ids.iter().map(|id| id.as_str().len()).sum::<usize>()
+    });
+    mem::size_of_val(key)
+        + request
+        + field_selector
+        + nutrient_selector
+        + key.language.as_ref().map_or(0, String::capacity)
+        + key.country.as_ref().map_or(0, String::capacity)
+        + estimate_string_slice(&key.fallback_languages)
+}
+
 fn estimate_page_bytes(page: &ProviderSearchPage) -> usize {
     let mut total = mem::size_of::<ProviderSearchPage>()
+        + (page.foods.capacity() - page.foods.len()) * mem::size_of::<Food>()
         + page
             .next_cursor
             .as_ref()
@@ -258,8 +293,45 @@ fn estimate_page_bytes(page: &ProviderSearchPage) -> usize {
 fn estimate_string_slice(strings: &[String]) -> usize {
     strings
         .iter()
-        .map(|s| s.len() + mem::size_of::<String>())
+        .map(|s| s.capacity() + mem::size_of::<String>())
         .sum()
+}
+
+fn estimate_tree_bytes<T>(entries: usize) -> usize {
+    if entries == 0 {
+        return 0;
+    }
+    // Charge inline entries, spare slots in partially filled nodes, and their links.
+    let slots = entries.saturating_mul(3).saturating_add(12);
+    slots.saturating_mul(mem::size_of::<T>() + 2 * mem::size_of::<usize>())
+}
+
+fn estimate_json_bytes(root: &Value) -> usize {
+    let mut bytes = 0_usize;
+    let mut pending = vec![root];
+    while let Some(value) = pending.pop() {
+        let allocation = match value {
+            Value::String(text) => text.capacity(),
+            Value::Array(items) => items.capacity().saturating_mul(mem::size_of::<Value>()),
+            Value::Object(fields) => estimate_tree_bytes::<(String, Value)>(fields.len())
+                .saturating_add(fields.keys().map(String::capacity).sum()),
+            Value::Number(number) if mem::needs_drop::<serde_json::Number>() => {
+                // Cargo feature unification can give arbitrary-precision numbers owned text.
+                number.to_string().len()
+            }
+            _ => 0,
+        };
+        bytes = bytes.saturating_add(allocation);
+        if bytes > DEFAULT_MAX_CACHE_BYTES {
+            return bytes;
+        }
+        match value {
+            Value::Array(items) => pending.extend(items),
+            Value::Object(fields) => pending.extend(fields.values()),
+            _ => {}
+        }
+    }
+    bytes
 }
 
 fn estimate_nutrition_source(source: &openfood_types::NutritionSource) -> usize {
@@ -271,9 +343,18 @@ fn estimate_food_bytes(food: &Food) -> usize {
     let mut bytes = mem::size_of::<Food>()
         + food.identity().provider_id().len()
         + food.identity().external_id().len()
+        + food.gtin().map_or(0, |gtin| gtin.as_str().len())
         + food.name().len()
-        + food.provenance().source_url.as_ref().map_or(0, String::len)
-        + food.provenance().license.as_ref().map_or(0, String::len);
+        + food
+            .provenance()
+            .source_url
+            .as_ref()
+            .map_or(0, String::capacity)
+        + food
+            .provenance()
+            .license
+            .as_ref()
+            .map_or(0, String::capacity);
     for slice in [
         &details.brands,
         &details.categories,
@@ -289,30 +370,35 @@ fn estimate_food_bytes(food: &Food) -> usize {
         .into_iter()
         .flatten()
     {
-        bytes = bytes.saturating_add(opt.len());
+        bytes = bytes.saturating_add(opt.capacity());
     }
     if let Some(nutrition) = &details.nutrition {
         for set in nutrition.sets() {
             bytes = bytes.saturating_add(mem::size_of_val(set));
+            bytes = bytes.saturating_add(set.unit().map_or(0, |unit| unit.as_str().len()));
             bytes = bytes.saturating_add(set.serving_id().map_or(0, str::len));
             if let openfood_types::PreparationState::Other(other) = set.preparation() {
-                bytes = bytes.saturating_add(other.len());
+                bytes = bytes.saturating_add(other.capacity());
             }
             if let Some(source) = set.source() {
                 bytes = bytes.saturating_add(estimate_nutrition_source(source));
             }
+            bytes = bytes.saturating_add(estimate_tree_bytes::<(NutrientId, NutrientAmount)>(
+                set.nutrients().len(),
+            ));
             bytes = bytes.saturating_add(
                 set.nutrients()
                     .iter()
                     .map(|(id, amount)| {
                         let source_bytes = amount.source().map_or(0, estimate_nutrition_source);
                         let qualifier_bytes = match amount.qualifier() {
-                            Some(openfood_types::NutrientQualifier::Other(other)) => other.len(),
+                            Some(openfood_types::NutrientQualifier::Other(other)) => {
+                                other.capacity()
+                            }
                             _ => 0,
                         };
                         id.as_str().len()
                             + amount.unit().as_str().len()
-                            + mem::size_of_val(amount)
                             + source_bytes
                             + qualifier_bytes
                     })
@@ -327,14 +413,14 @@ fn estimate_food_bytes(food: &Food) -> usize {
                 .map(|s| {
                     s.id().len()
                         + s.unit().as_str().len()
-                        + s.details().description.as_ref().map_or(0, String::len)
+                        + s.details().description.as_ref().map_or(0, String::capacity)
                         + mem::size_of_val(s)
                 })
                 .sum::<usize>(),
         );
     }
     if let Some(ingredients) = &details.ingredients {
-        bytes = bytes.saturating_add(ingredients.text.as_ref().map_or(0, String::len));
+        bytes = bytes.saturating_add(ingredients.text.as_ref().map_or(0, String::capacity));
         if let Some(items) = &ingredients.items {
             bytes = bytes.saturating_add(estimate_string_slice(items));
         }
@@ -353,10 +439,10 @@ fn estimate_food_bytes(food: &Food) -> usize {
                 .iter()
                 .map(|img| {
                     mem::size_of_val(img)
-                        + img.url.len()
-                        + img.role.as_ref().map_or(0, String::len)
-                        + img.language.as_ref().map_or(0, String::len)
-                        + img.license.as_ref().map_or(0, String::len)
+                        + img.url.capacity()
+                        + img.role.as_ref().map_or(0, String::capacity)
+                        + img.language.as_ref().map_or(0, String::capacity)
+                        + img.license.as_ref().map_or(0, String::capacity)
                 })
                 .sum::<usize>(),
         );
@@ -367,31 +453,47 @@ fn estimate_food_bytes(food: &Food) -> usize {
                 .iter()
                 .map(|pkg| {
                     mem::size_of_val(pkg)
-                        + pkg.shape.as_ref().map_or(0, String::len)
-                        + pkg.material.as_ref().map_or(0, String::len)
-                        + pkg.quantity.as_ref().map_or(0, String::len)
+                        + pkg.shape.as_ref().map_or(0, String::capacity)
+                        + pkg.material.as_ref().map_or(0, String::capacity)
+                        + pkg.quantity.as_ref().map_or(0, String::capacity)
                 })
                 .sum::<usize>(),
         );
     }
     if let Some(localization) = &details.localization {
-        bytes = bytes.saturating_add(localization.language.as_ref().map_or(0, String::len));
+        bytes = bytes.saturating_add(localization.language.as_ref().map_or(0, String::capacity));
+        bytes = bytes.saturating_add(estimate_tree_bytes::<(String, LocalizedFood)>(
+            localization.variants.len(),
+        ));
         for (lang, variant) in &localization.variants {
             bytes = bytes
-                .saturating_add(mem::size_of::<(String, openfood_types::LocalizedFood)>())
-                .saturating_add(lang.len())
-                .saturating_add(variant.name.as_ref().map_or(0, String::len))
-                .saturating_add(variant.description.as_ref().map_or(0, String::len))
-                .saturating_add(variant.ingredients_text.as_ref().map_or(0, String::len));
+                .saturating_add(lang.capacity())
+                .saturating_add(variant.name.as_ref().map_or(0, String::capacity))
+                .saturating_add(variant.description.as_ref().map_or(0, String::capacity))
+                .saturating_add(
+                    variant
+                        .ingredients_text
+                        .as_ref()
+                        .map_or(0, String::capacity),
+                );
         }
     }
     if let Some(extensions) = &details.extensions {
+        bytes = bytes.saturating_add(estimate_tree_bytes::<(
+            String,
+            std::collections::BTreeMap<String, Value>,
+        )>(extensions.0.len()));
         for (ns, fields) in &extensions.0 {
-            bytes = bytes.saturating_add(ns.len());
+            bytes = bytes
+                .saturating_add(ns.capacity())
+                .saturating_add(estimate_tree_bytes::<(String, Value)>(fields.len()));
             for (k, v) in fields {
                 bytes = bytes
-                    .saturating_add(k.len())
-                    .saturating_add(v.to_string().len());
+                    .saturating_add(k.capacity())
+                    .saturating_add(estimate_json_bytes(v));
+                if bytes > DEFAULT_MAX_CACHE_BYTES {
+                    return bytes;
+                }
             }
         }
     }

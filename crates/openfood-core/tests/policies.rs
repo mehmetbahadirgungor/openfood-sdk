@@ -724,84 +724,113 @@ fn remaining_quota_on_200_honors_retry_after_and_remove_provider_scopes_cache() 
 }
 
 #[test]
-fn cache_enforces_byte_budget_for_media_and_ignores_late_writes_from_removed_provider() {
+fn cache_enforces_byte_budget_and_ignores_late_writes_from_removed_provider() {
     use openfood_core::{CacheConfig, ClientConfig};
-    use openfood_types::{Image, Packaging};
+    use openfood_types::{
+        Extensions, Image, Nutrition, NutritionBasis, NutritionSet, Packaging, Unit,
+    };
+    use serde_json::Value;
     use std::num::NonZeroUsize;
     use tokio::sync::Notify;
 
-    struct LargeMediaProvider(Arc<AtomicUsize>);
+    struct LargeRecordProvider(&'static str, Arc<AtomicUsize>);
     #[async_trait]
-    impl FoodProvider for LargeMediaProvider {
+    impl FoodProvider for LargeRecordProvider {
         fn id(&self) -> &str {
-            "media"
+            self.0
         }
         fn capabilities(&self) -> ProviderCapabilities {
             ProviderCapabilities {
                 id_lookup: true,
                 restrictions: ProviderRestrictions {
                     allow_caching: true,
+                    allow_extensions: true,
                     ..ProviderRestrictions::default()
                 },
                 ..ProviderCapabilities::default()
             }
         }
         async fn get_by_id(&self, id: &str, _: &ProviderOptions) -> Result<Option<Food>, SdkError> {
-            self.0.fetch_add(1, Ordering::Relaxed);
-            let big = "x".repeat(5 * 1024 * 1024);
+            self.1.fetch_add(1, Ordering::Relaxed);
+            let size = 5 * 1024 * 1024;
+            let details = match self.0 {
+                "media" => FoodDetails {
+                    media: Some(vec![Image {
+                        url: format!("https://example.test/{}", "x".repeat(size)),
+                        role: Some("front".into()),
+                        language: None,
+                        license: None,
+                    }]),
+                    packaging: Some(vec![Packaging {
+                        shape: Some("bottle".into()),
+                        material: None,
+                        quantity: None,
+                    }]),
+                    ..FoodDetails::default()
+                },
+                "reference-unit" => FoodDetails {
+                    nutrition: Some(Nutrition::new(vec![
+                        NutritionSet::new(
+                            Some(1.0),
+                            Some(Unit::new("x".repeat(size)).unwrap()),
+                            NutritionBasis::StandardAmount,
+                            [],
+                        )
+                        .unwrap(),
+                    ])),
+                    ..FoodDetails::default()
+                },
+                "extensions" => FoodDetails {
+                    extensions: Some(Extensions(BTreeMap::from([(
+                        "fixture".into(),
+                        BTreeMap::from([(
+                            "array".into(),
+                            Value::Array(vec![
+                                Value::Null;
+                                size / std::mem::size_of::<Value>() + 1
+                            ]),
+                        )]),
+                    )]))),
+                    ..FoodDetails::default()
+                },
+                _ => unreachable!(),
+            };
             Ok(Some(
                 Food::new(
-                    FoodIdentity::new("media", id, None).unwrap(),
-                    "Media Item",
+                    FoodIdentity::new(self.0, id, None).unwrap(),
+                    "Large record",
                     Provenance::new(Timestamp::UNIX_EPOCH),
-                    FoodDetails {
-                        media: Some(vec![Image {
-                            url: format!("https://example.test/{big}"),
-                            role: Some("front".into()),
-                            language: None,
-                            license: None,
-                        }]),
-                        packaging: Some(vec![Packaging {
-                            shape: Some("bottle".into()),
-                            material: None,
-                            quantity: None,
-                        }]),
-                        ..FoodDetails::default()
-                    },
+                    details,
                 )
                 .unwrap(),
             ))
         }
     }
 
-    let media_calls = Arc::new(AtomicUsize::new(0));
-    let media_client = OpenFoodClient::with_providers(
-        ClientConfig::default(),
-        [Arc::new(LargeMediaProvider(media_calls.clone())) as ProviderRef],
-    )
-    .unwrap();
-    for id in ["1", "2", "3", "4"] {
-        block_on(media_client.get_by_id(
-            IdRequest {
-                provider_id: "media".into(),
-                external_id: id.into(),
-                options: QueryOptions::default(),
-            },
-            &CancellationToken::new(),
-        ))
+    for provider in ["media", "reference-unit", "extensions"] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let client = OpenFoodClient::with_providers(
+            ClientConfig::default(),
+            [Arc::new(LargeRecordProvider(provider, calls.clone())) as ProviderRef],
+        )
         .unwrap();
+        // Four 5 MiB records exceed the 16 MiB budget, so the last lookup fetches "1" again.
+        for id in ["1", "2", "3", "4", "1"] {
+            block_on(client.get_by_id(
+                IdRequest {
+                    provider_id: provider.into(),
+                    external_id: id.into(),
+                    options: QueryOptions {
+                        include_extensions: Some(true),
+                        ..QueryOptions::default()
+                    },
+                },
+                &CancellationToken::new(),
+            ))
+            .unwrap();
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 5, "{provider}");
     }
-    // 4 x 5 MiB = 20 MiB > 16 MiB default budget, so "1" must have been evicted.
-    block_on(media_client.get_by_id(
-        IdRequest {
-            provider_id: "media".into(),
-            external_id: "1".into(),
-            options: QueryOptions::default(),
-        },
-        &CancellationToken::new(),
-    ))
-    .unwrap();
-    assert_eq!(media_calls.load(Ordering::Relaxed), 5);
 
     // Scoped invalidation: late response from removed provider must not evict live entry in 1-slot cache.
     struct GatedProvider {
