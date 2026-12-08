@@ -124,7 +124,7 @@ if [[ $suffix == so ]]; then
     linux_package openfood-usda OpenFoodUsdaNative openfood_usda_native openfood-swift-usda
 else
     export MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0
-    export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-headerpad_max_install_names"
+    openfood_append_rustflags -C link-arg=-Wl,-headerpad_max_install_names
     for triplet in aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
         case "$triplet" in
             *darwin) sdk=macosx ;;

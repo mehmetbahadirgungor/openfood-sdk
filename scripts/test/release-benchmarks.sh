@@ -16,10 +16,10 @@ target=$(cd -- "$CARGO_TARGET_DIR" && pwd)
 # Resolve local toolchains cleanly (respect env overrides if caller sets them).
 TSC=${TSC:-tsc}
 WASM_BINDGEN=${WASM_BINDGEN:-$root/target/openfood-tools/wasm-bindgen-0.2.130/bin/wasm-bindgen}
-PYTHON=${PYTHON:-python3}
-if [[ -x $root/target/openfood-tools/python-packaging/bin/python ]]; then
+if [[ -z ${PYTHON:-} && -x $root/target/openfood-tools/python-packaging/bin/python ]]; then
     PYTHON=$root/target/openfood-tools/python-packaging/bin/python
 fi
+PYTHON=${PYTHON:-python3}
 SWIFT_BIN=${SWIFT_BIN:-$root/target/openfood-tools/swift-6.4.3/swift-6.4.3-RELEASE-ubuntu24.04/usr/bin}
 SWIFTC=${SWIFTC:-$SWIFT_BIN/swiftc}
 JVM_DIR=$root/target/openfood-tools/jvm
