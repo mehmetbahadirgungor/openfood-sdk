@@ -20,7 +20,7 @@ openfood-provider = { path = "../../crates/openfood-provider" }
 openfood-provider-wire = { path = "../../bindings/provider-wire" }
 openfood-types = { path = "../../crates/openfood-types" }
 openfood-usda = { path = "../../crates/providers/openfood-usda" }
-serde_json = "1.0.149"
+serde_json = "1.0.157"
 
 [[bin]]
 name = "common_model"

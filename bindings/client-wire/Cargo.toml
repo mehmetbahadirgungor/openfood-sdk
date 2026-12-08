@@ -24,4 +24,4 @@ wasm-bindgen = { version = "=0.2.130", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 async-trait = { workspace = true, optional = true }
-openfood-provider-wire = { path = "../provider-wire", optional = true }
+openfood-provider-wire = { version = "0.1.0", path = "../provider-wire", optional = true }

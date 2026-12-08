@@ -8,7 +8,7 @@ publish = false
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 openfood-provider.workspace = true
-openfood-provider-wire = { path = "../provider-wire" }
+openfood-provider-wire = { version = "0.1.0", path = "../provider-wire" }
 openfood-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true

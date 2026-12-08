@@ -10,7 +10,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-openfood-off = { path = "../../../crates/providers/openfood-off" }
-openfood-provider-web = { path = ".." }
+openfood-off = { version = "0.1.0", path = "../../../crates/providers/openfood-off" }
+openfood-provider-web = { version = "0.1.0", path = ".." }
 serde.workspace = true
 wasm-bindgen = "=0.2.130"

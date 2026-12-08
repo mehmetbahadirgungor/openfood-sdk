@@ -10,9 +10,9 @@ publish = false
 crate-type = ["cdylib"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-openfood-off = { path = "../../../crates/providers/openfood-off" }
+openfood-off = { version = "0.1.0", path = "../../../crates/providers/openfood-off" }
 openfood-provider.workspace = true
-openfood-provider-native = { path = ".." }
+openfood-provider-native = { version = "0.1.0", path = ".." }
 openfood-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true

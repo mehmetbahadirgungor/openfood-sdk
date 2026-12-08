@@ -13,9 +13,9 @@ crate-type = ["cdylib", "rlib"]
 async-trait.workspace = true
 futures.workspace = true
 openfood.workspace = true
-openfood-client-wire = { path = "../client-wire", features = ["host-callbacks", "native-diagnostics"] }
-openfood-provider-native = { path = "../provider-native" }
-openfood-provider-wire = { path = "../provider-wire" }
+openfood-client-wire = { version = "0.1.0", path = "../client-wire", features = ["host-callbacks", "native-diagnostics"] }
+openfood-provider-native = { version = "0.1.0", path = "../provider-native" }
+openfood-provider-wire = { version = "0.1.0", path = "../provider-wire" }
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "sync", "time"] }
