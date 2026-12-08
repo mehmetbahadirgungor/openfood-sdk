@@ -16,6 +16,18 @@ else
 fi
 
 version=0.1.0
+case "$(uname -s)" in
+    Linux) os=linux; prefix=lib; suffix=so ;;
+    Darwin) os=osx; prefix=lib; suffix=dylib ;;
+    MINGW*|MSYS*|CYGWIN*) os=win; prefix=; suffix=dll ;;
+    *) printf '%s\n' 'Unsupported NuGet test host.' >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+    x86_64|amd64) arch=x64; other_arch=arm64 ;;
+    aarch64|arm64) arch=arm64; other_arch=x64 ;;
+    *) printf '%s\n' 'Unsupported NuGet test architecture.' >&2; exit 1 ;;
+esac
+rid="$os-$arch"
 for package in OpenFood OpenFood.Off OpenFood.Usda; do
     entries=$(unzip -Z1 "$feed/$package.$version.nupkg")
     rg -qx 'licenses/LICENSE-MIT' <<< "$entries"
@@ -23,20 +35,55 @@ for package in OpenFood OpenFood.Off OpenFood.Usda; do
     rg -qx 'licenses/THIRD_PARTY_NOTICES.txt' <<< "$entries"
     rg -qx 'README.md' <<< "$entries"
     rg -qx "lib/net10.0/$package.xml" <<< "$entries"
+    unzip -p "$feed/$package.$version.nupkg" "lib/net10.0/$package.dll" > "$work/$package.dll"
+    rg -aFq -- '/_/obj' "$work/$package.dll"
+    if rg -aFq -- "$root" "$work/$package.dll" || rg -aFq -- "$work" "$work/$package.dll"; then
+        printf '%s\n' "Local paths leaked into $package.dll." >&2
+        exit 1
+    fi
 done
 
-if "$dotnet" pack packages/dotnet/OpenFood/OpenFood.csproj --configuration Release \
-    --artifacts-path "$work/guard-artifacts" --output "$work/guard-fail" >/dev/null 2>&1; then
-    printf '%s\n' 'Expected dotnet pack without native assets to fail VerifyOpenFoodNativeAssets guard.' >&2
-    exit 1
+pack_core() {
+    local case_name=$1
+    shift
+    "$dotnet" pack packages/dotnet/OpenFood/OpenFood.csproj --configuration Release \
+        --artifacts-path "$work/guard-artifacts-$case_name" -p:PackageOutputPath="$work/guard-$case_name" "$@"
+}
+
+reject_pack() {
+    local case_name=$1 message=$2
+    shift 2
+    if pack_core "$case_name" "$@" > "$work/$case_name.log" 2>&1 || ! rg -Fq -- "$message" "$work/$case_name.log"; then
+        cat "$work/$case_name.log" >&2
+        printf 'Expected NuGet native guard failure in %s.\n' "$case_name" >&2
+        exit 1
+    fi
+}
+
+library="${prefix}openfood_csharp.$suffix"
+mkdir -p "$work/empty" "$work/misplaced" "$work/fake/$rid/native" "$work/truncated/$rid/native" \
+    "$work/wrong-arch/$os-$other_arch/native" "$work/correct/$rid/native"
+unzip -p "$feed/OpenFood.$version.nupkg" "runtimes/$rid/native/$library" > "$work/correct/$rid/native/$library"
+cp -- "$work/correct/$rid/native/$library" "$work/misplaced/$library"
+if [[ $os == osx && $(lipo -archs "$work/correct/$rid/native/$library") == *' '* ]]; then
+    lipo -thin "$(uname -m)" "$work/correct/$rid/native/$library" \
+        -output "$work/wrong-arch/$os-$other_arch/native/$library"
+else
+    cp -- "$work/correct/$rid/native/$library" "$work/wrong-arch/$os-$other_arch/native/$library"
 fi
-mkdir -p "$work/empty-natives"
-if "$dotnet" pack packages/dotnet/OpenFood/OpenFood.csproj --configuration Release \
-    --artifacts-path "$work/guard-empty-artifacts" --output "$work/guard-empty-fail" \
-    -p:OpenFoodNativeDir="$work/empty-natives" >/dev/null 2>&1; then
-    printf '%s\n' 'Expected dotnet pack with empty OpenFoodNativeDir to fail VerifyOpenFoodNativeAssets guard.' >&2
-    exit 1
-fi
+printf '%s\n' 'not a native library' > "$work/fake/$rid/native/$library"
+head -c 512 "$work/correct/$rid/native/$library" > "$work/truncated/$rid/native/$library"
+reject_pack missing 'require one of OpenFoodNativeLibrary or OpenFoodNativeDir'
+reject_pack empty 'contains no native libraries' "-p:OpenFoodNativeDir=$work/empty"
+reject_pack misplaced 'must use <rid>/native/<library>' "-p:OpenFoodNativeDir=$work/misplaced"
+reject_pack fake 'native binary does not match' "-p:OpenFoodNativeDir=$work/fake"
+reject_pack truncated 'native binary does not match' "-p:OpenFoodNativeDir=$work/truncated"
+reject_pack wrong-arch 'native binary does not match' "-p:OpenFoodNativeDir=$work/wrong-arch"
+reject_pack wrong-rid 'Unsupported OpenFood native RID' \
+    "-p:OpenFoodNativeLibrary=$work/correct/$rid/native/$library" -p:OpenFoodNativeRid=unknown-x64
+pack_core valid "-p:OpenFoodNativeDir=$work/correct"
+entries=$(unzip -Z1 "$work/guard-valid/OpenFood.$version.nupkg")
+rg -Fxq "runtimes/$rid/native/$library" <<< "$entries"
 
 run_consumer() {
     local mode=$1 constants=$2
@@ -74,7 +121,7 @@ PROJECT
             printf '%s\n' 'Rust tooling must be absent from the NuGet consumer PATH.' >&2
             exit 1
         fi
-        "$dotnet" restore Consumer.csproj --source "$feed"
+        RestoreSources="$feed" "$dotnet" restore Consumer.csproj
         "$dotnet" build Consumer.csproj --no-restore --configuration Release --output bin/consumer
         "$dotnet" bin/consumer/Consumer.dll "$root/tests/fixtures/common/food.json"
     )
@@ -87,7 +134,7 @@ run_consumer both 'OFF;USDA' OpenFood.Off OpenFood.Usda
 
 extract_library() {
     local archive=$1 id=$2 entry
-    entry=$(unzip -Z1 "$archive" | rg "/(lib)?openfood_${id}_native\.(so|dylib|dll)$")
+    entry="runtimes/$rid/native/${prefix}openfood_${id}_native.$suffix"
     unzip -p "$archive" "$entry" > "$work/${entry##*/}"
     printf '%s\n' "$work/${entry##*/}"
 }

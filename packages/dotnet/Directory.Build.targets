@@ -1,6 +1,9 @@
 <Project>
   <PropertyGroup Condition="'$(OpenFoodNativeLibrary)' != '' or '$(OpenFoodNativeDir)' != ''">
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <_OpenFoodPathMap>$(MSBuildProjectDirectory)=/_/src,$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)'))=/_/obj</_OpenFoodPathMap>
+    <PathMap Condition="'$(PathMap)' != ''">$(_OpenFoodPathMap),$(PathMap)</PathMap>
+    <PathMap Condition="'$(PathMap)' == ''">$(_OpenFoodPathMap)</PathMap>
   </PropertyGroup>
   <ItemGroup Condition="'$(OpenFoodNativeLibrary)' != ''">
     <None Include="$(OpenFoodNativeLibrary)" Pack="true" PackagePath="runtimes/$(OpenFoodNativeRid)/native/" />
@@ -13,15 +16,12 @@
           Pack="true" PackagePath="licenses/" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <UsingTask TaskName="VerifyOpenFoodNativeAssetsTask" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)VerifyOpenFoodNativeAssetsTask.cs" />
+    </Task>
+  </UsingTask>
   <Target Name="VerifyOpenFoodNativeAssets" BeforeTargets="GenerateNuspec">
-    <Error Condition="'$(OpenFoodNativeLibrary)' == '' and '$(OpenFoodNativeDir)' == ''"
-           Text="OpenFood NuGet packages require -p:OpenFoodNativeLibrary=... or -p:OpenFoodNativeDir=..." />
-    <Error Condition="'$(OpenFoodNativeLibrary)' != '' and !Exists('$(OpenFoodNativeLibrary)')"
-           Text="OpenFoodNativeLibrary does not exist: $(OpenFoodNativeLibrary)" />
-    <ItemGroup Condition="'$(OpenFoodNativeDir)' != ''">
-      <_OpenFoodNativeFiles Include="$(OpenFoodNativeDir)/**/*.so;$(OpenFoodNativeDir)/**/*.dylib;$(OpenFoodNativeDir)/**/*.dll" />
-    </ItemGroup>
-    <Error Condition="'$(OpenFoodNativeDir)' != '' and '@(_OpenFoodNativeFiles)' == ''"
-           Text="OpenFoodNativeDir contains no native libraries (.so, .dylib, .dll): $(OpenFoodNativeDir)" />
+    <VerifyOpenFoodNativeAssetsTask PackageId="$(PackageId)" Library="$(OpenFoodNativeLibrary)" Rid="$(OpenFoodNativeRid)" NativeDir="$(OpenFoodNativeDir)" />
   </Target>
 </Project>
