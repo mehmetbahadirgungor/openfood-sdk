@@ -332,6 +332,10 @@ class ModelTests(unittest.TestCase):
         # Timestamp acceptance parity with Rust jiff::Timestamp::from_str.
         timestamp_cases = [
             "2026-01-01T00:00:00Z",
+            "２０２６-01-01T00Z",
+            "2026-01-01T00:00:00.１２３Z",
+            "2026-01-01T00:00:00Z[UTC]",
+            "2026-01-01T00:00:00Z[u-ca=iso8601]",
             "2026-01-01 00:00:00z",
             "20260101T000000Z",
             "2026-01-01T12:30Z",
@@ -373,6 +377,13 @@ class ModelTests(unittest.TestCase):
                 except ValueError:
                     py_ok = False
                 self.assertEqual(py_ok, rust_ok, f"Timestamp parity mismatch for {ts!r}")
+                if rust_ok:
+                    self.assertEqual(
+                        Provenance(retrieved_at=p.retrieved_at, updated_at=ts).updated_at, ts
+                    )
+                else:
+                    with self.assertRaises(ValueError):
+                        Provenance(retrieved_at=p.retrieved_at, updated_at=ts)
 
     def test_normalize_food_json_and_calculate_nutrition_helpers(self) -> None:
         fixture = Path(__file__).resolve().parents[4] / "tests/fixtures/common/food.json"

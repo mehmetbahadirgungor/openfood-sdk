@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
-from datetime import datetime
 from enum import Enum
 import math
 import re
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
+
+from . import _native
 
 if TYPE_CHECKING:
     from ._client import CancellationToken
@@ -80,21 +81,6 @@ _WHITESPACE = (
     "\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
 )
 _STANDARD_ID = re.compile(r"[a-z][a-z0-9_]*")
-_TIMESTAMP_RE = re.compile(
-    r"^(?P<year>\d{4}|[+-]\d{6})"
-    r"(?P<date_sep>-?)(?P<month>\d{2})(?P=date_sep)(?P<day>\d{2})"
-    r"[Tt ]"
-    r"(?P<hour>\d{2})"
-    r"(?:(?P<time_colon>:)(?P<minute>\d{2})(?::(?P<second>\d{2})(?:[.,]\d{1,9})?)?|"
-    r"(?P<minute_basic>\d{2})(?:(?P<second_basic>\d{2})(?:[.,]\d{1,9})?)?)?"
-    r"(?:(?P<z>[Zz])|"
-    r"(?P<offset_sign>[+-])(?P<offset_hour>\d{2})"
-    r"(?:(?P<offset_colon>:)(?P<offset_minute>\d{2})(?::(?P<offset_second>\d{2})(?:[.,](?P<offset_frac>\d{1,9}))?)?|"
-    r"(?P<offset_minute_basic>\d{2})(?:(?P<offset_second_basic>\d{2})(?:[.,](?P<offset_frac_basic>\d{1,9}))?)?)?)$"
-)
-_JIFF_MIN_SECOND = -377_705_023_201
-_JIFF_MAX_SECOND = 253_402_207_200
-_MAX_OFFSET_SECONDS = 25 * 3600 + 59 * 60 + 59
 
 
 def _text(value: str) -> str:
@@ -120,66 +106,10 @@ def _required_text(value: str) -> str:
     return value
 
 
-def _days_from_civil(year: int, month: int, day: int) -> int:
-    y = year - (1 if month <= 2 else 0)
-    era = y // 400
-    yoe = y - era * 400
-    doy = (153 * (month + (-3 if month > 2 else 9)) + 2) // 5 + day - 1
-    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
-    return era * 146097 + doe - 719468
-
-
 def _timestamp(value: str) -> str:
     value = _text(value)
-    match = _TIMESTAMP_RE.fullmatch(value)
-    if match is None:
-        raise ValueError("Expected an RFC 3339 timestamp with UTC or explicit offset")
-    raw_year = match.group("year")
-    if raw_year == "-000000":
-        raise ValueError("Expected a valid year in timestamp")
-    year = int(raw_year)
-    if not -9999 <= year <= 9999:
-        raise ValueError("Expected a timestamp year in -9999..=9999")
-    month = int(match.group("month"))
-    day = int(match.group("day"))
-    hour = int(match.group("hour"))
-    raw_min = match.group("minute") or match.group("minute_basic")
-    minute = int(raw_min) if raw_min is not None else 0
-    raw_sec = match.group("second") or match.group("second_basic")
-    second = int(raw_sec) if raw_sec is not None else 0
-    if second == 60:
-        second = 59
-    mapped_year = ((year % 400) + 400) % 400 or 400
-    datetime(mapped_year, month, day, hour, minute, second)
-    if match.group("z") is not None:
-        offset_seconds = 0
-    else:
-        off_hour = int(match.group("offset_hour"))
-        off_min = int(
-            match.group("offset_minute") or match.group("offset_minute_basic") or "0"
-        )
-        off_sec = int(
-            match.group("offset_second") or match.group("offset_second_basic") or "0"
-        )
-        off_frac = match.group("offset_frac") or match.group("offset_frac_basic")
-        if off_hour > 25 or off_min > 59 or off_sec > 59:
-            raise ValueError("Expected a valid UTC offset in timestamp")
-        offset_seconds = off_hour * 3600 + off_min * 60 + off_sec
-        if off_frac is not None and int(off_frac.ljust(9, "0")) >= 500_000_000:
-            offset_seconds += 1
-        if offset_seconds > _MAX_OFFSET_SECONDS:
-            raise ValueError("Expected a valid UTC offset in timestamp")
-        if match.group("offset_sign") == "-":
-            offset_seconds = -offset_seconds
-    epoch_seconds = (
-        _days_from_civil(year, month, day) * 86400
-        + hour * 3600
-        + minute * 60
-        + second
-        - offset_seconds
-    )
-    if not _JIFF_MIN_SECOND <= epoch_seconds <= _JIFF_MAX_SECOND:
-        raise ValueError("Timestamp is outside the supported range")
+    if not _native.is_timestamp(value):
+        raise ValueError("Expected a timestamp with UTC or an explicit offset")
     return value
 
 
@@ -727,7 +657,7 @@ class FoodIdentity(_Record):
 class Provenance(_Record):
     """Source attribution and UTC timestamps retained as exact wire text.
 
-    Use the SDK's shared JSON importer to validate and normalize external timestamps.
+    Timestamps use the shared Rust parser. The SDK JSON importer also normalizes them.
     """
 
     retrieved_at: str

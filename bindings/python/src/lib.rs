@@ -16,7 +16,7 @@ use openfood::{
     BarcodeRequest, BatchRequest, CancellationToken, ClientLifecycle, ErrorCode, Food,
     FoodIdentity, Gtin, IdRequest, InvalidRequestReason, Nutrition, NutritionError, OpenFoodClient,
     ProviderCapabilities, ProviderInfo, ProviderStatus, QueryOptions, ResilienceConfig, SdkError,
-    SearchPage, SearchRequest, Unit, UnitError,
+    SearchPage, SearchRequest, Timestamp, Unit, UnitError,
 };
 use openfood_client_wire::{client_config, diagnostics::local_diagnostics, provider_config};
 use pyo3::{PyTraverseError, PyVisit, create_exception, exceptions::PyException, prelude::*};
@@ -413,6 +413,11 @@ fn normalize_food_json(input: &str) -> PyResult<String> {
 }
 
 #[pyfunction]
+fn is_timestamp(input: &str) -> bool {
+    input.parse::<Timestamp>().is_ok()
+}
+
+#[pyfunction]
 fn convert_unit(amount: f64, source: String, target: String) -> PyResult<f64> {
     let from = Unit::new(source).map_err(invalid_input)?;
     let to = Unit::new(target).map_err(invalid_input)?;
@@ -478,6 +483,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<NativeCancellation>()?;
     module.add("NativeError", module.py().get_type::<NativeError>())?;
     module.add_function(wrap_pyfunction!(normalize_food_json, module)?)?;
+    module.add_function(wrap_pyfunction!(is_timestamp, module)?)?;
     module.add_function(wrap_pyfunction!(convert_unit, module)?)?;
     module.add_function(wrap_pyfunction!(calculate_nutrition, module)?)?;
     Ok(())
