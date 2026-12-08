@@ -19,7 +19,10 @@ use openfood::{
     SearchPage, SearchRequest, Timestamp, Unit, UnitError,
 };
 use openfood_client_wire::{client_config, diagnostics::local_diagnostics, provider_config};
-use pyo3::{PyTraverseError, PyVisit, create_exception, exceptions::PyException, prelude::*};
+use pyo3::{
+    PyTraverseError, PyVisit, create_exception, exceptions::PyException, prelude::*,
+    types::PyString,
+};
 use pyo3_async_runtimes::tokio::future_into_py;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -62,9 +65,29 @@ fn operation_token(cancellation: Option<&NativeCancellation>) -> CancellationTok
 }
 
 #[pyclass(name = "SearchPage", frozen, module = "openfood._native")]
-struct NativeSearchPage {
-    page: Arc<SearchPage>,
-    owner: Py<NativeClient>,
+struct NativeSearchPage(Page);
+
+enum Page {
+    Terminal(String),
+    Continuation {
+        page: Arc<SearchPage>,
+        owner: Py<NativeClient>,
+    },
+}
+
+impl NativeSearchPage {
+    fn from_page(page: SearchPage, owner: Py<NativeClient>) -> PyResult<Self> {
+        // A completed asyncio future may retain its result. Only a live cursor
+        // needs that result to keep the client and its Python callbacks alive.
+        if page.result().has_next_page() {
+            Ok(Self(Page::Continuation {
+                page: Arc::new(page),
+                owner,
+            }))
+        } else {
+            Ok(Self(Page::Terminal(encode(page.result())?)))
+        }
+    }
 }
 
 #[pymethods]
@@ -72,12 +95,18 @@ impl NativeSearchPage {
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
         // The Rust page retains a client and its Python callbacks. Trace the
         // owning Python client so a cycle through a continuation is collectible.
-        visit.call(&self.owner)
+        if let Page::Continuation { owner, .. } = &self.0 {
+            visit.call(owner)?;
+        }
+        Ok(())
     }
 
     #[getter]
-    fn result_json(&self) -> PyResult<String> {
-        encode(self.page.result())
+    fn result_json<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyString>> {
+        match &self.0 {
+            Page::Terminal(json) => Ok(PyString::new(py, json)),
+            Page::Continuation { page, .. } => Ok(PyString::new(py, &encode(page.result())?)),
+        }
     }
 
     #[pyo3(signature = (cancellation=None))]
@@ -86,18 +115,19 @@ impl NativeSearchPage {
         py: Python<'py>,
         cancellation: Option<&NativeCancellation>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let page = self.page.clone();
-        let owner = self.owner.clone_ref(py);
+        let Page::Continuation { page, owner } = &self.0 else {
+            return future_into_py(py, async { Ok(None::<Self>) });
+        };
+        let page = page.clone();
+        let owner = owner.clone_ref(py);
         let token = operation_token(cancellation);
         future_into_py(py, async move {
             let _cancel_on_drop = token.clone().drop_guard();
-            Ok(local_diagnostics(page.next_page(&token))
+            local_diagnostics(page.next_page(&token))
                 .await
                 .map_err(py_error)?
-                .map(|page| Self {
-                    page: Arc::new(page),
-                    owner,
-                }))
+                .map(|page| Self::from_page(page, owner))
+                .transpose()
         })
     }
 }
@@ -319,13 +349,10 @@ impl NativeClient {
         };
         future_into_py(py, async move {
             let _cancel_on_drop = token.clone().drop_guard();
-            local_diagnostics(client.search(request, &token))
+            let page = local_diagnostics(client.search(request, &token))
                 .await
-                .map(|page| NativeSearchPage {
-                    page: Arc::new(page),
-                    owner,
-                })
-                .map_err(py_error)
+                .map_err(py_error)?;
+            NativeSearchPage::from_page(page, owner)
         })
     }
 

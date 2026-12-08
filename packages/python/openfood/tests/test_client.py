@@ -286,8 +286,28 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         second = await first.next_page()
         self.assertEqual(second.items[0].primary.name, "Oats 002")
         del first, second
-        await asyncio.sleep(0)
-        gc.collect()
+        await self.assert_provider_collected(reference)
+
+    async def test_completed_terminal_page_future_does_not_keep_provider_alive(self):
+        provider = Pantry()
+        reference = weakref.ref(provider)
+        client = OpenFoodClient(providers=[provider])
+        first = await client._client.search("oats")
+        provider.page = first
+        completed = first.next_page()
+        await completed
+        del first, client, provider
+        await self.assert_provider_collected(reference)
+        self.assertFalse(json.loads(completed.result().result_json)["has_next_page"])
+        self.assertIsNone(await completed.result().next_page())
+
+    async def assert_provider_collected(self, reference):
+        # The Rust runtime can release its completed future after asyncio resumes.
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 2
+        while reference() is not None and loop.time() < deadline:
+            gc.collect()
+            await asyncio.sleep(0.01)
         self.assertIsNone(reference())
 
     async def test_independent_installed_provider_libraries(self):
