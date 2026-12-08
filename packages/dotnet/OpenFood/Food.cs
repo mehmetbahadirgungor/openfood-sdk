@@ -58,6 +58,17 @@ public sealed record Serving
 
     public string? Description { get; init; }
 
+    public void Deconstruct(out string Id, out double Amount, out Unit Unit,
+        out double? WeightG, out double? VolumeMl, out string? Description)
+    {
+        Id = this.Id;
+        Amount = this.Amount;
+        Unit = this.Unit;
+        WeightG = this.WeightG;
+        VolumeMl = this.VolumeMl;
+        Description = this.Description;
+    }
+
     private static double ValidatePositive(double value, string paramName)
     {
         if (!double.IsFinite(value) || value <= 0.0)

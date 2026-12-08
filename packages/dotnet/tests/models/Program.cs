@@ -91,6 +91,10 @@ try { _ = new Serving("bad", 0, Unit.Gram); throw new InvalidOperationException(
 catch (ArgumentOutOfRangeException) { }
 try { _ = new Serving("ok", 10, Unit.Gram) with { WeightG = -1 }; throw new InvalidOperationException("Negative Serving.WeightG accepted"); }
 catch (ArgumentOutOfRangeException) { }
+var serving = new Serving("portion", 2, Unit.Gram, 40, 30, "Small portion");
+var (servingId, servingAmount, servingUnit, servingWeight, servingVolume, servingDescription) = serving;
+Check(servingId == "portion" && servingAmount == 2 && servingUnit == Unit.Gram &&
+    servingWeight == 40 && servingVolume == 30 && servingDescription == "Small portion", "Public Serving deconstruction");
 try { _ = OpenFoodJson.Deserialize<Serving>("""{"id":"bad","amount":0,"unit":"g"}"""); throw new InvalidOperationException("Zero JSON Serving accepted"); }
 catch (JsonException) { }
 var fallbackQuery = new QueryOptions
