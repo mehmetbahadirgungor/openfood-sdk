@@ -54,6 +54,71 @@ fn challenges_provider_identity_before_sending_configuration() {
     assert_eq!(correct_id.code(), ErrorCode::Authentication);
 }
 
+#[test]
+#[ignore = "requires the independently compiled OFF and USDA libraries"]
+fn independent_providers_accept_default_configuration_and_reject_unknown_fields() {
+    let off = library("OPENFOOD_OFF_LIBRARY");
+    let usda = library("OPENFOOD_USDA_LIBRARY");
+    for (path, id, valid, invalid) in [
+        (
+            off.as_path(),
+            "off",
+            br#"{"user_agent":"OpenFood Fixture/0.1 (contact@example.invalid)"}"#.as_slice(),
+            br#"{"user_agent":"OpenFood Fixture/0.1 (contact@example.invalid)","unknown":true}"#
+                .as_slice(),
+        ),
+        (
+            usda.as_path(),
+            "usda",
+            br#"{"access":"api_key","api_key":"fixture-key"}"#.as_slice(),
+            br#"{"access":"api_key","api_key":"fixture-key","unknown":true}"#.as_slice(),
+        ),
+    ] {
+        // SAFETY: both absolute library paths point to the workspace-built fixtures.
+        let provider = unsafe { load_provider(path, id, valid) }.unwrap();
+        assert_eq!(provider.id(), id);
+        let error = unsafe { load_provider(path, id, invalid) }.err().unwrap();
+        assert_eq!(error.code(), ErrorCode::InvalidRequest);
+    }
+}
+
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+#[test]
+#[ignore = "requires the independently compiled OFF and USDA libraries"]
+fn linked_provider_libraries_report_their_own_absolute_paths() {
+    use std::{
+        ffi::{CStr, OsStr, c_char},
+        os::unix::ffi::OsStrExt,
+        path::Path,
+    };
+
+    for (variable, symbol) in [
+        (
+            "OPENFOOD_OFF_LIBRARY",
+            b"openfood_off_native_path_v1\0".as_slice(),
+        ),
+        (
+            "OPENFOOD_USDA_LIBRARY",
+            b"openfood_usda_native_path_v1\0".as_slice(),
+        ),
+    ] {
+        let path = library(variable);
+        // SAFETY: these are the official workspace-built provider libraries and their
+        // versioned Swift path symbols. The returned C string lives with the library.
+        let loaded = unsafe { libloading::Library::new(&path) }.unwrap();
+        let path_fn = unsafe { loaded.get::<extern "C" fn() -> *const c_char>(symbol) }.unwrap();
+        let linked = path_fn();
+        assert!(!linked.is_null());
+        let path_bytes = unsafe { CStr::from_ptr(linked) }.to_bytes();
+        let linked_path = Path::new(OsStr::from_bytes(path_bytes));
+        assert!(linked_path.is_absolute());
+        assert_eq!(
+            linked_path.canonicalize().unwrap(),
+            path.canonicalize().unwrap()
+        );
+    }
+}
+
 #[derive(Default)]
 struct Fixtures {
     requests: Mutex<Vec<HttpRequest>>,
