@@ -4,13 +4,17 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT = ROOT / "THIRD_PARTY_NOTICES.txt"
+FALLBACK_LICENSES = Path(__file__).resolve().with_name("third-party-licenses")
+LEGAL_FILENAME = re.compile(r"^(?:licen[cs]e|notice|copying|copyright)(?:$|[._-])", re.IGNORECASE)
 MIRRORED_OUTPUTS = (
     ROOT / "packages/python/openfood/THIRD_PARTY_NOTICES.txt",
     ROOT / "packages/python/openfood-off/THIRD_PARTY_NOTICES.txt",
@@ -39,6 +43,30 @@ NON_RUST_RUNTIMES = [
 ]
 
 
+def packaged_license_texts(package: dict, fallbacks: list[dict]) -> dict[str, Path]:
+    label = f"{package['name']} {package['version']}"
+    directory = Path(package["manifest_path"]).parent
+    # Nested files also cover vendored code, including ring's Fiat and once_cell.
+    sources = {path.relative_to(directory).as_posix(): path for path in directory.rglob("*")
+               if path.is_file() and LEGAL_FILENAME.match(path.name)}
+    if package["license_file"]:
+        path = package["license_file"]
+        sources[path] = directory / path
+    for fallback in fallbacks:
+        if label in fallback["packages"]:
+            for filename in fallback["files"]:
+                path = FALLBACK_LICENSES / fallback["directory"] / filename
+                origins = f"{fallback['source']}/{filename}"
+                sources[f"{filename} ({origins})"] = path
+    if label == "r-efi 6.0.0":
+        # Upstream offers a choice of licenses and records copyrights in AUTHORS.
+        sources["AUTHORS"] = directory / "AUTHORS"
+        sources["Apache-2.0 (selected from upstream's license options)"] = ROOT / "LICENSE-APACHE"
+    if not sources:
+        raise ValueError(f"Missing license texts for {label}; add the pinned upstream files")
+    return sources
+
+
 def render_notices() -> str:
     metadata = json.loads(
         subprocess.check_output(
@@ -49,17 +77,21 @@ def render_notices() -> str:
     )
     workspace_ids = set(metadata["workspace_members"])
     crates: dict[tuple[str, str], tuple[str, str]] = {}
-    ring_dir: Path | None = None
-    for pkg in metadata["packages"]:
+    texts = defaultdict(list)
+    fallbacks = json.loads((FALLBACK_LICENSES / "sources.json").read_text(encoding="utf-8"))
+    for pkg in sorted(metadata["packages"], key=lambda pkg: (pkg["name"], pkg["version"])):
         if pkg["id"] in workspace_ids:
             continue
         name = pkg["name"]
         version = pkg["version"]
-        if name == "ring":
-            ring_dir = Path(pkg["manifest_path"]).parent
         lic = CLARIFIED_LICENSES.get(name) or pkg.get("license") or pkg.get("license_file") or "UNKNOWN"
         repo = pkg.get("repository") or pkg.get("homepage") or ""
         crates[(name, version)] = (lic, repo)
+        for source, path in sorted(packaged_license_texts(pkg, fallbacks).items()):
+            contents = "\n".join(line.rstrip() for line in path.read_text(encoding="utf-8-sig").splitlines()).strip()
+            if not contents:
+                raise ValueError(f"Empty license text for {name} {version}: {source}")
+            texts[contents].append(f"{name} {version} / {source}")
 
     lines = [
         "OpenFood SDK — Third-Party Software Notices",
@@ -69,9 +101,9 @@ def render_notices() -> str:
         "packages and prebuilt native/WebAssembly artifacts.",
         "",
         "Notes on Binary & Weak-Copyleft Notices:",
-        "- `ring` incorporates portions derived from OpenSSL/BoringSSL and ISC-licensed",
-        "  cryptographic implementations; its copyright and permission texts from the",
-        "  locked crate are reproduced in full in Section 3 below.",
+        "- Section 3 reproduces the locked crates' license, notice and copyright texts,",
+        "  including vendored code. Identical texts are grouped and crate archives that",
+        "  omit texts use copies from their pinned upstream source.",
         "- `uniffi` crates (MPL-2.0) are used in prebuilt FFI bridges (`bindings/uniffi`)",
         "  for Swift and Kotlin/Java artifacts, and are NOT dependencies of the 6",
         "  publishable Rust crates (`openfood`, `openfood-types`, `openfood-core`,",
@@ -96,18 +128,13 @@ def render_notices() -> str:
             lines.append(f"- {name} {version} — {lic} ({url})")
         lines.append("")
 
-    if ring_dir is None:
-        raise RuntimeError("Locked Cargo metadata is missing ring package")
     lines.extend([
         "3. Required Binary License & Copyright Texts",
         "--------------------------------------------",
     ])
-    for filename in ("LICENSE", "LICENSE-other-bits", "LICENSE-BoringSSL"):
-        license_path = ring_dir / filename
-        if not license_path.is_file():
-            raise RuntimeError(f"Missing ring license file: {license_path}")
-        lines.append(f"[ring/{filename}]")
-        lines.extend(license_path.read_text(encoding="utf-8").replace("\r\n", "\n").splitlines())
+    for contents, sources in texts.items():
+        lines.extend(f"[{source}]" for source in sources)
+        lines.append(contents)
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"

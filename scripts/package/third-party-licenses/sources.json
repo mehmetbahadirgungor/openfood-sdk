@@ -1,0 +1,132 @@
+[
+  {
+    "directory": "asn1-rs",
+    "source": "https://github.com/rusticata/asn1-rs/tree/a20e5f7319c896737ad0f2557037817b91ad854f",
+    "packages": [
+      "asn1-rs-impl 0.2.0"
+    ],
+    "files": [
+      "LICENSE-APACHE",
+      "LICENSE-MIT"
+    ]
+  },
+  {
+    "directory": "dart-sys",
+    "source": "https://github.com/dart-sys/dart-sys/tree/c9329430a5a8e3828cf59600babe7896326c7c44",
+    "packages": [
+      "dart-sys 4.1.5"
+    ],
+    "files": [
+      "LICENSE.md",
+      "LICENSE-APACHE-2.0.md",
+      "LICENSE-MIT.md"
+    ]
+  },
+  {
+    "directory": "flutter-rust-bridge",
+    "source": "https://github.com/fzyzcjy/flutter_rust_bridge/tree/8631db91a90c699439c9ce2a1fb4164ae8661da9",
+    "packages": [
+      "flutter_rust_bridge 2.13.0",
+      "flutter_rust_bridge_macros 2.13.0"
+    ],
+    "files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "directory": "gloo",
+    "source": "https://github.com/rustwasm/gloo/tree/74e5ff6cb542a1d63200d8dea77c88926b203eb7",
+    "packages": [
+      "gloo-timers 0.4.1"
+    ],
+    "files": [
+      "LICENSE-APACHE",
+      "LICENSE-MIT"
+    ]
+  },
+  {
+    "directory": "jni",
+    "source": "https://github.com/jni-rs/jni-rs/tree/5ae9458a4ec44c5318f37ddc7569c1d4ae8a69e7",
+    "packages": [
+      "jni 0.22.4"
+    ],
+    "files": [
+      "LICENSE-APACHE",
+      "LICENSE-MIT"
+    ]
+  },
+  {
+    "directory": "jni-macros",
+    "source": "https://github.com/jni-rs/jni-rs/tree/33045a124105c939d1e2cbdcb5a39e5d868ffa03",
+    "packages": [
+      "jni-macros 0.22.4"
+    ],
+    "files": [
+      "LICENSE-APACHE",
+      "LICENSE-MIT"
+    ]
+  },
+  {
+    "directory": "jni-sys",
+    "source": "https://github.com/jni-rs/jni-sys/tree/64d77b7a5f119d7b55b4e2c169a4668067ff59e6",
+    "packages": [
+      "jni-sys-macros 0.4.1"
+    ],
+    "files": [
+      "LICENSE-APACHE",
+      "LICENSE-MIT"
+    ]
+  },
+  {
+    "directory": "napi",
+    "source": "https://github.com/napi-rs/napi-rs/tree/7c3a64925749715400e29d51c36395a9d4ed3783",
+    "packages": [
+      "napi 3.16.3",
+      "napi-build 2.7.0",
+      "napi-derive 3.7.2",
+      "napi-derive-backend 8.0.0"
+    ],
+    "files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "directory": "napi-sys",
+    "source": "https://github.com/napi-rs/napi-rs/tree/d9cb526c15e63ba30e06b4d169068c9854180595",
+    "packages": [
+      "napi-sys 3.4.1"
+    ],
+    "files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "directory": "rustls-platform-verifier",
+    "source": "https://github.com/rustls/rustls-platform-verifier/tree/252e25161a91af476cbea620e29d277592d27ec7",
+    "packages": [
+      "rustls-platform-verifier-android 0.2.0"
+    ],
+    "files": [
+      "LICENSE-APACHE",
+      "LICENSE-MIT"
+    ]
+  },
+  {
+    "directory": "uniffi",
+    "source": "https://github.com/mozilla/uniffi-rs/tree/98a29231317036ab3c228a8e4c05b88e40d6e439",
+    "packages": [
+      "uniffi 0.33.0",
+      "uniffi_bindgen 0.33.0",
+      "uniffi_core 0.33.0",
+      "uniffi_internal_macros 0.33.0",
+      "uniffi_macros 0.33.0",
+      "uniffi_meta 0.33.0",
+      "uniffi_parse_rs 0.33.0",
+      "uniffi_pipeline 0.33.0",
+      "uniffi_udl 0.33.0"
+    ],
+    "files": [
+      "LICENSE"
+    ]
+  }
+]
