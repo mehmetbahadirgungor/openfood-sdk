@@ -79,16 +79,20 @@ async function smoke() {
     productBase: "https://off.fixture.invalid",
     searchBase: "https://off.fixture.invalid",
   });
+  const pantryFood = (id) => ({
+    identity: { providerId: "pantry", externalId: id },
+    name: "Pantry oats", provenance: { retrievedAt: "2026-01-01T00:00:00Z" },
+  });
   const pantry = {
     id: "pantry",
-    capabilities: { textSearch: true, pagination: true, localization: { language: true } },
+    capabilities: { textSearch: true, idLookup: true, pagination: true, localization: { language: true } },
+    getById(id) {
+      return id === "missing" ? null : pantryFood(id);
+    },
     search({ cursor }, { query }) {
       check(query.language === "tr", "registration defaults were lost");
       return {
-        foods: [{
-          identity: { providerId: "pantry", externalId: cursor ?? "one" },
-          name: "Pantry oats", provenance: { retrievedAt: "2026-01-01T00:00:00Z" },
-        }],
+        foods: [pantryFood(cursor ?? "one")],
         totalCount: (1n << 64n) - 1n,
         ...(cursor === undefined && { nextCursor: "two" }),
       };
@@ -101,6 +105,18 @@ async function smoke() {
   });
   try {
     client.registerProvider(pantry, { defaults: { language: "tr" } });
+    client.disableProvider("pantry");
+    check(client.getProvider("pantry")?.enabled === false, "browser provider disabled");
+    client.enableProvider("pantry");
+    client.setProviderPriority("pantry", 7);
+    const registeredPantry = client.providers.find(({ id }) => id === "pantry");
+    check(registeredPantry?.enabled && registeredPantry.priority === 7, "browser registry preserves enablement and priority");
+    client.clearCache();
+    const batch = await client.getBatch(["one", "missing", "one"], { provider: "pantry" });
+    check(
+      batch.items.map(({ outcome }) => outcome.status).join(",") === "found,not_found,found",
+      "browser batch preserves duplicate inputs and missing outcomes",
+    );
     const page = await client.search("oats", { providers: ["pantry"], deduplicate: false, ranking: "custom" });
     check(page.totalCount === (1n << 64n) - 1n, "full-width provider total");
     const next = await page.nextPage();
