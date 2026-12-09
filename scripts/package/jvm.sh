@@ -43,6 +43,7 @@ esac
 resource="$os-$arch"
 version=0.1.0
 runtime="$JNA_JAR$separator$COROUTINES_JAR$separator$SERIALIZATION_JSON_JAR$separator$SERIALIZATION_CORE_JAR"
+printf 'Manifest-Version: 1.0\nImplementation-Version: %s\n' "$version" > "$work/manifest"
 
 cargo build --locked --release -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
 cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
@@ -155,6 +156,12 @@ PROGUARD
     "$jar" --create --no-manifest --file "$artifact" -C "$destination/archive" .
 }
 
+copy_licenses() {
+    local directory="$1/META-INF/$2"
+    mkdir -p "$directory"
+    cp -- LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$directory/"
+}
+
 pack() {
     local name=$1 rust_library=$2 description=$3
     local destination="$work/$name" core=no
@@ -170,29 +177,28 @@ pack() {
     fi
     "$kotlinc" "${sources[@]}" -jvm-target "$jvm_target" -Werror -classpath "$compiler_classpath" \
         -Xplugin="$SERIALIZATION_PLUGIN" -d "$destination/classes"
+    copy_licenses "$destination/classes" "$name"
     if [[ $platform == android ]]; then
-        mkdir -p "$destination/classes/META-INF/$name"
-        cp -- LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$destination/classes/META-INF/$name/"
         android_archive "$name" "$rust_library" "$destination" "$artifact"
     else
-        mkdir -p "$destination/classes/META-INF/$name"
-        cp -- LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt "$destination/classes/META-INF/$name/"
         if [[ -n ${OPENFOOD_JVM_NATIVES_DIR:-} && -d "$OPENFOOD_JVM_NATIVES_DIR/$name" ]]; then
             cp -R -- "$OPENFOOD_JVM_NATIVES_DIR/$name/." "$destination/classes/"
         fi
         mkdir -p "$destination/classes/$resource"
         cp -- "$target/release/${prefix}${rust_library}.$suffix" "$destination/classes/$resource/"
-        "$jar" --create --file "$artifact" -C "$destination/classes" .
+        "$jar" --create --manifest "$work/manifest" --file "$artifact" -C "$destination/classes" .
     fi
     mkdir -p "$destination/sources-stage" "$destination/javadoc-stage"
     cp -R -- "$root/packages/jvm/$name/src/main/kotlin/." "$destination/sources-stage/"
     if [[ $name == openfood ]]; then
         cp -R -- "$generated/." "$destination/sources-stage/"
     fi
-    "$jar" --create --file "$output/$name-$platform-$version-sources.jar" -C "$destination/sources-stage" .
+    copy_licenses "$destination/sources-stage" "$name"
+    copy_licenses "$destination/javadoc-stage" "$name"
+    "$jar" --create --manifest "$work/manifest" --file "$output/$name-$platform-$version-sources.jar" -C "$destination/sources-stage" .
     printf 'API documentation for %s is published at https://github.com/mehmetbahadirgungor/openfood-sdk\n' "$name-$platform" \
         > "$destination/javadoc-stage/README.txt"
-    "$jar" --create --file "$output/$name-$platform-$version-javadoc.jar" -C "$destination/javadoc-stage" .
+    "$jar" --create --manifest "$work/manifest" --file "$output/$name-$platform-$version-javadoc.jar" -C "$destination/javadoc-stage" .
     write_pom "$name" "$description" "$core"
     printf '%s\n' "$artifact"
 }

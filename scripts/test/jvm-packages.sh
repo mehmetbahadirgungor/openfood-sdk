@@ -24,13 +24,14 @@ for artifact in openfood-jvm openfood-off-jvm openfood-usda-jvm; do
     archive="$archives/$artifact-$version.jar"
     sources_archive="$archives/$artifact-$version-sources.jar"
     javadoc_archive="$archives/$artifact-$version-javadoc.jar"
-    entries=$(unzip -Z1 "$archive")
     package=${artifact%-jvm}
-    rg -qx "META-INF/$package/LICENSE-MIT" <<< "$entries"
-    rg -qx "META-INF/$package/LICENSE-APACHE" <<< "$entries"
-    rg -qx "META-INF/$package/THIRD_PARTY_NOTICES.txt" <<< "$entries"
-    unzip -tq "$sources_archive" >/dev/null
-    unzip -tq "$javadoc_archive" >/dev/null
+    for candidate in "$archive" "$sources_archive" "$javadoc_archive"; do
+        unzip -tq "$candidate" >/dev/null
+        entries=$(unzip -Z1 "$candidate")
+        rg -Fxq "META-INF/$package/LICENSE-MIT" <<< "$entries"
+        rg -Fxq "META-INF/$package/LICENSE-APACHE" <<< "$entries"
+        rg -Fxq "META-INF/$package/THIRD_PARTY_NOTICES.txt" <<< "$entries"
+    done
     "$mvn" -B -q -Dmaven.repo.local="$repository" "$install_plugin" \
         -Dfile="$archive" -DpomFile="$archives/$artifact-$version.pom" \
         -Dsources="$sources_archive" -Djavadoc="$javadoc_archive"

@@ -75,7 +75,8 @@ EOF
 cargo test --offline --manifest-path "$package_test/Cargo.toml" --test providers \
     independent_provider_crates_share_a_core_registry -- --exact
 
-mkdir -p "$root/target/package"
+archives=${OPENFOOD_VERIFIED_ARCHIVES:-$root/target/package}
+mkdir -p -- "$archives"
 for crate in openfood openfood-core openfood-provider openfood-types openfood-off openfood-usda; do
-    cp -- "$CARGO_TARGET_DIR/package/$crate-$version.crate" "$root/target/package/"
+    cp -- "$CARGO_TARGET_DIR/package/$crate-$version.crate" "$archives/"
 done

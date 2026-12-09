@@ -52,33 +52,12 @@ jobs:
           curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar -o "$jvm_tools/kotlinx-coroutines-core-jvm-1.8.0.jar"
           curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar -o "$jvm_tools/kotlinx-serialization-json-jvm-1.9.0.jar"
           curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar -o "$jvm_tools/kotlinx-serialization-core-jvm-1.9.0.jar"
-      - name: Verify candidate version, notices, and crates.io dry-run packaging
+      - name: Verify locked third-party notices
         shell: bash
-        env:
-          RC_VERSION: ${{ inputs.version }}
         run: |
-          python3 - "$RC_VERSION" <<'PY'
-          import json, pathlib, re, sys, xml.etree.ElementTree as ET
-          ver = sys.argv[1]
-          cargo = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
-          assert re.search(rf'^version = "{re.escape(ver)}"$', cargo, re.M), f"Cargo.toml != {ver}"
-          for p in pathlib.Path("packages/javascript").glob("*/package.json"):
-              assert json.loads(p.read_text(encoding="utf-8"))["version"] == ver, f"{p} != {ver}"
-          for p in pathlib.Path("packages/dart").glob("*/pubspec.yaml"):
-              assert re.search(rf'^version: {re.escape(ver)}$', p.read_text(encoding="utf-8"), re.M), f"{p} != {ver}"
-          for p in pathlib.Path("packages/python").glob("*/pyproject.toml"):
-              assert re.search(rf'^version = "{re.escape(ver)}"$', p.read_text(encoding="utf-8"), re.M), f"{p} != {ver}"
-          for p in pathlib.Path("packages/dotnet").glob("OpenFood*/*.csproj"):
-              root = ET.fromstring(p.read_text(encoding="utf-8"))
-              assert root.findtext("./PropertyGroup/Version") == ver, f"{p} != {ver}"
-          for script in ("scripts/package/dart.sh", "scripts/package/jvm.sh", "scripts/package/swift.sh"):
-              assert ver in pathlib.Path(script).read_text(encoding="utf-8"), f"{script} missing {ver}"
-          print(f"Verified all manifests and packaging scripts match RC_VERSION={ver}")
-          PY
           cargo fetch --locked
           python3 scripts/package/third-party-notices.py --check
-          bash scripts/test/rust-packages.sh
-      - name: Stage candidate artifacts and generate SHA-256 checksums
+      - name: Stage all candidate artifacts and verify versions and SHA-256 checksums
         shell: bash
         env:
           RC_VERSION: ${{ inputs.version }}
@@ -92,6 +71,7 @@ jobs:
         run: |
           out="$(mktemp -d)"
           trap 'rm -rf -- "$out"' EXIT
+          OPENFOOD_VERIFIED_ARCHIVES="$out/cargo" bash scripts/test/rust-packages.sh
           bash scripts/package/dart.sh --web "$out/dart"
           bash scripts/package/javascript.sh "$out/javascript"
           bash scripts/package/dotnet.sh "$out/dotnet"
@@ -99,9 +79,5 @@ jobs:
           bash scripts/package/python.sh "$out/python"
           bash scripts/package/jvm.sh "$out/jvm"
           bash scripts/package/swift.sh "$out/swift"
-          (
-            cd "$out"
-            find . -maxdepth 2 -type f ! -name SHA256SUMS.txt | LC_ALL=C sort | xargs sha256sum > SHA256SUMS.txt
-            printf 'Verified release candidate %s artifacts:\n' "$RC_VERSION"
-            cat SHA256SUMS.txt
-          )
+          python3 scripts/package/verify-release-candidate.py "$RC_VERSION" "$out"
+          (cd "$out" && sha256sum --strict --check SHA256SUMS.txt)
