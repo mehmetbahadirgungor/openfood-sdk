@@ -1006,11 +1006,9 @@ positive on Swift 6.4.3 and `H-13` partially valid and clarified):
 - **Cross-language compatibility & Linux coverage (`C-05`, `U-02`, `L-06`):**
   Added the shared offline ephemeral-TLS compatibility suite
   (`scripts/test/compatibility.sh`) passing across all seven ecosystems. See the
-  post-remediation checkpoint below and [docs/release-validation.md](docs/release-validation.md)
-  for the current post-remediation Linux x86_64 coverage figures across all 13
-  measurable Rust crates, all 4 foreign-harness Rust bridges, and all 6 host
-  SDKs (`wasm32` Rust source-based coverage constrained by missing
-  `profiler_builtins`).
+  targeted checkpoint below and
+  [release validation](docs/release-validation.md#-coverage-and-regression-tests)
+  for current Linux x86_64 and Rust Wasm coverage.
 - **Security, packaging, notices & manual CI:** Expanded `tests/fuzz/` to four
   targets (`common_model`, `off_parser`, `usda_parser`, `wire_codec`; 0 crashes
   via `scripts/test/release-fuzz.sh`), ran `openfood-provider-native` under
@@ -1095,17 +1093,37 @@ targeted audit at `6c275e7` found additional local failures:
 | M12-T01, FR-010, NFR-021, NFR-022 | Restore the six-output public C# `Serving.Deconstruct` API and retain numeric validation. | The new consumer failed compilation before the fix. `bash scripts/test/csharp-models.sh` passed against the correction. | `8335282` |
 | M12-T01, FR-032, NFR-002 | Account for nutrition reference units, request keys, GTINs, map allocations, and nested extension values in the cache estimate. | The reference-unit regression reproduced the pre-fix eviction failure. `cargo test --locked -p openfood-core` passed 60 tests, including media, units, extensions and removed-provider invalidation. Strict targeted Clippy passed. | `f98afb7` |
 | M12-T01, FR-010, NFR-021 | Delegate Python provenance timestamp validation to the shared Rust parser and retain accepted input text. | The installed-wheel model test reproduced four mismatches before the fix. The newly built wheel passed all 10 model tests including retrieved and updated timestamps. | `7d10432` |
-| M12-T01, FR-005, FR-029, NFR-021, NFR-026 | Retain Python callbacks through live continuations and release ownership from terminal results. | Keeping a completed terminal future alive reproduced retention before the fix. `bash scripts/test/python.sh --providers` passed 36 installed tests and three native provider tests. Repeating both Python lifetime cases passed 200 times. | `7ddcc03` |
-| M12-T01, NFR-026 | Refresh the separate fuzz lockfile after updating the cache dependency graph. | `OPENFOOD_FUZZ_SECONDS=15 bash scripts/test/release-fuzz.sh` completed all four targets for 190,776 executions with zero crashes. `cargo +nightly miri test --locked -p openfood-types -p openfood-provider-native` passed 34 tests with three dynamic-library tests ignored in Miri. | `12e0c72` |
+| M12-T01, FR-005, NFR-002, NFR-021, NFR-026 | Retain Python callbacks through live continuations and release ownership from terminal results. | Keeping a completed terminal future alive reproduced retention before the fix. `bash scripts/test/python.sh --providers` passed 36 installed tests and three native provider tests. The two lifetime cases ran 200 times in total without a failure. | `7ddcc03` |
+| M12-T01, NFR-026 | Refresh the separate fuzz lockfile after updating the cache dependency graph. | `OPENFOOD_FUZZ_SECONDS=15 bash scripts/test/release-fuzz.sh` completed all four targets for 92,623 executions with zero crashes on the updated lockfile. `cargo +nightly miri test --locked -p openfood-types -p openfood-provider-native` passed 34 tests. Five dynamic-library tests ran separately under the native coverage harness. | `12e0c72` |
+| M12-T01, NFR-018, NFR-025 | Bundle the locked dependency license, copyright and notice texts, including vendored code and pinned upstream fallbacks, in the four notice copies. | `bash scripts/test/third-party-notices.sh` passed and rejected an inventory-only notice. The release verifier compares the notice bytes inside each shipped host archive. | `822b29f`, `4f2fd48` |
+| M12-T01, NFR-018, NFR-025, NFR-026 | Move the three yanked serde packages in the workspace and fuzz locks to 1.0.230 and regenerate the notices. | December 9, 2026 `cargo audit --deny warnings` passed after refreshing RustSec to 1,630 advisories. `cargo-deny --locked check` passed under the unchanged policy. Rust 1.91 workspace, all-target, all-feature and selected Wasm checks passed. | `ee39dfb` |
+| M12-T01, NFR-019, NFR-026 | Validate NuGet RID, binary format, architecture, and native headers. Map private source roots in portable PDBs and pass a single restore property to MSBuild. | `bash scripts/test/dotnet-packages.sh` rejected empty, malformed, truncated and wrong-RID inputs. Four clean packaged-consumer configurations ran without MSB1008. | `abf6f7e` |
+| M12-T01, NFR-019, NFR-026 | Check embedded package versions and notice bytes, and include the six Cargo source archives in the release checksum manifest. | `bash scripts/test/rust-packages.sh` passed all six archives and an offline consumer. The candidate regression rejects a missing Cargo archive, stale embedded metadata and a missing notice. | `63bc263` |
+| M12-T01, NFR-019, NFR-027 | Preserve Rust remapping for checkout paths with spaces and the supplied Python command for the benchmark. | `bash scripts/test/release-portability.sh` tested real `rustc` with a spaced checkout path, existing flags and the explicit Python resolver. | `08c51b5` |
+| M12-T01, NFR-026 | Exercise the native provider wrappers and the browser bridge, batch, registry, and diagnostics paths in real fixtures. | Both native provider configuration wrappers and all five dynamic-library tests passed. `bash scripts/test/javascript-browser.sh` passed in Chromium and Firefox. The browser diagnostics scope rose from 41/54 to 44/54 covered lines. | `5b9eaf4`, `c23bf58`, `72b6bc0` |
+| M12-T01, NFR-026 | Correct the four existing coverage commands for complete inventories, omitted files, generated code, UTF-16 trace aggregation, source-line deduplication, provider wrappers, fixture and tool overrides, and subset status. | All 11 native Rust scopes, four foreign-harness Rust bridges and six host SDKs passed the committed commands. The full native command honored a relative `DART` wrapper. The regression suite includes missing sources, invalid overrides and threshold failures. | `636a602` |
+| M12-T01, NFR-026 | Measure Rust Wasm directly using browser fixtures, the locked `minicov` runtime, `wasm-bindgen`, and the Rust toolchain's LLVM readers. | The committed Wasm command passed all seven scopes, including the browser transport, JavaScript and Dart bridges, browser diagnostics, and shared and individual Web providers. All 12 report regressions passed. | `4b96d39` |
+| M12-T01, NFR-026 | Terminate the Chromium process group and retry profile removal on a late child write. | The final sweep reproduced `ENOTEMPTY` during profile cleanup. The late-write regression and all 13 report tests passed with the fix. Both stock browser coverage commands passed again. | `89bea44` |
+
+The targeted local sweep passed on the corrected Linux candidate. The
+[release validation report](docs/release-validation.md) records every
+coverage denominator and actual command result. The compatibility suite
+passed in all seven ecosystems. The Linux v0.1.0 artifact verifier checked
+33 staged files, including all six Cargo archives, and all 33 SHA-256 hashes
+matched. The 24 bundled notices were exact and the path scan covered 27
+packaged binaries and the managed portable PDBs. The C#, Swift and JVM
+package consumers passed against the exact stage. Dart archive consumers
+passed on native, standalone AOT and Web. The three staged Python wheels
+passed 36 tests on CPython 3.10. The full benchmark passed with an explicit
+Python wrapper. Its 2,000-request churn workload stayed at 49,596 KiB RSS.
 
 ## Next eligible work
 
-Finish the local coverage, packaging, dependency, and compatibility sweep.
-External validation remains a separate M12 gate. It includes the non-Linux
-OS, architecture, and minimum-runtime matrix, physical Android ARM64 and iOS,
-Safari, live staging browser CORS and USDA proxy, final multi-architecture
-artifacts, and an independent final release review. M12 remains open and
-maintainer readiness approval is required before M13.
+The next M12 gate is external platform validation. It includes the non-Linux
+OS, architecture and minimum-runtime matrix, physical Android ARM64 and iOS
+devices, Safari, live staging browser CORS and the USDA proxy, final
+multi-architecture artifacts, and an independent final release review.
+M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
 

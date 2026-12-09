@@ -7,85 +7,95 @@ governs release acceptance.
 
 ## 🧪 Coverage and regression tests
 
-| Component | Local coverage | Required | Status |
-| --- | ---: | ---: | --- |
-| Rust common data model (`openfood-types`, prod lines) | 97.50% | 90% | Pass |
-| Rust provider contract (`openfood-provider`, prod lines) | 99.46% | 90% | Pass |
-| Rust core engine (`openfood-core`, prod lines) | 97.18% | 90% | Pass |
-| Rust Open Food Facts adapter (`openfood-off`, prod lines) | 95.55% | 85% | Pass |
-| Rust USDA FoodData Central adapter (`openfood-usda`, prod lines) | 98.15% | 85% | Pass |
-| Rust provider wire codec (`openfood-provider-wire`, prod lines) | 96.84% | 80% | Pass |
-| Rust host callback/config wire (`openfood-client-wire`, prod lines) | 90.48% | 80% | Pass |
-| Rust native provider loader (`openfood-provider-native --include-ignored`, prod lines) | 90.65% | 80% | Pass |
-| Rust Dart FFI bridge (`openfood-dart-bridge`, excl. `frb_generated.rs`, prod lines) | 94.73% | 80% | Pass |
-| Rust C ABI bridge (`openfood-csharp` via `csharp-bridge.sh` + `csharp-client.sh`) | 84.98% | 80% | Pass |
-| Shared Rust UniFFI bridge (`openfood-uniffi` via `swift-uniffi.sh` + `jvm-client.sh`) | 80.47% | 80% | Pass |
-| Rust PyO3 bridge (`openfood-python` via `python.sh --providers`) | 91.90% | 80% | Pass |
-| Rust N-API bridge (`openfood-javascript` via `javascript-native.sh --providers`) | 83.98% | 80% | Pass |
-| Dart SDK on Linux (excl. `lib/src/generated/`) | 87.36% | 80% | Pass on measured SDK sources |
-| Python SDK on Linux (`openfood` + `openfood_off` + `openfood_usda`, CPython 3.14 stmts) | 96% | 80% | Pass on measured SDK sources |
-| JavaScript SDK on Linux+Chromium (all 11 Node + Browser production files) | 82.62% | 80% | Pass on measured SDK sources |
-| Swift SDK on Linux (`Sources/OpenFood/*.swift`, `llvm-cov`) | 90.04% | 80% | Pass on measured SDK sources |
-| Kotlin/JVM SDK on Linux (`openfood` + `openfood-off` + `openfood-usda`, JaCoCo lines) | 87.49% | 80% | Pass on measured SDK sources |
-| C# SDK on Linux (`OpenFood` + `OpenFood.Off` + `OpenFood.Usda`, `dotnet-coverage`) | 82.40% | 80% | Pass on measured SDK sources |
+| Component | Covered / executable | Coverage | Required |
+| --- | ---: | ---: | ---: |
+| Rust common data model | 1093/1121 | 97.50% | 90% |
+| Rust provider contract | 184/185 | 99.46% | 90% |
+| Rust core engine | 2763/2845 | 97.12% | 90% |
+| Rust Open Food Facts adapter | 1030/1078 | 95.55% | 85% |
+| Rust USDA FoodData Central adapter | 638/650 | 98.15% | 85% |
+| Rust provider wire | 491/507 | 96.84% | 80% |
+| Rust native client wire | 171/189 | 90.48% | 80% |
+| Rust native provider loader | 276/301 | 91.69% | 80% |
+| Rust Open Food Facts native entry | 14/15 | 93.33% | 80% |
+| Rust USDA native entry | 12/12 | 100% | 80% |
+| Rust Dart native bridge | 539/569 | 94.73% | 80% |
+| Rust browser transport | 107/116 | 92.24% | 90% |
+| Rust JavaScript Wasm bridge | 263/281 | 93.59% | 80% |
+| Rust Dart Wasm bridge | 77/85 | 90.59% | 80% |
+| Rust browser client-wire diagnostics | 44/54 | 81.48% | 80% |
+| Rust Web provider ABI | 52/60 | 86.67% | 80% |
+| Rust Open Food Facts Web entry | 12/13 | 92.31% | 80% |
+| Rust USDA Web entry | 8/8 | 100% | 80% |
+| Rust C ABI bridge | 405/462 | 87.66% | 80% |
+| Rust UniFFI bridge | 230/281 | 81.85% | 80% |
+| Rust PyO3 bridge | 417/445 | 93.71% | 80% |
+| Rust Node N-API bridge | 292/345 | 84.64% | 80% |
+| JavaScript host, all 11 Node and browser files | 1392/1536 | 90.62% | 80% |
+| Python host, CPython 3.14 statements | 1265/1315 | 96.20% | 80% |
+| Swift host | 889/974 | 91.27% | 80% |
+| Kotlin/JVM host | 886/1000 | 88.60% | 80% |
+| C# host | 708/883 | 80.18% | 80% |
+| Dart host, native and browser | 1206/1416 | 85.17% | 80% |
 
-These Linux x86_64 measurements exclude generated bindings and test code.
-Tracked reproduction harnesses live under
-[scripts/test/coverage/](../scripts/test/coverage/README.md) (see the coverage
-README for prerequisite toolchains and optional environment overrides):
+The Linux x86_64 and Chromium checks require coverage records for every
+expected executable production file, excluding generated bindings and test
+code. The coverage README records prerequisites and tool overrides.
+[Coverage harnesses](../scripts/test/coverage/README.md)
 
 ```bash
 python3 scripts/test/coverage/measure_rust_prod_coverage.py
 bash scripts/test/coverage/measure_bridge_coverage.sh
 python3 scripts/test/coverage/measure_js_coverage.py
 bash scripts/test/coverage/measure_host_coverage.sh
+python3 scripts/test/coverage/measure_wasm_coverage.py
+python3 -m unittest discover -s scripts/test/coverage
 ```
 
-Rust workspace/native coverage (`measure_rust_prod_coverage.py`) uses an isolated
-`CARGO_TARGET_DIR` with `cargo llvm-cov --no-cfg-coverage` and strips inline
-`#[cfg(test)]` / `#[cfg(all(test, ...))]` items, integration/example/bench
-targets, and `frb_generated.rs` via LCOV filtering; each of the four
-foreign-harness Rust bridges (`measure_bridge_coverage.sh`:
-`openfood-{csharp,uniffi,python,javascript}`) is measured against its real
-language consumer harness (`80.47%`–`91.90%`, `--fail-under-lines 80`).
-JavaScript coverage (`measure_js_coverage.py`) combines `NODE_V8_COVERAGE` across
-Node suites and Chromium CDP `Profiler` across `browser-smoke.mjs` for all 11
-production files (`1269/1536` lines: `openfood/dist/client.js` `70.37%`,
-`config.js` `76.39%`, `host.js` `76.43%`, `models.js` `97.03%`, `models/wire.js`
-`84.91%`, `openfood/node.mjs` `78.69%`, `openfood/browser.mjs` `89.33%`,
-`openfood-off/node.mjs` `84.48%`, `openfood-off/browser.mjs` `80.00%`,
-`openfood-usda/node.mjs` `85.71%`, `openfood-usda/browser.mjs` `81.25%`).
-Rust-compiled `wasm32-unknown-unknown` targets (`openfood-core/src/transport/browser.rs`,
-`bindings/javascript/src/wasm.rs`, and `bindings/provider-web/*`) cannot be
-source-instrumented in the Rust toolchain because `profiler_builtins` is
-unavailable on `wasm32-unknown-unknown`. `bash scripts/test/compatibility.sh`
-passed the shared offline ephemeral-TLS compatibility suite across all seven
-ecosystems (Rust, Dart, Python, JavaScript/Node, Swift, Kotlin/JVM, C#/.NET).
+The native Rust report uses `cargo llvm-cov` with separate totals for the
+native provider libraries. The four foreign-harness Rust bridges run through
+their language consumers. JavaScript merges Node V8 and Chromium CDP traces in
+UTF-16 and counts each source line once. JVM unions executable source lines
+across JaCoCo runs, and Dart combines VM counters with Chromium counters mapped
+to Dart sources. Swift model and client consumers use the configured fixture
+server path. Host coverage includes independent provider wrappers where shipped.
 
-Using `measure_host_coverage.sh`, Swift uses `llvm-profdata` and `llvm-cov` with
-the model and typed client consumers (excluding `Tests/` and `OpenFoodBridge.swift`).
-JVM uses JaCoCo 0.8.14 across `openfood`, `openfood-off`, and `openfood-usda`
-(excluding UniFFI generated bridge classes) with Kotlin/Java model, client, and
-packaged-provider tests. C# uses `dotnet-coverage` 18.12.0 with Debug symbols
-across `OpenFood`, `OpenFood.Off`, and `OpenFood.Usda`. Python uses CPython
-`coverage` 7.12.0 (`1312/1362` statements across `openfood`, `openfood_off`,
-`openfood_usda`). Dart uses `dart test --coverage` (`1009/1155` lines excluding
-`src/generated/`).
+Rust Wasm uses the pinned `wasm-bindgen` and `minicov` runtime to capture LLVM
+profiles from the instrumented modules as their browser fixtures execute.
+The matching Rust LLVM tools map those profiles to the untransformed Wasm
+binaries for the browser transport, JavaScript and Dart bridges, client wire,
+and the Web provider ABI and both provider entry crates. The capture hook is
+limited to the coverage build. The 13 report regressions passed. They enforce
+the missing-source and below-threshold failures and cover tool selection and
+line aggregation. The last adds a late Chromium helper write regression. Both
+browser coverage commands passed after fixing profile and process cleanup.
+The full native coverage run also passed with a relative `DART` wrapper that
+recorded the real offline dependency install, analysis, and test commands.
 
-`bash scripts/test/rust.sh` passed formatting, strict Clippy, 42 workspace test
-suites (`146` passed, `7` ignored across live/dynamic-library gates), doc-tests,
-and debug builds; `wasm32-unknown-unknown` Clippy (`-D warnings`) also passed.
-`bash scripts/test/provider-native.sh` ran the dynamic library checks against
-independently built provider binaries and passed. Typed consumers exercised
-provider routing, pagination, missing/conflicting localization and nutrition
-data, host-created validation, structured errors, and exact numeric values.
+The native coverage run passed 155 Rust tests and separately exercised all
+five dynamic-library contract tests with built provider libraries. Nine
+tests were skipped in the default native suite under their existing live
+provider and standalone dynamic-library gates. The standalone `rust.sh`
+command also passed formatting, strict Clippy, 146 tests across 42 suites,
+doc-tests and the workspace build. Strict Wasm Clippy passed. The explicit
+Rust 1.91 workspace all-target/all-feature and selected Wasm checks passed.
 
-`bash scripts/test/rust-packages.sh` verified all six Cargo packages and
-passed offline standalone consumer and independent-provider tests. The
-package check now isolates its Cargo target directory so previous versions
-of an unpacked sibling crate cannot contaminate verification.
+The shared offline TLS compatibility harness (`bash scripts/test/compatibility.sh`)
+passed in Rust, Dart, CPython, JavaScript/Node, Swift, Kotlin/JVM and C#/.NET.
+`bash scripts/test/javascript-browser.sh` passed in Chromium and Firefox.
+
+`bash scripts/test/rust-packages.sh` verified all six Cargo archives and
+passed the offline standalone consumer and independent-provider tests.
 
 ## 📈 Production performance baselines
+
+On December 9, 2026, `bash scripts/test/release-benchmarks.sh` completed with
+an explicit `PYTHON` wrapper. The wrapper was invoked twice, including for
+the Python binding benchmark. All six native language bindings, V8 Wasm,
+and loopback HTTPS completed. Cache churn stayed at 49,596 KiB over 2,000
+requests with concurrency 8, and peak RSS was 53,948 KiB. That run overlapped
+acceptance builds. The historical baseline below remains the point of
+comparison for latency.
 
 Run `bash scripts/test/release-core-benchmark.sh` for standalone core metrics or
 `bash scripts/test/release-benchmarks.sh` on Linux x86_64 for the full local
@@ -131,15 +141,20 @@ target platforms before enforcing the
 
 ## 🔐 Security and provider terms
 
-- `cargo audit --no-fetch --deny warnings` passed with `.cargo/audit.toml`
-  ignoring only build-time-only [RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374)
-  (`basic-toml` via `uniffi_bindgen`). `deny.toml` and deterministic
-  `THIRD_PARTY_NOTICES.txt` bundling passed `python3 scripts/package/third-party-notices.py --check`
-  across all seven ecosystems (`cargo-deny` CI check remains in the workflow).
-- `cargo +nightly miri test --locked -p openfood-types` passed 29 tests, and
-  `cargo +nightly miri test --locked -p openfood-provider-native` passed 3/3
-  ABI tests. `bash scripts/test/release-fuzz.sh` exercised all four fuzz targets
-  (`common_model`, `off_parser`, `usda_parser`, `wire_codec`) with 0 crashes.
+- A fresh `cargo audit --deny warnings` passed with serde_json 1.0.157 and
+  serde, serde_core, and serde_derive 1.0.230. `cargo-deny --locked check`
+  passed advisories, dependency bans,
+  licenses, and sources with the existing policy. The original build-time-only
+  `basic-toml` exception remains recorded in `.cargo/audit.toml` and
+  `deny.toml`. The updates resolved two serde_json findings and three yanked
+  serde releases found during the refresh. The final RustSec pull loaded 1,630
+  advisories and passed with the corrected lockfile.
+- `cargo +nightly miri test --locked -p openfood-types -p openfood-provider-native`
+  passed 34 tests. The native provider tests require external libraries and ran
+  separately through `bash scripts/test/provider-native.sh` (five passed).
+  `OPENFOOD_FUZZ_SECONDS=15 bash scripts/test/release-fuzz.sh` completed
+  92,623 executions across `common_model`, `off_parser`, `usda_parser`, and
+  `wire_codec` with zero crashes.
 - Gitleaks scanned local Git history with redaction enabled and reported no
   leaks. `actionlint` 1.7.12 passed all three manual-dispatch production
   workflows (`production-rust.yml`, `production-sdks.yml`, `release-candidate.yml`)
@@ -161,39 +176,41 @@ target platforms before enforcing the
 
 ## 📦 Local package integrity
 
-Set `OPENFOOD_VERIFIED_ARCHIVES` to an output directory when running
-`scripts/test/dart-packages.sh`, `scripts/test/javascript-browser.sh` or
-`scripts/test/python.sh`. These checks retain the exact archives from the
-consumer installations after validation succeeds. Use a fresh output
-directory for each platform and configuration. The package smoke tests use
-fixtures and offline or loopback installs.
+The December 9, 2026 Linux v0.1.0 stage contained 33 archives and metadata files
+across all seven ecosystems. `python3 scripts/package/verify-release-candidate.py
+0.1.0 <stage>` checked their embedded versions and wrote `SHA256SUMS.txt`.
+`sha256sum --strict --check SHA256SUMS.txt` passed all 33 entries, including the
+six Cargo archives. Each Cargo archive locked serde, serde_core, and
+serde_derive to 1.0.230.
 
-The local set includes Rust crates, the three Linux and Web Dart packages,
-CPython 3.10 and 3.14 core wheels and separate provider wheels, Node and
-Web npm packages, Linux SwiftPM archives, Linux JVM and Android AAR packages,
-and Linux NuGet packages. The ignored local artifact directory records 35
-archive and metadata SHA-256 hashes, including the Flutter APK, and 34
-embedded native library and WASM hashes.
-From that directory on Linux, generate and verify the archive manifest with
-the following commands.
+`python3 scripts/test/release-candidate.py 0.1.0 <stage>` used the same stage
+and rejected a missing Cargo archive, stale embedded version, and missing
+third-party notice. All 24 host package archives carried the exact current
+notice bytes. `bash scripts/test/third-party-notices.sh` also rejected an
+inventory-only bundle and verified the three Python mirrors.
 
-```sh
-find . -type f ! -name SHA256SUMS ! -name NATIVE-SHA256SUMS -print0 |
-    LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
-sha256sum --strict --check SHA256SUMS
-```
+The staged archive scan checked 27 native and Wasm binaries and the portable
+PDBs for the audited local source paths. `bash scripts/test/dotnet-packages.sh`
+rejected invalid native format, architecture, RID, and truncated inputs.
+Four packaged NuGet consumers passed, including both providers installed
+independently and together. The native provider ABI fixture passed five tests
+using the staged libraries. The clean CPython 3.10 consumer installed all
+three staged wheels offline and passed 36 tests including the native provider
+cases. The staged JVM core, OFF-only, USDA-only and combined consumer
+configurations passed with the packaged native provider binaries. The SwiftPM
+core and three provider configurations passed on the exact staged archives,
+including five provider ABI tests against the unpacked libraries. This Arch
+host supplied the existing ncurses compatibility libraries to the Swift 6.4.3
+Ubuntu toolchain.
 
-The manifest records verified local builds across milestones. The release
-needs a manifest for the final full matrix.
+`bash scripts/test/dart-packages.sh --web` passed clean, standalone consumer
+installs without Rust on the consumer path, the native AOT bundle, and the
+browser fixture using packages extracted from the retained Dart archives.
 
-The Dart archive rerun with `--flutter` compiled the standalone Flutter Linux
-and Web releases and passed four Flutter tests. The local manifest retains
-the three SDK and provider archives from that run. A subsequent `--web` run
-verified that the export copies only these three SDK packages. The Dart and JavaScript Web checks
-passed on Chromium 158 and Firefox 161. The Python recheck passed 31
-installed tests on each CPython version, independent and combined provider
-installs on 3.14, and the exact wheel provider libraries against the Rust
-contract fixture.
+The earlier multi-milestone package measurements and Flutter Android emulator
+results remain in the [implementation ledger](../IMPLEMENTATION_STATUS.md).
+A final provenance and checksum manifest for the full platform matrix remains
+an M12 gate.
 
 ## 📱 Standalone Flutter on Android ARM64
 
@@ -217,8 +234,8 @@ remain open.
 | Gate | Evidence still required |
 | --- | --- |
 | Platforms and devices | Full non-Linux OS, architecture and minimum-runtime matrix (Windows, macOS, iOS, Android AAR), and production Flutter artifacts running on physical Android ARM64 and iOS devices. Android emulator results and Linux packages/examples are recorded in the ledger. |
-| Package distribution | Final multi-platform archives and compatibility checks, versioned SwiftPM/Maven/NuGet/pub/PyPI/npm candidate artifacts with multi-arch binaries, `cargo-deny` CI check, and release checksums/provenance. |
-| Browser deployment | Safari validation and live staging OFF/USDA proxy CORS verification under current provider requirements (`wasm32-unknown-unknown` Rust coverage cannot be collected because the Rust toolchain lacks `profiler_builtins`; browser JS runtime coverage is collected via Chromium CDP). |
+| Package distribution | Final multi-platform archives and compatibility checks, versioned SwiftPM/Maven/NuGet/pub/PyPI/npm candidate artifacts with multi-arch binaries, hosted `cargo-deny`, and release checksums/provenance. |
+| Browser deployment | Safari validation and live staging OFF/USDA proxy CORS verification under current provider requirements. |
 | Performance and security | Non-Linux performance baselines, manual hosted workflow verification (within USD 0 policy), and external legal review if required before public release. |
 | Approval | Independent final release review against the full non-Linux/device evidence, followed by explicit maintainer readiness approval (before M13). |
 
