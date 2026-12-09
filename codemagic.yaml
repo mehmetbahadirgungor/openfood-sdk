@@ -1,0 +1,39 @@
+workflows:
+  m12-macos-arm64:
+    name: M12 native macOS ARM64 installed SDKs
+    instance_type: mac_mini_m2
+    max_build_duration: 100
+    environment:
+      xcode: '26.6'
+      node: '22.22.2'
+    scripts:
+      - name: Build and verify macOS packages and installed consumers
+        script: bash scripts/test/m12-apple-runner.sh desktop
+    artifacts:
+      - target/m12-evidence/desktop/**/*
+
+  m12-ios-simulator:
+    name: M12 Flutter iOS ARM64 simulator
+    instance_type: mac_mini_m2
+    max_build_duration: 95
+    environment:
+      xcode: '26.6'
+      flutter: '3.47.9'
+    scripts:
+      - name: Build and run the installed Flutter iOS simulator consumer
+        script: bash scripts/test/m12-apple-runner.sh simulator
+    artifacts:
+      - target/m12-evidence/simulator/**/*
+
+  m12-safari:
+    name: M12 desktop Safari installed Web SDKs
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: '26.6'
+      node: '22.22.2'
+    scripts:
+      - name: Verify installed JavaScript and Dart browser SDKs in Safari
+        script: bash scripts/test/m12-apple-runner.sh safari
+    artifacts:
+      - target/m12-evidence/safari/**/*
