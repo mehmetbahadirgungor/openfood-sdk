@@ -6,8 +6,7 @@ Uses an isolated CARGO_TARGET_DIR with `cargo llvm-cov --no-cfg-coverage` and fi
 - Inline `#[cfg(test)]` / `#[cfg(all(test, ...))]` items inside `src/**/*.rs`
 - Flutter Rust Bridge generated code (`frb_generated.rs`)
 
-Note: `wasm32-unknown-unknown` targets cannot be source-instrumented because the Rust toolchain lacks
-`profiler_builtins` on `wasm32-unknown-unknown`. Browser runtime coverage is verified via `measure_js_coverage.py`.
+Browser-only sources are measured separately by measure_wasm_coverage.py.
 """
 
 import argparse
@@ -31,8 +30,33 @@ CRATE_SPECS: tuple[tuple[str, str, float], ...] = (
     ("openfood-provider-wire", "bindings/provider-wire", 80.0),
     ("openfood-client-wire", "bindings/client-wire", 80.0),
     ("openfood-provider-native", "bindings/provider-native", 80.0),
+    ("openfood-off-native", "bindings/provider-native/off", 80.0),
+    ("openfood-usda-native", "bindings/provider-native/usda", 80.0),
     ("openfood-dart-bridge", "bindings/dart", 80.0),
 )
+
+BRIDGE_SPECS = {
+    name: (f"openfood-{name}", f"bindings/{name}", 80.0)
+    for name in ("csharp", "uniffi", "python", "javascript")
+}
+
+NATIVE_EXCLUSIONS = {
+    # Module declarations and re-exports with no executable production code.
+    "bindings/client-wire/src/lib.rs",
+    "bindings/dart/src/lib.rs",
+    "bindings/javascript/src/lib.rs",
+    "bindings/provider-native/src/lib.rs",
+    "crates/openfood-core/src/lib.rs",
+    "crates/openfood-types/src/lib.rs",
+    # Generated binding, developer-only generator and browser-only implementations.
+    "bindings/dart/src/frb_generated.rs",
+    "bindings/uniffi/src/bin/openfood-bindgen.rs",
+    "crates/openfood-core/src/transport/browser.rs",
+    "bindings/dart/src/web_provider.rs",
+    "bindings/javascript/src/web.rs",
+    "bindings/javascript/src/web/wasm_callback.rs",
+    "bindings/javascript/src/web/wasm_provider.rs",
+}
 
 _CFG_TEST_RE = re.compile(r"^\s*#\[cfg\(\s*(?:test|all\(\s*test\b.*\))\s*\)\]\s*$")
 
@@ -60,8 +84,8 @@ def _raw_string_end(text: str, pos: int) -> int | None:
     return n if end == -1 else end + len(closing)
 
 
-def test_only_lines(path: pathlib.Path) -> set[int]:
-    """Return 1-based line numbers belonging to `#[cfg(test)]` / `#[cfg(all(test, ...))]` items."""
+def attributed_regions(path: pathlib.Path, attribute: re.Pattern[str]) -> list[range]:
+    """Return 1-based line ranges of Rust items with this attribute."""
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines(keepends=True)
     line_starts = [0]
@@ -81,11 +105,11 @@ def test_only_lines(path: pathlib.Path) -> set[int]:
                 lo = mid + 1
         return len(lines)
 
-    excluded: set[int] = set()
+    regions = []
     n = len(text)
     idx = 0
     while idx < len(lines):
-        if not _CFG_TEST_RE.match(lines[idx]):
+        if not attribute.match(lines[idx]):
             idx += 1
             continue
         start_line = idx + 1
@@ -155,53 +179,55 @@ def test_only_lines(path: pathlib.Path) -> set[int]:
             pos += 1
         else:
             end_line = len(lines)
-        excluded.update(range(start_line, end_line + 1))
+        regions.append(range(start_line, end_line + 1))
         idx = end_line
-    return excluded
+    return regions
 
 
-def parse_lcov(lcov_path: pathlib.Path, root: pathlib.Path = ROOT) -> dict[str, list[int]]:
-    stats = {name: [0, 0, 0, 0] for name, _, _ in CRATE_SPECS}  # cov_all, tot_all, cov_prod, tot_prod
-    cur_crate: str | None = None
-    cur_is_src = False
-    cur_excluded: set[int] = set()
-    resolved_crates = [(name, (root / rel).resolve()) for name, rel, _ in CRATE_SPECS]
+def attributed_lines(path: pathlib.Path, attribute: re.Pattern[str]) -> set[int]:
+    return {line for region in attributed_regions(path, attribute) for line in region}
 
+
+def test_only_lines(path: pathlib.Path) -> set[int]:
+    return attributed_lines(path, _CFG_TEST_RE)
+
+
+def read_lcov(lcov_path: pathlib.Path, root: pathlib.Path) -> dict[pathlib.Path, dict[int, int]]:
+    files: dict[pathlib.Path, dict[int, int]] = {}
+    lines: dict[int, int] | None = None
     for raw in lcov_path.read_text(encoding="utf-8").splitlines():
         if raw.startswith("SF:"):
             raw_path = pathlib.Path(raw[3:])
-            p = raw_path.resolve() if raw_path.is_absolute() else (root / raw_path).resolve()
-            cur_crate = None
-            cur_is_src = False
-            cur_excluded = set()
-            if p.name == "frb_generated.rs":
-                continue
-            for name, cdir in resolved_crates:
-                try:
-                    rel = p.relative_to(cdir)
-                    cur_crate = name
-                    cur_is_src = len(rel.parts) > 0 and rel.parts[0] == "src"
-                    cur_excluded = test_only_lines(p) if (cur_is_src and p.exists()) else set()
-                    break
-                except ValueError:
-                    pass
-        elif raw.startswith("DA:") and cur_crate is not None:
-            parts = raw[3:].split(",")
-            lineno = int(parts[0])
-            hits = int(parts[1])
-            st = stats[cur_crate]
-            st[1] += 1
-            if hits > 0:
-                st[0] += 1
-            if cur_is_src and lineno not in cur_excluded:
-                st[3] += 1
-                if hits > 0:
-                    st[2] += 1
+            lines = files.setdefault((root / raw_path).resolve(), {})
+        elif raw.startswith("DA:") and lines is not None:
+            line, hits = map(int, raw[3:].split(",")[:2])
+            lines[line] = max(hits, lines.get(line, 0))
         elif raw == "end_of_record":
-            cur_crate = None
-            cur_is_src = False
-            cur_excluded = set()
-    return stats
+            lines = None
+    return files
+
+
+def production_lines(path: pathlib.Path, file_hits: dict[int, int]) -> dict[int, int]:
+    excluded = test_only_lines(path)
+    return {line: hits for line, hits in file_hits.items() if line not in excluded}
+
+
+def native_inventory(root: pathlib.Path, relative: str) -> set[pathlib.Path]:
+    return {
+        path.resolve() for path in (root / relative / "src").rglob("*.rs")
+        if path.relative_to(root).as_posix() not in NATIVE_EXCLUSIONS
+    }
+
+
+def covered_lines(files: dict[pathlib.Path, dict[int, int]], inventory: set[pathlib.Path]) -> tuple[int, int]:
+    covered = total = 0
+    for path in sorted(inventory):
+        lines = production_lines(path, files.get(path, {}))
+        if not lines:
+            raise ValueError(f"No executable Rust coverage data for required production file: {path}")
+        covered += sum(hits > 0 for hits in lines.values())
+        total += len(lines)
+    return covered, total
 
 
 def require_tool(cmd: str, label: str, env_var: str | None = None) -> str:
@@ -211,7 +237,7 @@ def require_tool(cmd: str, label: str, env_var: str | None = None) -> str:
     if not resolved:
         hint = f"Set {env_var} or install {label} on PATH." if env_var else f"Install {label} on PATH."
         raise SystemExit(f"Missing prerequisite: {label}. {hint}")
-    return resolved
+    return os.path.abspath(resolved)
 
 
 def collect_workspace_lcov(lcov_out: pathlib.Path) -> None:
@@ -247,8 +273,7 @@ def collect_workspace_lcov(lcov_out: pathlib.Path) -> None:
         subprocess.run(["bash", "scripts/test/provider-native.sh"], cwd=ROOT, env=env, check=True)
 
         dart_env = env.copy()
-        dart_bin_dir = str(pathlib.Path(dart).resolve().parent)
-        dart_env["PATH"] = dart_bin_dir + os.pathsep + dart_env.get("PATH", "")
+        dart_env["DART"] = dart
         subprocess.run(["bash", "scripts/test/dart-native.sh"], cwd=ROOT, env=dart_env, check=True)
 
         subprocess.run(
@@ -280,11 +305,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         type=pathlib.Path,
         help="Evaluate an existing LCOV export instead of rebuilding and re-running instrumented Rust tests.",
     )
+    parser.add_argument("--bridge", choices=BRIDGE_SPECS, help="Evaluate the selected native foreign-harness bridge LCOV export.")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    if args.bridge and args.lcov_file is None:
+        raise SystemExit("--bridge requires a foreign-harness --lcov-file")
+    specs = [BRIDGE_SPECS[args.bridge]] if args.bridge else CRATE_SPECS
     with tempfile.TemporaryDirectory() as tmp:
         if args.lcov_file is not None:
             if not args.lcov_file.is_file():
@@ -294,19 +323,22 @@ def main(argv: list[str] | None = None) -> int:
             lcov_path = pathlib.Path(tmp) / "workspace.lcov"
             collect_workspace_lcov(lcov_path)
 
-        stats = parse_lcov(lcov_path)
-        print(f"{'Crate':28s} {'Prod Lines':>14s} {'Prod %':>8s} {'Req %':>7s} {'All Lines':>14s} {'All %':>8s} {'Status':>7s}")
-        print("-" * 92)
+        files = read_lcov(lcov_path, ROOT)
+        print(f"{'Crate':28s} {'Prod Lines':>14s} {'Prod %':>8s} {'Req %':>7s} {'Status':>7s}")
+        print("-" * 70)
         failures: list[str] = []
-        for name, _, required in CRATE_SPECS:
-            ca, ta, cp, tp = stats[name]
+        for name, relative, required in specs:
+            try:
+                cp, tp = covered_lines(files, native_inventory(ROOT, relative))
+            except ValueError as error:
+                failures.append(f"{name}: {error}")
+                continue
             pp = (100.0 * cp / tp) if tp else 0.0
-            pa = (100.0 * ca / ta) if ta else 0.0
             ok = tp > 0 and pp >= required
             status = "PASS" if ok else "FAIL"
             if not ok:
                 failures.append(f"{name} ({pp:.2f}% < {required:.0f}%, lines={cp}/{tp})")
-            print(f"{name:28s} {cp:6d}/{tp:<7d} {pp:7.2f}% {required:6.0f}% {ca:6d}/{ta:<7d} {pa:7.2f}% {status:>7s}")
+            print(f"{name:28s} {cp:6d}/{tp:<7d} {pp:7.2f}% {required:6.0f}% {status:>7s}")
 
         if failures:
             print("FAIL: Threshold check failed for: " + ", ".join(failures), file=sys.stderr)

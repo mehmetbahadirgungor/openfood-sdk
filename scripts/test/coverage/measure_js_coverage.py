@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Measure combined Node V8 + Chromium CDP line coverage for all 11 production JS files."""
+"""Measure combined Node V8 + Chromium CDP line coverage for production JS files."""
 
-import argparse
 import base64
 import json
 import os
@@ -21,19 +20,38 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 MIN_JS_LINES = 80.0
-TARGET_FILES = (
-    "openfood/dist/client.js",
-    "openfood/dist/config.js",
-    "openfood/dist/host.js",
-    "openfood/dist/models.js",
-    "openfood/dist/models/wire.js",
-    "openfood/node.mjs",
-    "openfood/browser.mjs",
-    "openfood-off/node.mjs",
-    "openfood-off/browser.mjs",
-    "openfood-usda/node.mjs",
-    "openfood-usda/browser.mjs",
-)
+PACKAGE_NAMES = ("openfood", "openfood-off", "openfood-usda")
+
+
+def expected_files(source: pathlib.Path) -> set[str]:
+    inventory = set()
+    for name in PACKAGE_NAMES:
+        package = source / name
+        for module in (package / "src").rglob("*.ts"):
+            if not module.name.endswith(".d.ts"):
+                relative = module.relative_to(package / "src").with_suffix(".js")
+                inventory.add(f"{name}/dist/{relative.as_posix()}")
+        for module in package.glob("*.mjs"):
+            inventory.add(f"{name}/{module.name}")
+    return inventory
+
+
+def installed_files(node_modules: pathlib.Path) -> set[str]:
+    return {
+        path.relative_to(node_modules).as_posix()
+        for name in PACKAGE_NAMES
+        for path in (node_modules / name).rglob("*")
+        if path.is_file() and path.suffix in {".js", ".mjs"}
+        and path.relative_to(node_modules / name).parts[0] != "wasm"
+    }
+
+
+def verify_files(node_modules: pathlib.Path, source: pathlib.Path) -> set[str]:
+    expected = expected_files(source)
+    actual = installed_files(node_modules)
+    if not expected or expected != actual:
+        raise ValueError(f"Installed JavaScript inventory differs from source: missing={sorted(expected - actual)}, unexpected={sorted(actual - expected)}")
+    return expected
 
 
 def resolve_executable(env_names: tuple[str, ...], candidates: tuple[str, ...], fallback: pathlib.Path | None, label: str) -> str:
@@ -71,14 +89,18 @@ def ws_connect(ws_url: str) -> socket.socket:
     sock.sendall(req.encode())
     buf = b""
     while b"\r\n\r\n" not in buf:
-        buf += sock.recv(4096)
+        chunk = sock.recv(4096)
+        if not chunk:
+            raise EOFError("Chromium closed the DevTools WebSocket handshake")
+        buf += chunk
+    if not buf.startswith(b"HTTP/1.1 101 "):
+        raise RuntimeError("Chromium rejected the DevTools WebSocket connection")
     return sock
 
 
-def ws_send(sock: socket.socket, text: str) -> None:
-    payload = text.encode("utf-8")
+def ws_send(sock: socket.socket, payload: bytes, opcode: int = 0x1) -> None:
     mask = os.urandom(4)
-    header = bytearray([0x81])
+    header = bytearray([0x80 | opcode])
     length = len(payload)
     if length < 126:
         header.append(0x80 | length)
@@ -104,6 +126,7 @@ def _recv_exact(sock: socket.socket, n: int) -> bytes:
 
 
 def ws_recv_json(sock: socket.socket) -> dict:
+    message = bytearray()
     while True:
         b1, b2 = _recv_exact(sock, 2)
         opcode = b1 & 0x0F
@@ -120,13 +143,16 @@ def ws_recv_json(sock: socket.socket) -> dict:
         if opcode == 0x8:
             raise EOFError("WebSocket close frame")
         if opcode == 0x9:
+            ws_send(sock, payload, opcode=0xA)
             continue
         if opcode in (0x1, 0x0):
-            return json.loads(payload.decode("utf-8"))
+            message.extend(payload)
+            if b1 & 0x80:
+                return json.loads(message)
 
 
 def cdp_call(sock: socket.socket, msg_id: int, method: str, params: dict | None = None) -> dict:
-    ws_send(sock, json.dumps({"id": msg_id, "method": method, "params": params or {}}))
+    ws_send(sock, json.dumps({"id": msg_id, "method": method, "params": params or {}}).encode("utf-8"))
     while True:
         msg = ws_recv_json(sock)
         if msg.get("id") == msg_id:
@@ -145,71 +171,147 @@ def map_package_js_url(url: str) -> str | None:
     return rel
 
 
-def collect_ranges(scripts: list[dict], url_mapper) -> dict[str, list[tuple[int, int, int]]]:
-    by_file: dict[str, list[tuple[int, int, int]]] = {}
+def collect_ranges(scripts: list[dict], url_mapper, by_file: dict) -> None:
     for entry in scripts:
         rel = url_mapper(entry.get("url", ""))
         if not rel:
             continue
-        ranges = by_file.setdefault(rel, [])
-        for fn in entry.get("functions", []):
-            for r in fn.get("ranges", []):
-                ranges.append((r["startOffset"], r["endOffset"], r["count"]))
-    return by_file
+        ranges = [
+            (r["startOffset"], r["endOffset"], r["count"])
+            for fn in entry.get("functions", []) for r in fn.get("ranges", [])
+        ]
+        by_file.setdefault(rel, []).append(ranges)
 
 
-def line_coverage(source_text: str, ranges: list[tuple[int, int, int]]) -> tuple[int, int]:
-    """Compute line hits from V8 nested byte ranges (innermost range wins)."""
-    raw = source_text.encode("utf-8")
-    n = len(raw)
-    if n == 0:
-        return 0, 0
-    counts = [-1] * n
-    for start, end, count in sorted(ranges, key=lambda x: (x[1] - x[0]), reverse=True):
-        s = max(0, min(start, n))
-        e = max(0, min(end, n))
-        for i in range(s, e):
-            counts[i] = count
+def utf16_length(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def line_coverage(source_text: str, traces: list[list[tuple[int, int, int]]]) -> tuple[int, int]:
+    """Apply nested V8 ranges per trace, then union mapped positions and hits."""
+    length = utf16_length(source_text)
+    counts = bytearray(length)
+    for ranges in traces:
+        trace = bytearray(length)
+        for start, end, count in sorted(ranges, key=lambda item: item[1] - item[0], reverse=True):
+            if not 0 <= start <= end <= length:
+                raise ValueError(f"V8 range {start}..{end} exceeds source length {length}")
+            trace[start:end] = bytes([2 if count > 0 else 1]) * (end - start)
+        for pos, count in enumerate(trace):
+            counts[pos] = max(counts[pos], count)
 
     covered_lines = 0
     total_lines = 0
     offset = 0
     for line in source_text.splitlines(keepends=True):
-        line_bytes = line.encode("utf-8")
         stripped = line.strip()
-        line_len = len(line_bytes)
-        if stripped and not stripped.startswith("//") and not stripped.startswith("/*") and not stripped.startswith("*"):
-            leading_ws = len(line) - len(line.lstrip())
-            start_b = offset + len(line[:leading_ws].encode("utf-8"))
-            end_b = offset + len(line.rstrip().encode("utf-8"))
-            line_counts = [counts[i] for i in range(start_b, min(end_b, n)) if counts[i] >= 0]
-            if line_counts:
+        if stripped and not stripped.startswith(("//", "/*", "*")):
+            start = offset + utf16_length(line) - utf16_length(line.lstrip())
+            end = offset + utf16_length(line.rstrip())
+            line_counts = counts[start:end]
+            if any(line_counts):
                 total_lines += 1
-                if any(c > 0 for c in line_counts):
+                if 2 in line_counts:
                     covered_lines += 1
-        offset += line_len
+        offset += utf16_length(line)
     return covered_lines, total_lines
 
 
-def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description=(
-            "Measure combined Node V8 + Chromium CDP line coverage across all 11 production JS/MJS "
-            "files in openfood, openfood-off, and openfood-usda (excluding generated /wasm/ glue)."
-        ),
-    )
-    parser.add_argument(
-        "--min-lines",
-        type=float,
-        default=MIN_JS_LINES,
-        help=f"Minimum aggregate line coverage percentage required (default: {MIN_JS_LINES:.0f}%%).",
-    )
-    return parser.parse_args(argv)
+def required_line_coverage(source: pathlib.Path, traces: list[list[tuple[int, int, int]]]) -> tuple[int, int]:
+    with source.open(encoding="utf-8", newline="") as script:
+        covered, total = line_coverage(script.read(), traces)
+    if not total:
+        raise ValueError(f"No executable JavaScript coverage data for required production file: {source}")
+    return covered, total
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = parse_args(sys.argv[1:] if argv is None else argv)
+def run_browser(site: pathlib.Path, chromium: str, expected: str = "PASS OpenFood JavaScript browser SDK",
+                wasm_modules: dict[str, str] | None = None, output: pathlib.Path | None = None) -> list[dict]:
+    """Run a local browser fixture and collect CDP data and optional raw Wasm profiles."""
+    results: queue.Queue[str] = queue.Queue()
+    module_paths = wasm_modules or {}
 
+    class SmokeHandler(SimpleHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_POST(self):
+            size = int(self.headers.get("Content-Length", "0"))
+            if self.path == "/verification" and 0 < size < 1_000_000:
+                results.put(self.rfile.read(size).decode("utf-8"))
+            elif output is not None and self.path.startswith("/profile/") and 0 < size < 64_000_000:
+                name = self.path.removeprefix("/profile/")
+                if name not in module_paths:
+                    self.send_error(404)
+                    return
+                (output / f"{name}.profraw").write_bytes(self.rfile.read(size))
+            else:
+                self.send_error(404)
+                return
+            self.send_response(204)
+            self.end_headers()
+
+    handler = partial(SmokeHandler, directory=str(site))
+    # Linux Chromium's profile socket path must fit in sockaddr_un even with a long build TMPDIR.
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="openfood-chrome-") as profile, \
+            ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser_log = pathlib.Path(profile) / "chromium.log"
+        with browser_log.open("w", encoding="utf-8") as log:
+            chrome = subprocess.Popen(
+                [chromium, "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking",
+                 "--remote-debugging-port=0", f"--user-data-dir={profile}", "about:blank"],
+                stdout=subprocess.DEVNULL, stderr=log, env={**os.environ, "TMPDIR": "/tmp"},
+            )
+        try:
+            port_file = pathlib.Path(profile) / "DevToolsActivePort"
+            deadline = time.monotonic() + 15
+            while not port_file.is_file() and chrome.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if not port_file.is_file():
+                raise RuntimeError(f"Chromium failed to open DevTools port: {browser_log.read_text()[-2000:]}")
+            port = int(port_file.read_text(encoding="ascii").splitlines()[0])
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5) as response:
+                targets = json.load(response)
+            page_ws = next(target["webSocketDebuggerUrl"] for target in targets if target["type"] == "page")
+            with ws_connect(page_ws) as sock:
+                cdp_call(sock, 1, "Profiler.enable")
+                cdp_call(sock, 2, "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+                cdp_call(sock, 3, "Page.enable")
+                cdp_call(sock, 4, "Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/"})
+                try:
+                    result = results.get(timeout=40)
+                except queue.Empty as error:
+                    raise RuntimeError(f"Browser fixture did not report completion: {browser_log.read_text()[-2000:]}") from error
+                if result != expected:
+                    raise RuntimeError(f"Browser smoke failed: {result}")
+                coverage = cdp_call(sock, 5, "Profiler.takePreciseCoverage")["result"]
+                if module_paths:
+                    expression = """Promise.all(Object.entries(%s).map(async ([name, path]) => {
+                      const wasm = await (await import(path)).default();
+                      const profile = wasm.openfood_wasm_coverage();
+                      const address = Number(profile & 0xffffffffn);
+                      const length = Number(profile >> 32n);
+                      if (!length) throw new Error('Empty module profile: ' + name);
+                      const bytes = new Uint8Array(wasm.memory.buffer, address, length);
+                      const response = await fetch('/profile/' + name, {method: 'POST', body: bytes});
+                      if (!response.ok) throw new Error('Could not store module profile: ' + name);
+                    }))""" % json.dumps(module_paths)
+                    capture = cdp_call(sock, 6, "Runtime.evaluate", {"expression": expression, "awaitPromise": True})
+                    if "exceptionDetails" in capture:
+                        raise RuntimeError(f"Wasm profile capture failed: {capture['exceptionDetails']}")
+                cdp_call(sock, 7, "Profiler.stopPreciseCoverage")
+                return coverage
+        finally:
+            chrome.terminate()
+            try:
+                chrome.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                chrome.kill()
+                chrome.wait()
+
+
+def main() -> int:
     tsc = resolve_executable(("TSC",), ("tsc",), None, "TypeScript compiler (tsc 5.9.3)")
     bindgen = resolve_executable(
         ("WASM_BINDGEN",),
@@ -244,6 +346,7 @@ def main(argv: list[str] | None = None) -> int:
             check=True,
             stdout=subprocess.DEVNULL,
         )
+        inventory = verify_files(consumer / "node_modules", ROOT / "packages/javascript")
         tests_dir = ROOT / "packages/javascript/openfood/tests"
         for f in ("browser.html", "browser-smoke.mjs", "installed.test.mjs", "installed-providers.mjs", "models.test.mjs"):
             dst = "index.html" if f == "browser.html" else f
@@ -262,104 +365,27 @@ def main(argv: list[str] | None = None) -> int:
         models_env["OPENFOOD_MODEL_MODULE"] = str(consumer / "node_modules/openfood/dist/models.js")
         subprocess.run([node, "--test", "packages/javascript/openfood/tests/models.test.mjs"], cwd=ROOT, env=models_env, check=True)
 
-        merged_ranges: dict[str, list[tuple[int, int, int]]] = {}
+        traces: dict[str, list[list[tuple[int, int, int]]]] = {}
         for cov_file in node_cov_dir.glob("coverage-*.json"):
             data = json.loads(cov_file.read_text(encoding="utf-8"))
-            for rel, ranges in collect_ranges(data.get("result", []), map_package_js_url).items():
-                merged_ranges.setdefault(rel, []).extend(ranges)
+            collect_ranges(data.get("result", []), map_package_js_url, traces)
 
-        # 2. Chromium CDP browser coverage
-        results_q: queue.Queue[str] = queue.Queue()
-
-        class SmokeHandler(SimpleHTTPRequestHandler):
-            def log_message(self, format, *args):
-                pass
-
-            def do_POST(self):
-                if self.path != "/verification":
-                    self.send_error(404)
-                    return
-                size = int(self.headers.get("Content-Length", 0))
-                body = self.rfile.read(size).decode("utf-8")
-                self.send_response(204)
-                self.end_headers()
-                results_q.put(body)
-
-        profile = work / "chrome-profile"
-        profile.mkdir()
-        handler = partial(SmokeHandler, directory=str(consumer))
-        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            site_url = f"http://127.0.0.1:{server.server_port}/"
-            chrome = subprocess.Popen(
-                [
-                    chromium,
-                    "--headless",
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--disable-background-networking",
-                    "--remote-debugging-port=0",
-                    f"--user-data-dir={profile}",
-                    "about:blank",
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            try:
-                assert chrome.stderr is not None
-                debug_port = None
-                deadline = time.monotonic() + 15
-                while time.monotonic() < deadline:
-                    line = chrome.stderr.readline()
-                    if not line and chrome.poll() is not None:
-                        break
-                    if "DevTools listening on ws://" in line:
-                        ws_browser = line.strip().split("DevTools listening on ", 1)[1]
-                        debug_port = int(ws_browser.split(":")[2].split("/")[0])
-                        break
-                assert debug_port is not None, "Chromium failed to open DevTools port"
-                targets = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{debug_port}/json/list").read().decode())
-                page_ws = next(t["webSocketDebuggerUrl"] for t in targets if t["type"] == "page")
-                sock = ws_connect(page_ws)
-                try:
-                    cdp_call(sock, 1, "Profiler.enable")
-                    cdp_call(sock, 2, "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
-                    cdp_call(sock, 3, "Page.enable")
-                    cdp_call(sock, 4, "Page.navigate", {"url": site_url})
-                    smoke_res = results_q.get(timeout=30)
-                    assert smoke_res == "PASS OpenFood JavaScript browser SDK", f"Browser smoke failed: {smoke_res}"
-                    cov_res = cdp_call(sock, 5, "Profiler.takePreciseCoverage")
-                    cdp_call(sock, 6, "Profiler.stopPreciseCoverage")
-                finally:
-                    sock.close()
-
-                for rel, ranges in collect_ranges(cov_res.get("result", []), map_package_js_url).items():
-                    merged_ranges.setdefault(rel, []).extend(ranges)
-            finally:
-                chrome.terminate()
-                try:
-                    chrome.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    chrome.kill()
-                    chrome.wait()
+        collect_ranges(run_browser(consumer, chromium), map_package_js_url, traces)
 
         tot_cov = 0
         tot_lines = 0
-        for rel in TARGET_FILES:
+        for rel in sorted(inventory):
             src_path = consumer / "node_modules" / rel
-            if not src_path.is_file():
-                raise SystemExit(f"Expected packaged production JS file missing: {rel}")
-            c, t = line_coverage(src_path.read_text(encoding="utf-8"), merged_ranges.get(rel, []))
+            c, t = required_line_coverage(src_path, traces.get(rel, []))
             tot_cov += c
             tot_lines += t
             pct = (100.0 * c / t) if t else 0.0
             print(f"{rel:32s} {c:4d}/{t:4d} ({pct:6.2f}%)")
         agg = (100.0 * tot_cov / tot_lines) if tot_lines else 0.0
-        print(f"{'AGGREGATE':32s} {tot_cov:4d}/{tot_lines:4d} ({agg:6.2f}%) [min {args.min_lines:.1f}%]")
-        if tot_lines == 0 or agg < args.min_lines:
+        print(f"{'AGGREGATE':32s} {tot_cov:4d}/{tot_lines:4d} ({agg:6.2f}%) [min {MIN_JS_LINES:.1f}%]")
+        if agg < MIN_JS_LINES:
             print(
-                f"FAIL: JavaScript production coverage {agg:.2f}% is below required {args.min_lines:.1f}%.",
+                f"FAIL: JavaScript production coverage {agg:.2f}% is below required {MIN_JS_LINES:.1f}%.",
                 file=sys.stderr,
             )
             return 1
@@ -367,4 +393,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, ValueError) as error:
+        raise SystemExit(str(error)) from error

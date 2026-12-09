@@ -11,7 +11,7 @@ Usage: scripts/test/coverage/measure_bridge_coverage.sh [TARGET...]
 
 Measure isolated `cargo llvm-cov --no-cfg-coverage --release` line coverage for
 foreign-harness Rust bridges against their real host-language test suites and
-enforce the >= 80% threshold (`--fail-under-lines 80`).
+enforce the >= 80% threshold on the full native source inventory.
 
 Targets (default: all):
   all         Run all four foreign-harness bridge coverage measurements
@@ -40,6 +40,10 @@ resolve_exe() {
             [[ -x $val ]] && resolved=$val
         else
             resolved=$(command -v -- "$val" 2>/dev/null || true)
+        fi
+        if [[ -z $resolved ]]; then
+            printf 'Configured %s is not executable (%s).\n' "$var_name" "$label" >&2
+            exit 1
         fi
     fi
     if [[ -z $resolved ]]; then
@@ -132,6 +136,13 @@ require_base_tools
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
+report_bridge() {
+    local bridge=$1
+    local lcov="$work/$bridge.lcov"
+    cargo llvm-cov report --release -p "openfood-$bridge" --lcov --output-path "$lcov"
+    python3 scripts/test/coverage/measure_rust_prod_coverage.py --lcov-file "$lcov" --bridge "$bridge"
+}
+
 measure_csharp() {
     DOTNET=$(resolve_exe DOTNET dotnet "$tools/dotnet-10.0.404/dotnet" ".NET SDK (dotnet)")
     DOTNET_ROOT=${DOTNET_ROOT:-$(cd -- "$(dirname -- "$DOTNET")" && pwd)}
@@ -146,7 +157,7 @@ measure_csharp() {
         cargo llvm-cov clean --workspace
         bash scripts/test/csharp-bridge.sh
         bash scripts/test/csharp-client.sh
-        cargo llvm-cov report --release -p openfood-csharp --summary-only --fail-under-lines 80
+        report_bridge csharp
     )
 }
 
@@ -176,7 +187,7 @@ measure_uniffi() {
         cargo llvm-cov clean --workspace
         bash scripts/test/swift-uniffi.sh
         bash scripts/test/jvm-client.sh
-        cargo llvm-cov report --release -p openfood-uniffi --summary-only --fail-under-lines 80
+        report_bridge uniffi
     )
 }
 
@@ -194,7 +205,7 @@ measure_python() {
         eval "$(cargo llvm-cov show-env --sh --no-cfg-coverage)"
         cargo llvm-cov clean --workspace
         bash scripts/test/python.sh --providers
-        cargo llvm-cov report --release -p openfood-python --summary-only --fail-under-lines 80
+        report_bridge python
     )
 }
 
@@ -211,11 +222,11 @@ measure_javascript() {
         eval "$(cargo llvm-cov show-env --sh --no-cfg-coverage)"
         cargo llvm-cov clean --workspace
         bash scripts/test/javascript-native.sh --providers
-        cargo llvm-cov report --release -p openfood-javascript --summary-only --fail-under-lines 80
+        report_bridge javascript
     )
 }
 
-$run_csharp && measure_csharp
-$run_uniffi && measure_uniffi
-$run_python && measure_python
-$run_javascript && measure_javascript
+if $run_csharp; then measure_csharp; fi
+if $run_uniffi; then measure_uniffi; fi
+if $run_python; then measure_python; fi
+if $run_javascript; then measure_javascript; fi

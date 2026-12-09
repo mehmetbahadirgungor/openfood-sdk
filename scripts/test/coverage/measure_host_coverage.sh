@@ -43,6 +43,10 @@ resolve_exe() {
         else
             resolved=$(command -v -- "$val" 2>/dev/null || true)
         fi
+        if [[ -z $resolved ]]; then
+            printf 'Configured %s is not executable (%s).\n' "$var_name" "$label" >&2
+            exit 1
+        fi
     fi
     if [[ -z $resolved && -n $cmd_name ]]; then
         resolved=$(command -v -- "$cmd_name" 2>/dev/null || true)
@@ -133,8 +137,7 @@ done
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-measure_python() {
-    local PYTHON MATURIN AUDITWHEEL
+measure_python() (
     PYTHON=$(resolve_exe PYTHON python3 "$tools/python-packaging/bin/python" "Python 3")
     MATURIN=$(resolve_exe MATURIN maturin "$tools/python-packaging/bin/maturin" "maturin 1.10.2")
     AUDITWHEEL=$(resolve_exe AUDITWHEEL auditwheel "$tools/python-packaging/bin/auditwheel" "auditwheel")
@@ -174,23 +177,25 @@ measure_python() {
             "$root/examples/python/pantry.py" >/dev/null
         "$py" -m coverage run -a --source="$site/openfood,$site/openfood_off,$site/openfood_usda" \
             "$root/packages/python/tests/provider_wheels.py" both >/dev/null
-        "$py" -m coverage report --show-missing --fail-under=80
+        "$py" -m coverage report --show-missing
+        "$py" -m coverage json -o "$py_work/report.json"
+        python3 scripts/test/coverage/coverage_reports.py python "$py_work/report.json" "$site"
     )
-}
+)
 
-measure_swift() {
-    local SWIFTC swift_dir SWIFT_LLVM_COV SWIFT_LLVM_PROFDATA swift_compat="$tools/swift-6.4.3/compat/usr/lib/x86_64-linux-gnu"
+measure_swift() (
+    local swift_dir swift_compat="$tools/swift-6.4.3/compat/usr/lib/x86_64-linux-gnu"
     SWIFTC=$(resolve_exe SWIFTC swiftc "$tools/swift-6.4.3/swift-6.4.3-RELEASE-ubuntu24.04/usr/bin/swiftc" "Swift compiler (swiftc)")
     swift_dir=$(cd -- "$(dirname -- "$SWIFTC")" && pwd)
-    SWIFT_LLVM_COV=$(resolve_exe SWIFT_LLVM_COV llvm-cov "$swift_dir/llvm-cov" "Swift llvm-cov")
-    SWIFT_LLVM_PROFDATA=$(resolve_exe SWIFT_LLVM_PROFDATA llvm-profdata "$swift_dir/llvm-profdata" "Swift llvm-profdata")
+    SWIFT_LLVM_COV=$(resolve_exe SWIFT_LLVM_COV "$swift_dir/llvm-cov" "" "Swift llvm-cov")
+    SWIFT_LLVM_PROFDATA=$(resolve_exe SWIFT_LLVM_PROFDATA "$swift_dir/llvm-profdata" "" "Swift llvm-profdata")
     if [[ -d ${SWIFT_COMPAT_LIBDIR:-$swift_compat} ]]; then
         export LD_LIBRARY_PATH="${SWIFT_COMPAT_LIBDIR:-$swift_compat}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     fi
 
     echo "=== 2. Swift SDK Coverage (min 80% lines) ==="
     (
-        local sw="$work/swift" t mmap
+        local sw="$work/swift" t mmap kind module native symbol provider_dir
         mkdir -p "$sw/generated"
         cargo build --locked --release -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
         cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
@@ -207,6 +212,24 @@ measure_swift() {
             -emit-module -module-name OpenFood -emit-module-path "$sw/generated/OpenFood.swiftmodule" \
             -I "$sw/generated" -Xcc "-fmodule-map-file=$mmap" \
             -emit-library -static "$root/packages/swift/openfood/Sources/OpenFood/"*.swift -o "$sw/generated/libOpenFood.a"
+        for kind in off usda; do
+            case "$kind" in
+                off) module=OpenFoodOff ;;
+                usda) module=OpenFoodUsda ;;
+            esac
+            native="${module}Native"
+            provider_dir="$sw/generated/$native"
+            symbol="openfood_${kind}_native_path_v1"
+            mkdir -p "$provider_dir"
+            printf 'const char *%s(void);\n' "$symbol" > "$provider_dir/provider.h"
+            printf 'module %s { header "provider.h" export * }\n' "$native" > "$provider_dir/module.modulemap"
+            "$SWIFTC" -swift-version 6 -warnings-as-errors -parse-as-library \
+                -profile-generate -profile-coverage-mapping -emit-module -module-name "$module" \
+                -emit-module-path "$sw/generated/$module.swiftmodule" \
+                -I "$sw/generated" -Xcc "-fmodule-map-file=$mmap" \
+                -emit-library -static "$root/packages/swift/openfood-$kind/Sources/$module/"*.swift \
+                -o "$sw/generated/lib$module.a"
+        done
         "$SWIFTC" -swift-version 6 -warnings-as-errors -parse-as-library \
             -profile-generate \
             -I "$sw/generated" -Xcc "-fmodule-map-file=$mmap" \
@@ -217,27 +240,27 @@ measure_swift() {
             -I "$sw/generated" -Xcc "-fmodule-map-file=$mmap" \
             -L "$sw/generated" -lOpenFood -lOpenFoodBridge -Xlinker -rpath -Xlinker "$sw/generated" \
             "$root/packages/swift/openfood/Tests/client_consumer.swift" -o "$sw/swift-client"
+        "$SWIFTC" -swift-version 6 -warnings-as-errors -parse-as-library -profile-generate \
+            -I "$sw/generated" -Xcc "-fmodule-map-file=$mmap" \
+            -L "$sw/generated" -lOpenFoodOff -lOpenFoodUsda -lOpenFood -lOpenFoodBridge \
+            -L "$t/release" -lopenfood_off_native -lopenfood_usda_native \
+            -Xlinker -rpath -Xlinker "$sw/generated" -Xlinker -rpath -Xlinker "$t/release" \
+            "$root/packages/swift/tests/installed_providers.swift" -o "$sw/swift-providers"
         LLVM_PROFILE_FILE="$sw/models.profraw" "$sw/swift-models" tests/fixtures/common/food.json >/dev/null
-        LLVM_PROFILE_FILE="$sw/client.profraw" "$sw/swift-client" tests/fixtures/common/food.json >/dev/null
-        "$SWIFT_LLVM_PROFDATA" merge -sparse "$sw/models.profraw" "$sw/client.profraw" -o "$sw/swift.profdata"
-        "$SWIFT_LLVM_COV" report -instr-profile="$sw/swift.profdata" "$sw/swift-client" -object="$sw/swift-models" \
-            -ignore-filename-regex='Tests/|OpenFoodBridge\.swift'
-        "$SWIFT_LLVM_COV" export --summary-only -instr-profile="$sw/swift.profdata" "$sw/swift-client" -object="$sw/swift-models" \
-            -ignore-filename-regex='Tests/|OpenFoodBridge\.swift' > "$sw/summary.json"
-        python3 - "$sw/summary.json" <<'PY'
-import json, sys
-data = json.loads(open(sys.argv[1], encoding="utf-8").read())
-lines = data["data"][0]["totals"]["lines"]
-count, covered, pct = lines["count"], lines["covered"], lines["percent"]
-if count <= 0 or pct < 80.0:
-    raise SystemExit(f"FAIL: Swift coverage {covered}/{count} ({pct:.2f}%) < 80.0%")
-PY
+        OPENFOOD_FIXTURE_PATH="$root/tests/fixtures/common/food.json" \
+            LLVM_PROFILE_FILE="$sw/client.profraw" "$sw/swift-client" >/dev/null
+        OPENFOOD_FIXTURE_HTTPS_URL=https://127.0.0.1:9 \
+            LLVM_PROFILE_FILE="$sw/providers.profraw" "$sw/swift-providers"
+        "$SWIFT_LLVM_PROFDATA" merge -sparse "$sw/"*.profraw -o "$sw/swift.profdata"
+        "$SWIFT_LLVM_COV" export --summary-only -instr-profile="$sw/swift.profdata" "$sw/swift-client" \
+            -object="$sw/swift-models" -object="$sw/swift-providers" \
+            -ignore-filename-regex='Tests/|/tests/|OpenFoodBridge\.swift' > "$sw/summary.json"
+        python3 scripts/test/coverage/coverage_reports.py swift "$sw/summary.json"
     )
-}
+)
 
-measure_jvm() {
-    local KOTLINC JAVA JAVAC JNA_JAR COROUTINES_JAR SERIALIZATION_JSON_JAR SERIALIZATION_CORE_JAR SERIALIZATION_PLUGIN
-    local KOTLIN_STDLIB JACOCO_AGENT JACOCO_CLI kotlinc_home
+measure_jvm() (
+    local kotlinc_home
     KOTLINC=$(resolve_exe KOTLINC kotlinc "$tools/jvm/kotlinc/bin/kotlinc" "Kotlin compiler (kotlinc)")
     JAVA=$(resolve_exe JAVA java "" "Java runtime")
     JAVAC=$(resolve_exe JAVAC javac "" "Java compiler (javac)")
@@ -257,9 +280,9 @@ measure_jvm() {
         local jv="$work/jvm" core_jar off_jar usda_jar deps tcp agent
         mkdir -p "$jv/test-classes" "$jv/prod-classes"
         bash scripts/package/jvm.sh "$jv/dist" >/dev/null
-        core_jar="$jv/dist/openfood-jvm-0.1.0.jar"
-        off_jar="$jv/dist/openfood-off-jvm-0.1.0.jar"
-        usda_jar="$jv/dist/openfood-usda-jvm-0.1.0.jar"
+        core_jar=$(python3 scripts/test/coverage/coverage_reports.py jvm-artifact "$jv/dist" openfood)
+        off_jar=$(python3 scripts/test/coverage/coverage_reports.py jvm-artifact "$jv/dist" openfood-off)
+        usda_jar=$(python3 scripts/test/coverage/coverage_reports.py jvm-artifact "$jv/dist" openfood-usda)
         for j in "$core_jar" "$off_jar" "$usda_jar"; do
             unzip -qo "$j" "org/openfood/sdk/*" -d "$jv/prod-classes"
         done
@@ -284,26 +307,12 @@ measure_jvm() {
         "$JAVA" "$agent" -Djna.nosys=true -Djna.tmpdir="$jv" -cp "$tcp" OffInstall >/dev/null
         "$JAVA" "$agent" -Djna.nosys=true -Djna.tmpdir="$jv" -cp "$tcp" UsdaInstall >/dev/null
         "$JAVA" "$agent" -Djna.nosys=true -Djna.tmpdir="$jv" -cp "$tcp" BothInstall >/dev/null
-        "$JAVA" -jar "$JACOCO_CLI" report "$jv/jacoco.exec" --classfiles "$jv/prod-classes/org" --csv "$jv/jacoco.csv"
-        python3 - "$jv/jacoco.csv" <<'PY'
-import csv, sys
-rows = list(csv.DictReader(open(sys.argv[1], encoding="utf-8")))
-lc = sum(int(r["LINE_COVERED"]) for r in rows)
-lm = sum(int(r["LINE_MISSED"]) for r in rows)
-ic = sum(int(r["INSTRUCTION_COVERED"]) for r in rows)
-im = sum(int(r["INSTRUCTION_MISSED"]) for r in rows)
-ltot, itot = lc + lm, ic + im
-lpct = (100.0 * lc / ltot) if ltot else 0.0
-ipct = (100.0 * ic / itot) if itot else 0.0
-print(f"JVM Production (openfood + off + usda): Lines {lc}/{ltot} ({lpct:.2f}%), Instructions {ic}/{itot} ({ipct:.2f}%)")
-if ltot <= 0 or lpct < 80.0:
-    raise SystemExit(f"FAIL: JVM coverage {lc}/{ltot} ({lpct:.2f}%) < 80.0%")
-PY
+        "$JAVA" -jar "$JACOCO_CLI" report "$jv/jacoco.exec" --classfiles "$jv/prod-classes/org" --xml "$jv/jacoco.xml"
+        python3 scripts/test/coverage/coverage_reports.py jvm "$jv/jacoco.xml"
     )
-}
+)
 
-measure_csharp() {
-    local DOTNET DOTNET_COV
+measure_csharp() (
     DOTNET=$(resolve_exe DOTNET dotnet "$tools/dotnet-10.0.404/dotnet" ".NET SDK (dotnet)")
     DOTNET_COV=$(resolve_exe DOTNET_COV dotnet-coverage "$tools/dotnet-coverage/dotnet-coverage" "dotnet-coverage")
     DOTNET_ROOT=${DOTNET_ROOT:-$(cd -- "$(dirname -- "$DOTNET")" && pwd)}
@@ -354,80 +363,18 @@ PROJ
         "$DOTNET" build "$root/packages/dotnet/tests/models/ModelConsumer.csproj" --configuration Debug \
             --artifacts-path "$cs/art-models" --output "$cs/models/bin" >/dev/null
         "$DOTNET_COV" collect -f cobertura -o "$cs/models/cov.xml" "$DOTNET $cs/models/bin/ModelConsumer.dll $root/tests/fixtures/common/food.json" >/dev/null
-        python3 - "$cs" <<'PY'
-import pathlib, sys, xml.etree.ElementTree as ET
-cs = pathlib.Path(sys.argv[1])
-covered_by_file_line = {}
-for xml_file in cs.glob("*/cov.xml"):
-    tree = ET.parse(xml_file).getroot()
-    for pkg in tree.findall(".//package"):
-        if not pkg.attrib.get("name", "").startswith("OpenFood"):
-            continue
-        for cls in pkg.findall(".//class"):
-            fn = cls.attrib.get("filename", "")
-            for ln in cls.findall("./lines/line"):
-                key = (fn, int(ln.attrib["number"]))
-                hits = int(ln.attrib["hits"])
-                covered_by_file_line[key] = max(covered_by_file_line.get(key, 0), hits)
-tot = len(covered_by_file_line)
-cov = sum(1 for h in covered_by_file_line.values() if h > 0)
-pct = (100.0 * cov / tot) if tot else 0.0
-print(f"C# Production (OpenFood + Off + Usda): Lines {cov}/{tot} ({pct:.2f}%)")
-if tot <= 0 or pct < 80.0:
-    raise SystemExit(f"FAIL: C# coverage {cov}/{tot} ({pct:.2f}%) < 80.0%")
-PY
+        python3 scripts/test/coverage/coverage_reports.py csharp "$cs"
     )
-}
+)
 
-measure_dart() {
-    local DART
+measure_dart() (
     DART=$(resolve_exe DART dart "" "Dart SDK (dart)")
+    export DART
+    python3 scripts/test/coverage/measure_dart_coverage.py
+)
 
-    echo "=== 5. Dart SDK Coverage (min 80% lines) ==="
-    (
-        local dt="$work/dart" t
-        mkdir -p "$dt/cov"
-        cargo build --locked -p openfood-dart-bridge >/dev/null
-        t=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
-        cd "$root/packages/dart/openfood"
-        "$DART" pub get --offline >/dev/null
-        OPENFOOD_DART_LIBRARY="$t/debug/libopenfood_dart_bridge.so" "$DART" test --coverage="$dt/cov"
-        python3 - "$dt/cov" <<'PY'
-import json, pathlib, sys
-cov_dir = pathlib.Path(sys.argv[1])
-line_hits = {}
-for jf in sorted(cov_dir.rglob("*.json")):
-    data = json.loads(jf.read_text(encoding="utf-8"))
-    for entry in data.get("coverage", []):
-        src = entry.get("source", "")
-        if not src.startswith("package:openfood/"):
-            continue
-        rel = src[len("package:openfood/"):]
-        if rel.startswith("src/generated/"):
-            continue
-        hits = entry.get("hits", [])
-        f_map = line_hits.setdefault(rel, {})
-        for i in range(0, len(hits), 2):
-            line = hits[i]
-            count = hits[i + 1]
-            f_map[line] = f_map.get(line, 0) + count
-tot = cov = 0
-for rel, fmap in sorted(line_hits.items()):
-    ft = len(fmap)
-    fc = sum(1 for v in fmap.values() if v > 0)
-    tot += ft
-    cov += fc
-    print(f"  {rel:35s} {fc:4d}/{ft:<4d} ({100*fc/ft if ft else 0:5.1f}%)")
-pct = (100.0 * cov / tot) if tot else 0.0
-print(f"Dart Production (excl. generated): Lines {cov}/{tot} ({pct:.2f}%)")
-if tot <= 0 or pct < 80.0:
-    raise SystemExit(f"FAIL: Dart coverage {cov}/{tot} ({pct:.2f}%) < 80.0%")
-PY
-    )
-}
-
-$run_python && measure_python
-$run_swift && measure_swift
-$run_jvm && measure_jvm
-$run_csharp && measure_csharp
-$run_dart && measure_dart
+if $run_python; then measure_python; fi
+if $run_swift; then measure_swift; fi
+if $run_jvm; then measure_jvm; fi
+if $run_csharp; then measure_csharp; fi
+if $run_dart; then measure_dart; fi

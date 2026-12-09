@@ -110,7 +110,11 @@ private final class Pantry: FoodProvider {
 @main
 struct ClientConsumer {
     static func main() async throws {
-        let file = URL(fileURLWithPath: CommandLine.arguments[1])
+        guard let fixturePath = ProcessInfo.processInfo.environment["OPENFOOD_FIXTURE_PATH"]
+            ?? CommandLine.arguments.dropFirst().first else {
+            throw CheckFailure(message: "missing food fixture path")
+        }
+        let file = URL(fileURLWithPath: fixturePath)
         let fixture = try JSONDecoder().decode(Food.self, from: Data(contentsOf: file))
         try testUtilities(fixture)
         try await testClient(fixture)

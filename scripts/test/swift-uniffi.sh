@@ -50,5 +50,5 @@ source=packages/swift/openfood
     OPENFOOD_OFF_LIBRARY="$release/libopenfood_off_native.$suffix" \
     OPENFOOD_USDA_LIBRARY="$release/libopenfood_usda_native.$suffix" \
         "$work/swift-consumer"
-    "$work/swift-client" tests/fixtures/common/food.json
+    OPENFOOD_FIXTURE_PATH="$PWD/tests/fixtures/common/food.json" "$work/swift-client"
 )
