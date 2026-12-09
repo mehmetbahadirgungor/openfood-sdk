@@ -1,0 +1,127 @@
+name: M12 native release candidate validation
+
+# Keep this registered workflow path and input name from the manual PoC entry
+# on the default branch. Dispatch only on implementation/mvp for production.
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Select one standard runner batch on implementation/mvp
+        type: choice
+        required: true
+        options: [select-one, dart, windows-jvm, windows-arm, swift]
+        default: select-one
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m12-standard-native-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  M12_CANDIDATE: 85adc3880d69aed30459f9a8ded1c371ebcc4d6a
+  CARGO_INCREMENTAL: '0'
+  RUSTUP_TOOLCHAIN: ${{ inputs.suite == 'windows-arm' && '1.96.0-aarch64-pc-windows-msvc' || '1.96.0' }}
+
+jobs:
+  native:
+    if: ${{ github.ref == 'refs/heads/implementation/mvp' && contains(fromJSON('["dart","windows-jvm","windows-arm"]'), inputs.suite) }}
+    runs-on: ${{ fromJSON('{"dart":"ubuntu-24.04-arm","windows-jvm":"windows-2025","windows-arm":"windows-11-arm"}')[inputs.suite] }}
+    timeout-minutes: ${{ inputs.suite == 'dart' && 35 || 40 }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the validation revision and native runner
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$SUITE:$RUNNER_OS:$RUNNER_ARCH" in
+            dart:Linux:ARM64|windows-arm:Windows:ARM64|windows-jvm:Windows:X64) ;;
+            *) printf '%s\n' 'Unexpected runner target' >&2; exit 1 ;;
+          esac
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.0.0'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        id: host-python
+        if: ${{ inputs.suite == 'windows-arm' }}
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ inputs.suite == 'windows-arm' && '3.11' || '3.10' }}
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        if: ${{ inputs.suite != 'windows-arm' }}
+        with:
+          dotnet-version: '10.0.404'
+      - name: Install the native Windows ARM64 .NET SDK
+        if: ${{ inputs.suite == 'windows-arm' }}
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP 'dotnet-arm64'
+          $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
+          Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script
+          & $script -Version 10.0.404 -Architecture arm64 -InstallDir $destination -NoPath
+          "$destination" >> $env:GITHUB_PATH
+          "DOTNET_ROOT=$destination" >> $env:GITHUB_ENV
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: microsoft
+          java-version: '17'
+          architecture: ${{ runner.arch == 'ARM64' && 'aarch64' || 'x64' }}
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: '3.10.0'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - name: Prepare the release toolchains
+        shell: bash
+        env:
+          HOST_PYTHON: ${{ steps.host-python.outputs.python-path }}
+        run: bash scripts/test/m12-standard-tools.sh
+      - name: Test actual packaged consumers, compatibility and performance
+        shell: bash
+        env:
+          PYTHON: python
+          HOST_PYTHON: ${{ steps.host-python.outputs.python-path }}
+          WASM_BINDGEN: wasm-bindgen
+        run: bash scripts/test/m12-native.sh target/m12-evidence/native "$M12_CANDIDATE"
+      - name: Retain the verified private evidence briefly
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-${{ inputs.suite }}-${{ github.sha }}
+          path: target/m12-evidence/native/
+          retention-days: 1
+          if-no-files-found: error
+
+  intel-macos:
+    if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'swift' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.0.0'
+          architecture: x64
+      - name: Validate native Intel packages and SwiftPM consumers
+        shell: bash
+        run: bash scripts/test/m12-apple-runner.sh desktop
+      - name: Retain the verified private evidence briefly
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-macos-intel-${{ github.sha }}
+          path: target/m12-evidence/desktop/
+          retention-days: 1
+          if-no-files-found: error

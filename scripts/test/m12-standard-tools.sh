@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${GITHUB_PATH:?Use this tool bootstrap on the selected standard GitHub runner.}"
+: "${GITHUB_ENV:?Use this tool bootstrap on the selected standard GitHub runner.}"
+: "${RUSTUP_TOOLCHAIN:?Select the pinned release target toolchain.}"
+
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt clippy
+rustup target add --toolchain "$RUSTUP_TOOLCHAIN" wasm32-unknown-unknown
+cargo install --locked --version 0.2.130 wasm-bindgen-cli --bin wasm-bindgen
+
+source scripts/package/native-platform.sh
+openfood_native_platform
+base=$(openfood_native_path "$RUNNER_TEMP/openfood-m12-tools")
+mkdir -p "$base"
+npm install --prefix "$base/npm" --no-save --no-fund --no-audit typescript@5.9.3
+printf 'TSC=%s\n' "$base/npm/node_modules/.bin/tsc" >> "$GITHUB_ENV"
+
+python -m pip install --disable-pip-version-check maturin==1.10.2 setuptools==80.9.0 wheel==0.45.1
+host_python=${HOST_PYTHON:-python}
+if [[ $native_os == win && $host_python == [A-Za-z]:* ]]; then
+    host_python=$("$host_cygpath" -u -- "$host_python")
+fi
+"$host_python" -m pip install --disable-pip-version-check PyYAML==6.0.3
+if [[ $native_os == linux ]]; then python -m pip install --disable-pip-version-check auditwheel patchelf; fi
+
+download() {
+    curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location "$1" -o "$2"
+}
+
+central=https://repo.maven.apache.org/maven2
+download https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip "$base/kotlin.zip"
+unzip -q "$base/kotlin.zip" -d "$base"
+download "$central/org/apache/maven/apache-maven/3.9.12/apache-maven-3.9.12-bin.tar.gz" "$base/maven.tar.gz"
+tar -xzf "$base/maven.tar.gz" -C "$base"
+download "$central/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar" "$base/jna.jar"
+download "$central/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar" "$base/coroutines.jar"
+for library in json core; do
+    file="kotlinx-serialization-$library-jvm-1.9.0.jar"
+    download "$central/org/jetbrains/kotlinx/kotlinx-serialization-$library-jvm/1.9.0/$file" "$base/$file"
+done
+printf '%s\n' "$base/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
+{
+    printf 'KOTLINC=%s\n' "$base/kotlinc/bin/kotlinc"
+    printf 'KOTLIN_STDLIB=%s\n' "$base/kotlinc/lib/kotlin-stdlib.jar"
+    printf 'JNA_JAR=%s\n' "$base/jna.jar"
+    printf 'COROUTINES_JAR=%s\n' "$base/coroutines.jar"
+    printf 'SERIALIZATION_JSON_JAR=%s\n' "$base/kotlinx-serialization-json-jvm-1.9.0.jar"
+    printf 'SERIALIZATION_CORE_JAR=%s\n' "$base/kotlinx-serialization-core-jvm-1.9.0.jar"
+    printf 'SERIALIZATION_PLUGIN=%s\n' "$base/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar"
+} >> "$GITHUB_ENV"
