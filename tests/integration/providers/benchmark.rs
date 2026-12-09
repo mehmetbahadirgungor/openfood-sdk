@@ -531,6 +531,7 @@ mod native {
             .await;
     }
 
+    #[cfg(target_os = "linux")]
     fn report_memory(metric: &str, field: &str) {
         if let Ok(status) = std::fs::read_to_string("/proc/self/status")
             && let Some(value) = status.lines().find_map(|line| line.strip_prefix(field))
@@ -539,4 +540,41 @@ mod native {
             eprintln!("{metric}={kib}");
         }
     }
+
+    #[cfg(target_os = "macos")]
+    fn report_memory(metric: &str, field: &str) {
+        // The launcher independently reports maximum RSS via Darwin time -l.
+        if field == "VmRSS:" {
+            let output = std::process::Command::new("ps")
+                .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+                .output()
+                .expect("measure macOS process RSS");
+            assert!(output.status.success());
+            let kib = String::from_utf8(output.stdout).expect("RSS is a decimal value");
+            eprintln!("{metric}={}", kib.trim().parse::<u64>().expect("RSS value"));
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn report_memory(metric: &str, field: &str) {
+        let property = if field == "VmHWM:" {
+            "PeakWorkingSet64"
+        } else {
+            "WorkingSet64"
+        };
+        let script = format!("(Get-Process -Id {}).{property}", std::process::id());
+        let output = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output()
+            .expect("measure Windows process working set");
+        assert!(output.status.success());
+        let bytes = String::from_utf8(output.stdout).expect("working set is a decimal value");
+        eprintln!(
+            "{metric}={}",
+            bytes.trim().parse::<u64>().expect("working-set value") / 1024
+        );
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    fn report_memory(_metric: &str, _field: &str) {}
 }

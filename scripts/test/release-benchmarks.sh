@@ -3,11 +3,12 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
-
-if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
-    printf '%s\n' 'Release benchmark suite targets Linux x86_64.' >&2
-    exit 1
-fi
+source scripts/package/native-platform.sh
+openfood_native_platform
+separator=:
+if [[ $native_os == win ]]; then separator=';'; fi
+swift_bench=${OPENFOOD_BENCH_SWIFT:-1}
+if [[ $native_os == win ]]; then swift_bench=0; fi
 
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 mkdir -p -- "$CARGO_TARGET_DIR"
@@ -67,13 +68,13 @@ echo
 echo "=== 2. Binary and WASM size baselines ==="
 printf '%-36s %12s %12s\n' "artifact" "raw_bytes" "gzip_bytes"
 for path in \
-    "$target/release/libopenfood_dart_bridge.so" \
-    "$target/release/lib_native.so" \
-    "$target/release/libopenfood_javascript.so" \
-    "$target/release/libopenfood_uniffi.so" \
-    "$target/release/libopenfood_csharp.so" \
-    "$target/release/libopenfood_off_native.so" \
-    "$target/release/libopenfood_usda_native.so" \
+    "$target/release/${lib_prefix}openfood_dart_bridge.$lib_suffix" \
+    "$target/release/${lib_prefix}_native.$lib_suffix" \
+    "$target/release/${lib_prefix}openfood_javascript.$lib_suffix" \
+    "$target/release/${lib_prefix}openfood_uniffi.$lib_suffix" \
+    "$target/release/${lib_prefix}openfood_csharp.$lib_suffix" \
+    "$target/release/${lib_prefix}openfood_off_native.$lib_suffix" \
+    "$target/release/${lib_prefix}openfood_usda_native.$lib_suffix" \
     "$target/wasm32-unknown-unknown/release/openfood_javascript.wasm" \
     "$target/wasm32-unknown-unknown/release/openfood_off_web.wasm" \
     "$target/wasm32-unknown-unknown/release/openfood_usda_web.wasm" \
@@ -87,7 +88,7 @@ done
 echo
 echo "=== 3. Rust multi-thread core + controlled loopback HTTPS E2E ==="
 mkdir -p "$work/tls"
-python3 "$root/tests/compatibility/server.py" "$work/tls" > "$work/server.log" 2>&1 &
+"$PYTHON" "$root/tests/compatibility/server.py" "$work/tls" > "$work/server.log" 2>&1 &
 server_pid=$!
 for _ in {1..100}; do
     if [[ -s "$work/tls/port" && -s "$work/tls/cert.der" ]]; then break; fi
@@ -95,7 +96,7 @@ for _ in {1..100}; do
 done
 CARGO_TARGET_DIR="$target/bench-tls" \
 OPENFOOD_BENCH_HTTPS_BASE="https://127.0.0.1:$(cat "$work/tls/port")" \
-OPENFOOD_INTERNAL_TEST_CA_DER="$work/tls/cert.der" \
+OPENFOOD_INTERNAL_TEST_CA_DER=$(openfood_native_path "$work/tls/cert.der") \
     bash "$root/scripts/test/release-core-benchmark.sh"
 
 echo
@@ -106,11 +107,12 @@ printf 'binding,samples,p50_us,p95_us,p99_us\n'
 platform=$(node -p '`${process.platform}-${process.arch}`')
 mkdir -p "$work/node/node_modules/openfood/native/$platform"
 cp "$root/packages/javascript/openfood/"{package.json,node.mjs,node.d.mts,README.md} "$work/node/node_modules/openfood/"
-cp "$target/release/libopenfood_javascript.so" "$work/node/node_modules/openfood/native/$platform/openfood.node"
+cp "$target/release/${lib_prefix}openfood_javascript.$lib_suffix" "$work/node/node_modules/openfood/native/$platform/openfood.node"
 "$TSC" --project "$root/packages/javascript/openfood/tsconfig.json" --outDir "$work/node/node_modules/openfood/dist"
 node --input-type=module - "$work/node/node_modules/openfood/node.mjs" <<'JS'
 import { performance } from 'node:perf_hooks';
-const { OpenFoodClient } = await import(process.argv[2]);
+import { pathToFileURL } from 'node:url';
+const { OpenFoodClient } = await import(pathToFileURL(process.argv[2]).href);
 const pantry = {
   id: 'pantry',
   capabilities: { textSearch: true },
@@ -147,8 +149,9 @@ wasm_gz=$(gzip -9 -c "$work/wasm/openfood/wasm/openfood_javascript_bg.wasm" | wc
 node --input-type=module - "$work/wasm/openfood" "$wasm_raw" "$wasm_gz" <<'JS'
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
+import { pathToFileURL } from 'node:url';
 const pkgDir = process.argv[2];
-const { initializeOpenFood, OpenFoodClient } = await import(`${pkgDir}/browser.mjs`);
+const { initializeOpenFood, OpenFoodClient } = await import(pathToFileURL(`${pkgDir}/browser.mjs`).href);
 const tInit = performance.now();
 await initializeOpenFood(fs.readFileSync(`${pkgDir}/wasm/openfood_javascript_bg.wasm`));
 const initMs = (performance.now() - tInit).toFixed(2);
@@ -181,8 +184,8 @@ JS
 mkdir -p "$work/pypkg"
 cp -a "$root/packages/python/openfood/openfood" "$work/pypkg/openfood"
 ext_suffix=$("$PYTHON" -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX'))")
-cp "$target/release/lib_native.so" "$work/pypkg/openfood/_native${ext_suffix}"
-PYTHONPATH="$work/pypkg" "$PYTHON" - <<'PY'
+cp "$target/release/${lib_prefix}_native.$lib_suffix" "$work/pypkg/openfood/_native${ext_suffix}"
+PYTHONPATH=$(openfood_native_path "$work/pypkg") "$PYTHON" - <<'PY'
 import asyncio, time
 from openfood import Food, FoodIdentity, FoodProvider, OpenFoodClient, Provenance, ProviderCapabilities, ProviderSearchPage
 
@@ -255,19 +258,22 @@ Future<void> main(List<String> args) async {
 }
 DART
 dart --packages="$root/packages/dart/openfood/.dart_tool/package_config.json" \
-    run "$work/dart_bench.dart" "$target/release/libopenfood_dart_bridge.so"
+    run "$work/dart_bench.dart" "$target/release/${lib_prefix}openfood_dart_bridge.$lib_suffix"
 
 # 4e. Swift (UniFFI)
+if [[ $swift_bench == 1 ]]; then
 mkdir -p "$work/swift"
-"$target/debug/openfood-bindgen" generate "$target/release/libopenfood_uniffi.so" \
+"$target/debug/openfood-bindgen$exe_suffix" generate "$target/release/${lib_prefix}openfood_uniffi.$lib_suffix" \
     --language swift --out-dir "$work/swift" --no-format >/dev/null
-export LD_LIBRARY_PATH="$root/target/openfood-tools/swift-6.4.3/compat/usr/lib/x86_64-linux-gnu:$root/target/openfood-tools/swift-6.4.3/swift-6.4.3-RELEASE-ubuntu24.04/usr/lib/swift/linux:${LD_LIBRARY_PATH:-}"
+if [[ $native_os == linux && $native_arch == x64 ]]; then
+    export LD_LIBRARY_PATH="$root/target/openfood-tools/swift-6.4.3/compat/usr/lib/x86_64-linux-gnu:$root/target/openfood-tools/swift-6.4.3/swift-6.4.3-RELEASE-ubuntu24.04/usr/lib/swift/linux:${LD_LIBRARY_PATH:-}"
+fi
 modulemap="$work/swift/OpenFoodBridgeFFI.modulemap"
 "$SWIFTC" -swift-version 6 -parse-as-library -emit-library -emit-module \
     -module-name OpenFoodBridge -emit-module-path "$work/swift/OpenFoodBridge.swiftmodule" \
     -I "$work/swift" -Xcc "-fmodule-map-file=$modulemap" \
     -L "$target/release" -lopenfood_uniffi -Xlinker -rpath -Xlinker "$target/release" \
-    "$work/swift/OpenFoodBridge.swift" -o "$work/swift/libOpenFoodBridge.so"
+    "$work/swift/OpenFoodBridge.swift" -o "$work/swift/libOpenFoodBridge.$lib_suffix"
 "$SWIFTC" -swift-version 6 -parse-as-library -emit-module \
     -module-name OpenFood -emit-module-path "$work/swift/OpenFood.swiftmodule" \
     -I "$work/swift" -Xcc "-fmodule-map-file=$modulemap" \
@@ -314,10 +320,13 @@ SWIFT
     -L "$work/swift" -lOpenFood -lOpenFoodBridge -Xlinker -rpath -Xlinker "$work/swift" \
     "$work/swift/bench.swift" -o "$work/swift/bench"
 "$work/swift/bench"
+else
+    printf 'Swift benchmark omitted from %s batch\n' "$native_rid" >&2
+fi
 
 # 4f. Kotlin/JVM (UniFFI JNA)
 mkdir -p "$work/jvm"
-"$target/debug/openfood-bindgen" generate "$target/release/libopenfood_uniffi.so" \
+"$target/debug/openfood-bindgen$exe_suffix" generate "$target/release/${lib_prefix}openfood_uniffi.$lib_suffix" \
     --language kotlin --out-dir "$work/jvm" --no-format >/dev/null
 cat > "$work/jvm/Bench.kt" <<'KOTLIN'
 import kotlinx.coroutines.runBlocking
@@ -352,12 +361,13 @@ fun main() = runBlocking {
     }
 }
 KOTLIN
-deps="$JNA_JAR:$COROUTINES_JAR:$SERIALIZATION_JSON_JAR:$SERIALIZATION_CORE_JAR:$KOTLIN_STDLIB"
+deps=$(openfood_native_path "$JNA_JAR")$separator$(openfood_native_path "$COROUTINES_JAR")$separator$(openfood_native_path "$SERIALIZATION_JSON_JAR")$separator$(openfood_native_path "$SERIALIZATION_CORE_JAR")$separator$(openfood_native_path "$KOTLIN_STDLIB")
 "$KOTLINC" "$work/jvm/org/openfood/sdk/internal/bridge/openfood_uniffi.kt" \
     "$root"/packages/jvm/openfood/src/main/kotlin/org/openfood/sdk/*.kt \
     "$work/jvm/Bench.kt" \
-    -jvm-target 17 -classpath "$deps" -Xplugin="$SERIALIZATION_PLUGIN" -include-runtime -d "$work/jvm/bench.jar"
-java -Djna.library.path="$target/release" -cp "$work/jvm/bench.jar:$deps" BenchKt
+    -jvm-target 17 -classpath "$deps" -Xplugin="$(openfood_native_path "$SERIALIZATION_PLUGIN")" -include-runtime -d "$work/jvm/bench.jar"
+"${JAVA:-java}" -Djna.library.path="$(openfood_native_path "$target/release")" \
+    -cp "$(openfood_native_path "$work/jvm/bench.jar")$separator$deps" BenchKt
 
 # 4g. C#/.NET (C ABI)
 mkdir -p "$work/cs"
@@ -371,7 +381,7 @@ cat > "$work/cs/Bench.csproj" <<CSPROJ
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$root/packages/dotnet/OpenFood/OpenFood.csproj" />
+    <ProjectReference Include="$(openfood_native_path "$root/packages/dotnet/OpenFood/OpenFood.csproj")" />
   </ItemGroup>
 </Project>
 CSPROJ
@@ -409,5 +419,5 @@ sealed class BenchPantry : IFoodProvider
 CS
 "$DOTNET" build "$work/cs/Bench.csproj" --configuration Release \
     --artifacts-path "$work/cs/artifacts" --output "$work/cs/out" >/dev/null
-cp -- "$target/release/libopenfood_csharp.so" "$work/cs/out/"
+cp -- "$target/release/${lib_prefix}openfood_csharp.$lib_suffix" "$work/cs/out/"
 "$DOTNET" "$work/cs/out/Bench.dll"
