@@ -16,27 +16,55 @@ const productStarted = new Promise((resolve) => { didStart = resolve; });
 const productAborted = new Promise((resolve) => { didAbort = resolve; });
 
 async function checkDiagnostics() {
-  const original = { debug: console.debug, error: console.error };
-  const messages = [];
-  console.debug = (message) => messages.push(message);
-  console.error = (message) => messages.push(message);
-  async function query(id, logLevel) {
+  const levels = ["debug", "error", "warn", "info"];
+  const original = Object.fromEntries(levels.map((level) => [level, console[level]]));
+  const messages = Object.fromEntries(levels.map((level) => [level, []]));
+  async function query(id, logLevel, failure) {
     const client = new OpenFoodClient({ config: { logLevel }, providers: [{
-      id, capabilities: { idLookup: true }, getById() { throw new SdkError("authentication"); },
+      id, capabilities: { idLookup: true },
+      getById(externalId) {
+        if (failure !== null) throw new SdkError(failure);
+        return {
+          identity: { providerId: id, externalId },
+          name: "Diagnostic fixture",
+          provenance: { retrievedAt: "2026-01-01T00:00:00Z" },
+        };
+      },
     }] });
-    try { await client.getById("private-record-fixture", { provider: id }); }
+    try { return await client.getById("private-record-fixture", { provider: id }); }
     finally { await client.close(); }
   }
+  for (const level of levels) console[level] = (message) => messages[level].push(message);
   try {
-    await Promise.all([query("audible", "debug"), query("quiet", "none")]);
+    await Promise.all([
+      query("audible", "debug", "authentication"),
+      query("quiet", "none", "authentication"),
+      query("unavailable", "warning", "provider_unavailable"),
+      query("successful", "info", null),
+    ]);
   } finally {
-    console.debug = original.debug;
-    console.error = original.error;
+    Object.assign(console, original);
   }
-  const logged = messages.join("\n");
-  check(/food provider selected.*provider="audible"/.test(logged), "browser debug diagnostics");
-  check(/provider="audible" code="authentication"/.test(logged), "browser error diagnostics");
-  check(!/quiet|private-record-fixture/.test(logged), "browser diagnostics leaked input or ignored the selected level");
+  check(/food provider selected.*provider="audible"/.test(messages.debug.join("\n")), "browser debug diagnostics");
+  check(/provider="audible" code="authentication"/.test(messages.error.join("\n")), "browser error diagnostics");
+  check(/provider="unavailable" code="provider_unavailable"/.test(messages.warn.join("\n")), "browser warning diagnostics");
+  check(/food provider call completed.*provider="successful"/.test(messages.info.join("\n")), "browser info diagnostics");
+  check(!/quiet|private-record-fixture/.test(Object.values(messages).flat().join("\n")), "browser diagnostics leaked input or ignored the selected level");
+
+  // Some hosts wrap developer-console access. A failing lookup must not break an SDK call.
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "console");
+  let consoleReads = 0;
+  Object.defineProperty(globalThis, "console", { configurable: true, get() {
+    consoleReads++;
+    throw new Error("Console unavailable");
+  } });
+  try {
+    const result = await query("console-unavailable", "info", null);
+    check(result.items[0].primary.name === "Diagnostic fixture", "lookup must survive console failure");
+  } finally {
+    Object.defineProperty(globalThis, "console", descriptor);
+  }
+  check(consoleReads > 0, "fixture must exercise the failed console lookup");
 }
 
 async function smoke() {
