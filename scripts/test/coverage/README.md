@@ -1,43 +1,29 @@
-# Linux Coverage Measurement Scripts
+# Linux production coverage
 
-Reproducible Linux `x86_64` coverage harnesses for [docs/release-validation.md](../../../docs/release-validation.md) and [docs/testing-ci-cd-design.md](../../../docs/testing-ci-cd-design.md).
+These Linux x86_64 harnesses enforce the production-source thresholds in [Testing & CI/CD Design](../../../docs/testing-ci-cd-design.md).
 
-## Scripts & Approved Thresholds
+| Command | Production scope | Minimum |
+| --- | --- | ---: |
+| `python3 scripts/test/coverage/measure_rust_prod_coverage.py` | Rust core, common model, provider contract, OFF and USDA adapters, wire libraries, native provider loader and both native provider entry crates, Dart bridge on native | Core and common 90%, adapters 85%, bridges 80% |
+| `bash scripts/test/coverage/measure_bridge_coverage.sh` | Native C ABI, UniFFI, PyO3, and Node N-API bridges, exercised through their host consumers | 80% per bridge |
+| `python3 scripts/test/coverage/measure_js_coverage.py` | Shipped handwritten and transpiled JavaScript from the core, OFF, and USDA packages, with Node and Chromium traces | 80% |
+| `bash scripts/test/coverage/measure_host_coverage.sh` | Python, Swift, JVM, C#, and native and browser Dart SDKs, including independent provider wrappers | 80% per SDK |
+| `python3 scripts/test/coverage/measure_wasm_coverage.py` | Rust browser transport, JavaScript and Dart browser bridges including Dart's conditional Wasm handle and API code, browser client-wire diagnostics, Web provider ABI and both provider entry crates | Transport 90%, bridges and entry crates 80% |
 
-| Script | Scope | Approved Threshold | Production Exclusions |
-| --- | --- | --- | --- |
-| [`measure_rust_prod_coverage.py`](measure_rust_prod_coverage.py) | Rust workspace crates (`openfood-types`, `openfood-provider`, `openfood-core`, `openfood-off`, `openfood-usda`, `openfood-provider-wire`, `openfood-client-wire`, `openfood-provider-native`, `openfood-dart-bridge`) | Core `>= 90%`, Adapters `>= 85%`, Wire/Native/Dart bridge `>= 80%` | Inline `#[cfg(test)]` / `#[cfg(all(test, ...))]` items, `tests/`, `benches/`, `examples/`, and `frb_generated.rs` |
-| [`measure_bridge_coverage.sh`](measure_bridge_coverage.sh) | Foreign-harness Rust bridges (`openfood-csharp`, `openfood-uniffi`, `openfood-python`, `openfood-javascript`) | `>= 80%` lines per bridge (`--fail-under-lines 80`) | Compiled `--no-cfg-coverage` in isolated `CARGO_TARGET_DIR`s |
-| [`measure_js_coverage.py`](measure_js_coverage.py) | Combined Node V8 + Chromium CDP across all 11 production JS/MJS files (`openfood`, `openfood-off`, `openfood-usda`) | `>= 80%` aggregate lines | Generated `/wasm/` glue (`*_bg.wasm`, `wasm/*.js`), `.d.ts`/`.d.mts`, and test files |
-| [`measure_host_coverage.sh`](measure_host_coverage.sh) | Host SDKs on Linux `x86_64` (`python`, `swift`, `jvm`, `csharp`, `dart`) | `>= 80%` lines/statements per SDK | Swift `Tests/` & `OpenFoodBridge.swift`; JVM `org/openfood/sdk/internal/bridge`; Dart `lib/src/generated/` |
+Run these commands from the repository root. The bridge script accepts `csharp uniffi python javascript` subsets and the host script accepts `python swift jvm csharp dart` subsets. A failed selected measurement returns nonzero. An unselected ecosystem has no effect on the exit status.
 
-> **WASM limitation:** Rust-compiled `wasm32-unknown-unknown` targets (`crates/openfood-core/src/transport/browser.rs`, `bindings/javascript/src/wasm.rs`, and `bindings/provider-web/*`) cannot be source-instrumented because `profiler_builtins` is unavailable on `wasm32-unknown-unknown`. Browser runtime coverage is collected via Chromium CDP in [`measure_js_coverage.py`](measure_js_coverage.py).
+The reports require source coverage for each expected production file. They exclude test files and test-only Rust regions, generated bindings, Rust module-only files, and declarations with no executable code. JavaScript compares the installed package inventory to the source inventory and merges each V8 trace in UTF-16 units. JVM and multi-harness measurements deduplicate by source line. Dart unions native coverage with Chromium coverage resolved through Dart compiler source maps and includes the three handwritten browser bootstraps.
+
+The Wasm harness uses the locked `minicov` runtime from the existing wasm-bindgen-test dependency. It runs the browser-transport test in Chromium. It builds isolated JavaScript and Dart Wasm SDKs and both provider modules with LLVM source instrumentation, links the test-only capture hook, and runs the browser fixtures against those modules. The pinned Rust `llvm-profdata` and `llvm-cov` read counters from the executed modules and coverage maps from their untransformed Wasm binaries. Dart's browser inventory also requires the Web provider module, browser handle implementation, and the executable Wasm-conditional parts of the registration and callback source files shared with native builds. Coverage instrumentation and the capture hook stay outside ordinary package builds. The isolated Rust build cache defaults to `target/coverage-wasm` and can be overridden with `OPENFOOD_WASM_COVERAGE_BUILD_DIR`. Each invocation creates new browser profiles and coverage reports.
 
 ## Prerequisites
 
-- **Rust suites:** Rust toolchain (`1.96.0` per `rust-toolchain.toml`), `cargo-llvm-cov`, and `dart` on `PATH` (or `DART=/path/to/dart`).
-- **JavaScript / Browser:** `node`, `npm`, TypeScript `5.9.3` (`tsc` on `PATH` or `TSC=/path/to/tsc`), `wasm-bindgen 0.2.130` (`WASM_BINDGEN` or `PATH` or `target/openfood-tools/wasm-bindgen-0.2.130/bin/wasm-bindgen`), and Chromium/Chrome (`CHROMIUM_BIN` or on `PATH`).
-- **Host SDKs & Foreign Bridges (Linux `x86_64`):** Override paths via environment variables or place them on `PATH` (scripts also probe repo-local `target/openfood-tools/` automatically when present):
-  - **Python:** `PYTHON` (with `coverage`), `MATURIN` (`1.10.2`), `AUDITWHEEL`
-  - **Swift:** `SWIFT`, `SWIFTC`, `SWIFT_LLVM_COV`, `SWIFT_LLVM_PROFDATA` (optional `SWIFT_COMPAT_LIBDIR`)
-  - **JVM:** `JAVA`, `JAVAC`, `KOTLINC`, `KOTLIN_STDLIB`, `JNA_JAR`, `COROUTINES_JAR`, `SERIALIZATION_JSON_JAR`, `SERIALIZATION_CORE_JAR`, `SERIALIZATION_PLUGIN`, `JACOCO_AGENT`, `JACOCO_CLI`
-  - **.NET / C#:** `DOTNET_ROOT`, `DOTNET`, `DOTNET_COV`
-  - **Dart:** `DART` (or `dart` on `PATH`)
+- Native Rust uses the workspace-pinned toolchain, `cargo-llvm-cov`, the matching `llvm-tools` component, and Dart.
+- Browser coverage uses Chromium or Chrome. Set `CHROMIUM_BIN` when needed. Browser test profiles use short temporary paths on Linux.
+- Rust Wasm also uses the Rust 1.96.0 `wasm32-unknown-unknown` target and matching LLVM tools, Clang for the profiler runtime, ChromeDriver, and the `wasm-bindgen-test-runner` from wasm-bindgen 0.2.130. Set `CHROMEDRIVER` and `WASM_BINDGEN_TEST_RUNNER` when needed.
+- JavaScript and Rust Wasm require TypeScript 5.9.3 via `TSC` or `PATH`, and wasm-bindgen 0.2.130 via `WASM_BINDGEN`, `PATH`, or the local tool directory. JavaScript also uses Node and npm.
+- Python uses `PYTHON` with coverage installed, `MATURIN` 1.10.2, and `AUDITWHEEL`. Swift uses `SWIFT` and `SWIFTC`, the matching bundled `llvm-cov` and `llvm-profdata` or explicit `SWIFT_LLVM_COV` and `SWIFT_LLVM_PROFDATA` overrides. Linux compatibility libraries can be supplied in `SWIFT_COMPAT_LIBDIR`.
+- JVM uses `JAVA`, `JAVAC`, `KOTLINC`, `KOTLIN_STDLIB`, `JNA_JAR`, `COROUTINES_JAR`, `SERIALIZATION_JSON_JAR`, `SERIALIZATION_CORE_JAR`, `SERIALIZATION_PLUGIN`, `JACOCO_AGENT` and `JACOCO_CLI`. C# uses `DOTNET_ROOT`, `DOTNET` and `DOTNET_COV`.
+- Dart uses `DART` or `PATH`, and the local pub cache must contain the SDK's test dependencies and `coverage` 1.16.0. Host Dart and Rust Wasm use deterministic browser fixture responses.
 
-## Exact Reproduction Commands
-
-Run from the repository root with prerequisite tools available via `PATH` or environment variables:
-
-```bash
-# 1. Production-only Rust crates (Core >= 90%, Adapters >= 85%, Wire/Native/Dart >= 80%)
-python3 scripts/test/coverage/measure_rust_prod_coverage.py
-
-# 2. Foreign-harness Rust bridges (>= 80% per bridge; supports subset arguments: csharp uniffi python javascript)
-bash scripts/test/coverage/measure_bridge_coverage.sh
-
-# 3. JavaScript Node + Chromium browser full 11-file surface (>= 80% aggregate)
-python3 scripts/test/coverage/measure_js_coverage.py
-
-# 4. Linux host SDKs (>= 80% per SDK; supports subset arguments: python swift jvm csharp dart)
-bash scripts/test/coverage/measure_host_coverage.sh
-```
+For an isolated Rust build on a host with a small system temporary directory, set `TMPDIR` to an ignored local build directory with enough disk space. Run the report-parser regressions with `python3 -m unittest discover -s scripts/test/coverage`.
