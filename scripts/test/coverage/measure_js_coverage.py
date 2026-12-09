@@ -2,11 +2,13 @@
 """Measure combined Node V8 + Chromium CDP line coverage for production JS files."""
 
 import base64
+import errno
 import json
 import os
 import pathlib
 import queue
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -15,6 +17,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+from contextlib import contextmanager, suppress
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -225,6 +228,26 @@ def required_line_coverage(source: pathlib.Path, traces: list[list[tuple[int, in
     return covered, total
 
 
+@contextmanager
+def browser_profile():
+    # Linux Chromium's profile socket needs a short path even with a long build TMPDIR.
+    profile = pathlib.Path(tempfile.mkdtemp(dir="/tmp", prefix="openfood-chrome-"))
+    try:
+        yield profile
+    finally:
+        # A Chromium helper may finish writing while the profile is being removed.
+        for delay in (0.05, 0.1, 0.2, 0.4):
+            try:
+                shutil.rmtree(profile)
+                break
+            except OSError as error:
+                if error.errno != errno.ENOTEMPTY:
+                    raise
+                time.sleep(delay)
+        else:
+            shutil.rmtree(profile)
+
+
 def run_browser(site: pathlib.Path, chromium: str, expected: str = "PASS OpenFood JavaScript browser SDK",
                 wasm_modules: dict[str, str] | None = None, output: pathlib.Path | None = None) -> list[dict]:
     """Run a local browser fixture and collect CDP data and optional raw Wasm profiles."""
@@ -252,19 +275,17 @@ def run_browser(site: pathlib.Path, chromium: str, expected: str = "PASS OpenFoo
             self.end_headers()
 
     handler = partial(SmokeHandler, directory=str(site))
-    # Linux Chromium's profile socket path must fit in sockaddr_un even with a long build TMPDIR.
-    with tempfile.TemporaryDirectory(dir="/tmp", prefix="openfood-chrome-") as profile, \
-            ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        browser_log = pathlib.Path(profile) / "chromium.log"
+    with browser_profile() as profile, ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        browser_log = profile / "chromium.log"
         with browser_log.open("w", encoding="utf-8") as log:
             chrome = subprocess.Popen(
                 [chromium, "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking",
                  "--remote-debugging-port=0", f"--user-data-dir={profile}", "about:blank"],
-                stdout=subprocess.DEVNULL, stderr=log, env={**os.environ, "TMPDIR": "/tmp"},
+                stdout=subprocess.DEVNULL, stderr=log, env={**os.environ, "TMPDIR": "/tmp"}, start_new_session=True,
             )
+        threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            port_file = pathlib.Path(profile) / "DevToolsActivePort"
+            port_file = profile / "DevToolsActivePort"
             deadline = time.monotonic() + 15
             while not port_file.is_file() and chrome.poll() is None and time.monotonic() < deadline:
                 time.sleep(0.05)
@@ -303,12 +324,15 @@ def run_browser(site: pathlib.Path, chromium: str, expected: str = "PASS OpenFoo
                 cdp_call(sock, 7, "Profiler.stopPreciseCoverage")
                 return coverage
         finally:
-            chrome.terminate()
-            try:
+            # Terminate Chromium and its children before removing the shared profile.
+            with suppress(ProcessLookupError):
+                os.killpg(chrome.pid, signal.SIGTERM)
+            with suppress(subprocess.TimeoutExpired):
                 chrome.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                chrome.kill()
-                chrome.wait()
+            with suppress(ProcessLookupError):
+                os.killpg(chrome.pid, signal.SIGKILL)
+            chrome.wait()
+            server.shutdown()
 
 
 def main() -> int:

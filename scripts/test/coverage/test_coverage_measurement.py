@@ -1,6 +1,8 @@
+import errno
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -8,7 +10,7 @@ import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
 from coverage_reports import enforce, jvm_lines, jvm_main_archive, python
-from measure_js_coverage import line_coverage, required_line_coverage, utf16_length, verify_files
+from measure_js_coverage import browser_profile, line_coverage, required_line_coverage, utf16_length, verify_files
 from measure_rust_prod_coverage import attributed_lines, covered_lines, read_lcov
 
 
@@ -44,6 +46,20 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(verify_files(node_modules, self.root / "source"), {"openfood/dist/client.js"})
         with self.assertRaisesRegex(ValueError, "No executable JavaScript coverage"):
             required_line_coverage(bundle, [])
+
+    def test_browser_profile_retries_after_a_late_helper_write(self):
+        remove = shutil.rmtree
+
+        def late_write(path):
+            if not (path / "late-write").exists():
+                (path / "late-write").touch()
+                raise OSError(errno.ENOTEMPTY, "Directory not empty", path)
+            remove(path)
+
+        with patch("measure_js_coverage.shutil.rmtree", side_effect=late_write) as removal, browser_profile() as profile:
+            self.assertTrue(profile.is_dir())
+        self.assertEqual(removal.call_count, 2)
+        self.assertFalse(profile.exists())
 
     def test_rust_unions_duplicate_lcov_records_and_excludes_inline_tests(self):
         source = self.write("fixture.rs", "fn f() {}\n#[cfg(test)]\nmod tests {\nfn fake() {}\n}\n")
