@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 source scripts/package/remap-rustflags.sh
+source scripts/package/native-platform.sh
 web=false
 if [[ ${1:-} == '--web' ]]; then
     web=true
@@ -18,28 +19,7 @@ output=$(cd -- "$1" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-case "$(uname -s)" in
-    Linux)
-        case "$(uname -m)" in
-            x86_64|amd64) host_abi=linux_x64 ;;
-            aarch64|arm64) host_abi=linux_arm64 ;;
-            *) printf '%s\n' 'Unsupported Linux architecture.' >&2; exit 1 ;;
-        esac
-        prefix=lib; suffix=so
-        ;;
-    Darwin)
-        case "$(uname -m)" in
-            x86_64|amd64) host_abi=macos_x64 ;;
-            aarch64|arm64) host_abi=macos_arm64 ;;
-            *) printf '%s\n' 'Unsupported macOS architecture.' >&2; exit 1 ;;
-        esac
-        prefix=lib; suffix=dylib
-        ;;
-    MINGW*|MSYS*|CYGWIN*)
-        host_abi=windows_x64; prefix=; suffix=dll
-        ;;
-    *) printf '%s\n' 'Unsupported Dart packaging host.' >&2; exit 1 ;;
-esac
+openfood_native_platform
 
 cargo build --locked --release -p openfood-dart-bridge -p openfood-off-native -p openfood-usda-native
 target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
@@ -64,10 +44,8 @@ pack() {
     if [[ -n ${OPENFOOD_DART_NATIVES_DIR:-} && -d "$OPENFOOD_DART_NATIVES_DIR/$name" ]]; then
         cp -R "$OPENFOOD_DART_NATIVES_DIR/$name/." "$stage/lib/src/native/"
     fi
-    if [[ -f "$target/release/$prefix$stem.$suffix" ]]; then
-        mkdir -p "$stage/lib/src/native/$host_abi"
-        cp "$target/release/$prefix$stem.$suffix" "$stage/lib/src/native/$host_abi/"
-    fi
+    mkdir -p "$stage/lib/src/native/$dart_abi"
+    cp "$target/release/$lib_prefix$stem.$lib_suffix" "$stage/lib/src/native/$dart_abi/"
     if [[ $web == true ]]; then
         mkdir -p "$stage/web"
         "$bindgen" --target web --no-typescript --out-dir "$stage/web" \

@@ -6,7 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys
 import tarfile
-from urllib.parse import unquote, urljoin, urlparse, urlsplit
+from urllib.parse import urljoin, urlparse, urlsplit
+from urllib.request import url2pathname
 
 import yaml
 
@@ -25,11 +26,13 @@ def register(directory, archive):
             for child in sorted(directory.iterdir()):
                 bundle.add(child, arcname=child.name)
     with archive.open('rb') as data:
-        digest = hashlib.file_digest(data, 'sha256').hexdigest()
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: data.read(1024 * 1024), b''):
+            digest.update(chunk)
     entry = {
         'version': str(pubspec['version']),
         'pubspec': pubspec,
-        'archive_sha256': digest,
+        'archive_sha256': digest.hexdigest(),
     }
     packages[pubspec['name']] = (entry, archive)
 
@@ -40,7 +43,7 @@ def mirror_dependency(name):
     uri = urlparse(urljoin(config_path.as_uri(), config[name]))
     if uri.scheme != 'file':
         raise ValueError('The package cache must be available locally')
-    register(Path(unquote(uri.path)), archives / f'{name}.tar.gz')
+    register(Path(url2pathname(uri.path)), archives / f'{name}.tar.gz')
     for dependency in graph[name]['directDependencies']:
         mirror_dependency(dependency)
 

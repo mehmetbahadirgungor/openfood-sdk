@@ -3,6 +3,8 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
+source scripts/package/native-platform.sh
+openfood_native_platform
 dotnet=$(command -v -- "${DOTNET:-dotnet}")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -16,28 +18,21 @@ else
 fi
 
 version=0.1.0
-case "$(uname -s)" in
-    Linux) os=linux; prefix=lib; suffix=so ;;
-    Darwin) os=osx; prefix=lib; suffix=dylib ;;
-    MINGW*|MSYS*|CYGWIN*) os=win; prefix=; suffix=dll ;;
-    *) printf '%s\n' 'Unsupported NuGet test host.' >&2; exit 1 ;;
+case "$native_arch" in
+    x64) other_arch=arm64 ;;
+    arm64) other_arch=x64 ;;
 esac
-case "$(uname -m)" in
-    x86_64|amd64) arch=x64; other_arch=arm64 ;;
-    aarch64|arm64) arch=arm64; other_arch=x64 ;;
-    *) printf '%s\n' 'Unsupported NuGet test architecture.' >&2; exit 1 ;;
-esac
-rid="$os-$arch"
+rid=$native_rid
 for package in OpenFood OpenFood.Off OpenFood.Usda; do
     entries=$(unzip -Z1 "$feed/$package.$version.nupkg")
-    rg -qx 'licenses/LICENSE-MIT' <<< "$entries"
-    rg -qx 'licenses/LICENSE-APACHE' <<< "$entries"
-    rg -qx 'licenses/THIRD_PARTY_NOTICES.txt' <<< "$entries"
-    rg -qx 'README.md' <<< "$entries"
-    rg -qx "lib/net10.0/$package.xml" <<< "$entries"
+    grep -Eqx 'licenses/LICENSE-MIT' <<< "$entries"
+    grep -Eqx 'licenses/LICENSE-APACHE' <<< "$entries"
+    grep -Eqx 'licenses/THIRD_PARTY_NOTICES.txt' <<< "$entries"
+    grep -Eqx 'README.md' <<< "$entries"
+    grep -Eqx "lib/net10.0/$package.xml" <<< "$entries"
     unzip -p "$feed/$package.$version.nupkg" "lib/net10.0/$package.dll" > "$work/$package.dll"
-    rg -aFq -- '/_/obj' "$work/$package.dll"
-    if rg -aFq -- "$root" "$work/$package.dll" || rg -aFq -- "$work" "$work/$package.dll"; then
+    grep -aFq -- '/_/obj' "$work/$package.dll"
+    if grep -aFq -- "$root" "$work/$package.dll" || grep -aFq -- "$work" "$work/$package.dll"; then
         printf '%s\n' "Local paths leaked into $package.dll." >&2
         exit 1
     fi
@@ -47,7 +42,7 @@ pack_core() {
     local case_name=$1
     shift
     "$dotnet" pack packages/dotnet/OpenFood/OpenFood.csproj --configuration Release \
-        --artifacts-path "$work/guard-artifacts-$case_name" -p:PackageOutputPath="$work/guard-$case_name" "$@"
+        --artifacts-path "$work/guard-artifacts-$case_name" -p:PackageOutputPath="$(openfood_native_path "$work/guard-$case_name")" "$@"
 }
 
 reject_pack() {
@@ -60,30 +55,30 @@ reject_pack() {
     fi
 }
 
-library="${prefix}openfood_csharp.$suffix"
+library="${lib_prefix}openfood_csharp.$lib_suffix"
 mkdir -p "$work/empty" "$work/misplaced" "$work/fake/$rid/native" "$work/truncated/$rid/native" \
-    "$work/wrong-arch/$os-$other_arch/native" "$work/correct/$rid/native"
+    "$work/wrong-arch/$native_os-$other_arch/native" "$work/correct/$rid/native"
 unzip -p "$feed/OpenFood.$version.nupkg" "runtimes/$rid/native/$library" > "$work/correct/$rid/native/$library"
 cp -- "$work/correct/$rid/native/$library" "$work/misplaced/$library"
-if [[ $os == osx && $(lipo -archs "$work/correct/$rid/native/$library") == *' '* ]]; then
+if [[ $native_os == osx && $(lipo -archs "$work/correct/$rid/native/$library") == *' '* ]]; then
     lipo -thin "$(uname -m)" "$work/correct/$rid/native/$library" \
-        -output "$work/wrong-arch/$os-$other_arch/native/$library"
+        -output "$work/wrong-arch/$native_os-$other_arch/native/$library"
 else
-    cp -- "$work/correct/$rid/native/$library" "$work/wrong-arch/$os-$other_arch/native/$library"
+    cp -- "$work/correct/$rid/native/$library" "$work/wrong-arch/$native_os-$other_arch/native/$library"
 fi
 printf '%s\n' 'not a native library' > "$work/fake/$rid/native/$library"
 head -c 512 "$work/correct/$rid/native/$library" > "$work/truncated/$rid/native/$library"
 reject_pack missing 'require one of OpenFoodNativeLibrary or OpenFoodNativeDir'
-reject_pack empty 'contains no native libraries' "-p:OpenFoodNativeDir=$work/empty"
-reject_pack misplaced 'must use <rid>/native/<library>' "-p:OpenFoodNativeDir=$work/misplaced"
-reject_pack fake 'native binary does not match' "-p:OpenFoodNativeDir=$work/fake"
-reject_pack truncated 'native binary does not match' "-p:OpenFoodNativeDir=$work/truncated"
-reject_pack wrong-arch 'native binary does not match' "-p:OpenFoodNativeDir=$work/wrong-arch"
+reject_pack empty 'contains no native libraries' "-p:OpenFoodNativeDir=$(openfood_native_path "$work/empty")"
+reject_pack misplaced 'must use <rid>/native/<library>' "-p:OpenFoodNativeDir=$(openfood_native_path "$work/misplaced")"
+reject_pack fake 'native binary does not match' "-p:OpenFoodNativeDir=$(openfood_native_path "$work/fake")"
+reject_pack truncated 'native binary does not match' "-p:OpenFoodNativeDir=$(openfood_native_path "$work/truncated")"
+reject_pack wrong-arch 'native binary does not match' "-p:OpenFoodNativeDir=$(openfood_native_path "$work/wrong-arch")"
 reject_pack wrong-rid 'Unsupported OpenFood native RID' \
-    "-p:OpenFoodNativeLibrary=$work/correct/$rid/native/$library" -p:OpenFoodNativeRid=unknown-x64
-pack_core valid "-p:OpenFoodNativeDir=$work/correct"
+    "-p:OpenFoodNativeLibrary=$(openfood_native_path "$work/correct/$rid/native/$library")" -p:OpenFoodNativeRid=unknown-x64
+pack_core valid "-p:OpenFoodNativeDir=$(openfood_native_path "$work/correct")"
 entries=$(unzip -Z1 "$work/guard-valid/OpenFood.$version.nupkg")
-rg -Fxq "runtimes/$rid/native/$library" <<< "$entries"
+grep -Fxq "runtimes/$rid/native/$library" <<< "$entries"
 
 run_consumer() {
     local mode=$1 constants=$2
@@ -121,7 +116,7 @@ PROJECT
             printf '%s\n' 'Rust tooling must be absent from the NuGet consumer PATH.' >&2
             exit 1
         fi
-        RestoreSources="$feed" "$dotnet" restore Consumer.csproj
+        RestoreSources=$(openfood_native_path "$feed") "$dotnet" restore Consumer.csproj
         "$dotnet" build Consumer.csproj --no-restore --configuration Release --output bin/consumer
         "$dotnet" bin/consumer/Consumer.dll "$root/tests/fixtures/common/food.json"
     )
@@ -134,9 +129,9 @@ run_consumer both 'OFF;USDA' OpenFood.Off OpenFood.Usda
 
 extract_library() {
     local archive=$1 id=$2 entry
-    entry="runtimes/$rid/native/${prefix}openfood_${id}_native.$suffix"
+    entry="runtimes/$rid/native/${lib_prefix}openfood_${id}_native.$lib_suffix"
     unzip -p "$archive" "$entry" > "$work/${entry##*/}"
-    printf '%s\n' "$work/${entry##*/}"
+    openfood_native_path "$work/${entry##*/}"
 }
 
 OPENFOOD_OFF_LIBRARY=$(extract_library "$feed/OpenFood.Off.$version.nupkg" off) \

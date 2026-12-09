@@ -3,6 +3,8 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
+source scripts/package/native-platform.sh
+openfood_native_platform
 kotlinc=$(command -v -- "${KOTLINC:-kotlinc}")
 java=$(command -v -- "${JAVA:-java}")
 javac=$(command -v -- "${JAVAC:-javac}")
@@ -28,13 +30,13 @@ for artifact in openfood-jvm openfood-off-jvm openfood-usda-jvm; do
     for candidate in "$archive" "$sources_archive" "$javadoc_archive"; do
         unzip -tq "$candidate" >/dev/null
         entries=$(unzip -Z1 "$candidate")
-        rg -Fxq "META-INF/$package/LICENSE-MIT" <<< "$entries"
-        rg -Fxq "META-INF/$package/LICENSE-APACHE" <<< "$entries"
-        rg -Fxq "META-INF/$package/THIRD_PARTY_NOTICES.txt" <<< "$entries"
+        grep -Fxq "META-INF/$package/LICENSE-MIT" <<< "$entries"
+        grep -Fxq "META-INF/$package/LICENSE-APACHE" <<< "$entries"
+        grep -Fxq "META-INF/$package/THIRD_PARTY_NOTICES.txt" <<< "$entries"
     done
-    "$mvn" -B -q -Dmaven.repo.local="$repository" "$install_plugin" \
-        -Dfile="$archive" -DpomFile="$archives/$artifact-$version.pom" \
-        -Dsources="$sources_archive" -Djavadoc="$javadoc_archive"
+    "$mvn" -B -q -Dmaven.repo.local="$(openfood_native_path "$repository")" "$install_plugin" \
+        -Dfile="$(openfood_native_path "$archive")" -DpomFile="$(openfood_native_path "$archives/$artifact-$version.pom")" \
+        -Dsources="$(openfood_native_path "$sources_archive")" -Djavadoc="$(openfood_native_path "$javadoc_archive")"
 done
 
 mkdir -p "$work/bin"
@@ -42,9 +44,10 @@ for command in bash cat cut dirname env grep head readlink realpath sed tr uname
     path=$(type -P -- "$command" || true)
     if [[ -n $path ]]; then ln -s -- "$path" "$work/bin/$command"; fi
 done
-ln -s -- "$java" "$work/bin/java"
+java_bin=$(dirname -- "$(realpath -- "$java")")
 separator=:
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) separator=';' ;; esac
+if [[ $native_os == win ]]; then separator=';'; fi
+consumer_path="$work/bin:$java_bin"
 
 consumer_classpath() {
     local mode=$1
@@ -59,10 +62,10 @@ consumer_classpath() {
         printf '%s\n' '</dependencies></project>'
     } > "$directory/pom.xml"
     # Resolve runtime dependencies once, then prove the same graph resolves offline.
-    "$mvn" -B -q -Dmaven.repo.local="$repository" -f "$directory/pom.xml" "$dependency_plugin" \
-        -Dmdep.outputFile="$directory/resolved"
-    "$mvn" -o -B -q -Dmaven.repo.local="$repository" -f "$directory/pom.xml" "$dependency_plugin" \
-        -Dmdep.outputFile="$directory/classpath"
+    "$mvn" -B -q -Dmaven.repo.local="$(openfood_native_path "$repository")" -f "$directory/pom.xml" "$dependency_plugin" \
+        -Dmdep.outputFile="$(openfood_native_path "$directory/resolved")"
+    "$mvn" -o -B -q -Dmaven.repo.local="$(openfood_native_path "$repository")" -f "$directory/pom.xml" "$dependency_plugin" \
+        -Dmdep.outputFile="$(openfood_native_path "$directory/classpath")"
 }
 
 run_installed() {
@@ -73,22 +76,23 @@ run_installed() {
     classpath=$(cat "$directory/classpath")
     (
         cd -- "$directory"
-        export PATH="$work/bin"
+        export PATH="$consumer_path"
         unset LD_LIBRARY_PATH DYLD_LIBRARY_PATH JNA_LIBRARY_PATH
         if command -v cargo >/dev/null || command -v rustc >/dev/null || command -v rustup >/dev/null; then
             printf '%s\n' 'Rust tooling must be absent from the Maven consumer PATH.' >&2
             exit 1
         fi
-        "$java" -Djna.nosys=true -Djna.tmpdir="$directory" -cp "$directory/classes$separator$classpath" "$main" "$@"
+        "$java" -Djna.nosys=true -Djna.tmpdir="$(openfood_native_path "$directory")" \
+            -cp "$(openfood_native_path "$directory/classes")$separator$classpath" "$main" "$@"
     )
 }
 
 consumer_classpath core openfood-jvm
 core_classpath=$(cat "$work/core/classpath")
 test_source="$root/packages/jvm/openfood/src/test"
-PATH="$work/bin" "$kotlinc" "$test_source/kotlin/org/openfood/sdk/ClientConsumer.kt" \
+PATH="$consumer_path" "$kotlinc" "$test_source/kotlin/org/openfood/sdk/ClientConsumer.kt" \
     -jvm-target 17 -Werror -classpath "$core_classpath" -d "$work/core/classes"
-PATH="$work/bin" "$javac" --release 17 -Werror -classpath "$core_classpath" \
+PATH="$consumer_path" "$javac" --release 17 -Werror -classpath "$core_classpath" \
     -d "$work/core/classes" "$test_source/java/ClientConsumer.java"
 run_installed core org.openfood.sdk.ClientConsumerKt "$root/tests/fixtures/common/food.json"
 run_installed core ClientConsumer
@@ -107,7 +111,7 @@ run_providers() {
     done
     if [[ $mode == both ]]; then sources+=("$test/BothInstall.java"); fi
     consumer_classpath "$mode" "$@"
-    PATH="$work/bin" "$javac" --release 17 -Werror -classpath "$(cat "$work/$mode/classpath")" \
+    PATH="$consumer_path" "$javac" --release 17 -Werror -classpath "$(cat "$work/$mode/classpath")" \
         -d "$work/$mode/classes" "${sources[@]}"
     run_installed "$mode" "$main"
 }
@@ -119,11 +123,11 @@ run_providers both BothInstall openfood-off-jvm openfood-usda-jvm
 # Use checked-in transport responses against the exact installed binaries.
 for provider in off usda; do
     archive="$archives/openfood-$provider-jvm-$version.jar"
-    entry=$(unzip -Z1 "$archive" | rg "/(lib)?openfood_${provider}_native\.(so|dylib|dll)$")
+    entry=$(unzip -Z1 "$archive" | grep -E "/(lib)?openfood_${provider}_native\.(so|dylib|dll)$")
     unzip -p "$archive" "$entry" > "$work/${entry##*/}"
     case "$provider" in
-        off) export OPENFOOD_OFF_LIBRARY="$work/${entry##*/}" ;;
-        usda) export OPENFOOD_USDA_LIBRARY="$work/${entry##*/}" ;;
+        off) OPENFOOD_OFF_LIBRARY=$(openfood_native_path "$work/${entry##*/}"); export OPENFOOD_OFF_LIBRARY ;;
+        usda) OPENFOOD_USDA_LIBRARY=$(openfood_native_path "$work/${entry##*/}"); export OPENFOOD_USDA_LIBRARY ;;
     esac
 done
 cargo test --locked -p openfood-provider-native --test libraries -- --ignored

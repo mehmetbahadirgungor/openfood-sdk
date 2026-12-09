@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 source scripts/package/remap-rustflags.sh
+source scripts/package/native-platform.sh
 root=$PWD
 platform=jvm
 packaging=jar
@@ -28,21 +29,12 @@ trap 'rm -rf -- "$work"' EXIT
 : "${SERIALIZATION_PLUGIN:?Set SERIALIZATION_PLUGIN to the absolute path of the Kotlin serialization compiler plugin}"
 kotlinc=${KOTLINC:-kotlinc}
 jar=${JAR:-jar}
+openfood_native_platform
 separator=:
-case "$(uname -s)" in
-    Linux) os=linux; prefix=lib; suffix=so ;;
-    Darwin) os=darwin; prefix=lib; suffix=dylib ;;
-    MINGW*|MSYS*|CYGWIN*) os=win32; prefix=; suffix=dll; separator=';' ;;
-    *) printf '%s\n' 'Unsupported JVM packaging host.' >&2; exit 1 ;;
-esac
-case "$(uname -m)" in
-    x86_64|amd64) arch=x86-64 ;;
-    aarch64|arm64) arch=aarch64 ;;
-    *) printf '%s\n' 'Unsupported JVM packaging architecture.' >&2; exit 1 ;;
-esac
-resource="$os-$arch"
+if [[ $native_os == win ]]; then separator=';'; fi
+os=$jna_os; prefix=$lib_prefix; suffix=$lib_suffix; resource=$jna_resource
 version=0.1.0
-runtime="$JNA_JAR$separator$COROUTINES_JAR$separator$SERIALIZATION_JSON_JAR$separator$SERIALIZATION_CORE_JAR"
+runtime=$(openfood_native_path "$JNA_JAR")$separator$(openfood_native_path "$COROUTINES_JAR")$separator$(openfood_native_path "$SERIALIZATION_JSON_JAR")$separator$(openfood_native_path "$SERIALIZATION_CORE_JAR")
 printf 'Manifest-Version: 1.0\nImplementation-Version: %s\n' "$version" > "$work/manifest"
 
 cargo build --locked --release -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
@@ -53,7 +45,7 @@ binding_config=()
 if [[ $platform == android ]]; then
     binding_config=(--config "$root/scripts/package/uniffi-android.toml")
 fi
-"$target/debug/openfood-bindgen" generate "$target/release/${prefix}openfood_uniffi.$suffix" \
+"$target/debug/openfood-bindgen$exe_suffix" generate "$target/release/${prefix}openfood_uniffi.$suffix" \
     --language kotlin --out-dir "$generated" --no-format "${binding_config[@]}"
 
 if [[ $platform == android ]]; then

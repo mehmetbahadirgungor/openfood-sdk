@@ -16,8 +16,8 @@ def main():
     args = parser.parse_args()
     verifier = Path(__file__).resolve().parents[1] / "package" / "verify-release-candidate.py"
 
-    def verify(directory, expected_error=None):
-        run = subprocess.run(["python3", str(verifier), args.version, str(directory)], capture_output=True, text=True)
+    def verify(directory, expected_error=None, *flags):
+        run = subprocess.run(["python3", str(verifier), args.version, str(directory), *flags], capture_output=True, text=True)
         if expected_error is None:
             run.check_returncode()
             return
@@ -59,6 +59,14 @@ def main():
         verify(stage, "found openfood-swift-core 99.9.9")
         package_swift(args.version)
         verify(stage, "missing or stale third-party notices")
+
+        for archive in (stage / "swift").glob("*.tar.gz"):
+            archive.unlink()
+        verify(stage, "Missing artifact swift/")
+        verify(stage, None, "--native-desktop")
+        native_checksums = (stage / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+        if len(native_checksums) != 30 or any("  swift/" in line for line in native_checksums):
+            raise RuntimeError("Expected 30 native desktop artifact checksums")
 
     print("Release candidate checksum and version regressions passed.")
 

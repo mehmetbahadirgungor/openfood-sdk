@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the exact artifacts staged by the Linux release-candidate workflow."""
+"""Verify the exact artifacts staged by release-candidate workflows."""
 
 from argparse import ArgumentParser
 from email.parser import BytesParser
@@ -54,7 +54,7 @@ def verify_notice(artifact, expected):
         raise ValueError(f"{artifact.name}: missing or stale third-party notices")
 
 
-def verify(directory, version):
+def verify(directory, version, *, native_desktop=False):
     files = []
 
     def expect(relative):
@@ -100,10 +100,11 @@ def verify(directory, version):
                 headers = BytesParser().parsebytes(package.read("META-INF/MANIFEST.MF"))
             check(archive, maven_name, version, maven_name, headers["Implementation-Version"])
 
-        archive = expect(f"swift/{name}-swift-{version}.tar.gz")
-        pkgconfig_name = "openfood-swift-" + ("core" if name == "openfood" else name.removeprefix("openfood-"))
-        pkgconfig = tar_text(archive, f"{name}/Native/lib/pkgconfig/{pkgconfig_name}.pc")
-        check(archive, pkgconfig_name, version, field(pkgconfig, "Name", ":"), field(pkgconfig, "Version", ":"))
+        if not native_desktop:
+            archive = expect(f"swift/{name}-swift-{version}.tar.gz")
+            pkgconfig_name = "openfood-swift-" + ("core" if name == "openfood" else name.removeprefix("openfood-"))
+            pkgconfig = tar_text(archive, f"{name}/Native/lib/pkgconfig/{pkgconfig_name}.pc")
+            check(archive, pkgconfig_name, version, field(pkgconfig, "Name", ":"), field(pkgconfig, "Version", ":"))
 
     for name in NUGET_NAMES:
         archive = expect(f"dotnet/{name}.{version}.nupkg")
@@ -129,11 +130,13 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--native-desktop", action="store_true",
+                        help="verify the six ecosystems staged by the Windows and Linux ARM64 batch")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?", args.version):
         parser.error("expected a semantic version")
     try:
-        files = verify(args.directory, args.version)
+        files = verify(args.directory, args.version, native_desktop=args.native_desktop)
         with (args.directory / "SHA256SUMS.txt").open("w", encoding="utf-8", newline="\n") as output:
             for artifact in files:
                 with artifact.open("rb") as stream:
