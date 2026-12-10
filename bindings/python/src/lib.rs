@@ -5,6 +5,7 @@
 mod callback;
 mod provider;
 mod ranking;
+mod runtime;
 
 use std::{
     collections::BTreeMap,
@@ -23,12 +24,12 @@ use pyo3::{
     PyTraverseError, PyVisit, create_exception, exceptions::PyException, prelude::*,
     types::PyString,
 };
-use pyo3_async_runtimes::tokio::future_into_py;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use provider::PythonProvider;
 use ranking::PythonRanker;
+use runtime::future_into_py;
 
 create_exception!(_native, NativeError, PyException);
 
@@ -513,5 +514,6 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(is_timestamp, module)?)?;
     module.add_function(wrap_pyfunction!(convert_unit, module)?)?;
     module.add_function(wrap_pyfunction!(calculate_nutrition, module)?)?;
+    runtime::register_shutdown(module.py())?;
     Ok(())
 }

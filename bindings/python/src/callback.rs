@@ -1,8 +1,8 @@
 use openfood::{CancellationToken, ErrorCode, SdkError};
 use pyo3::prelude::*;
-use pyo3_async_runtimes::{into_future_with_locals, tokio::get_current_locals};
+use pyo3_async_runtimes::into_future_with_locals;
 
-use crate::NativeCancellation;
+use crate::{NativeCancellation, runtime::get_current_locals};
 
 pub(crate) async fn invoke(
     callback: &Py<PyAny>,
