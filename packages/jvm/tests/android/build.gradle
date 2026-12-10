@@ -1,5 +1,10 @@
 plugins { id 'com.android.application' version '9.3.1' }
 
+def providerSet = providers.gradleProperty('openFoodProviderSet').getOrElse('both')
+if (!(providerSet in ['core', 'off', 'usda', 'both'])) {
+    throw new GradleException('Expected OpenFood provider set core, off, usda or both')
+}
+
 android {
     namespace = 'org.openfood.sdk.fixture'
     compileSdk = 36
@@ -8,6 +13,7 @@ android {
         applicationId = 'org.openfood.sdk.fixture'
         minSdk = 24
         targetSdk = 36
+        buildConfigField 'String', 'OPENFOOD_PROVIDER_SET', '"' + providerSet + '"'
     }
 
     compileOptions {
@@ -15,12 +21,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures.buildConfig = true
     packaging.jniLibs.useLegacyPackaging = false
 }
 
 dependencies {
     implementation 'org.openfood:openfood-android:0.1.0'
-    implementation 'org.openfood:openfood-off-android:0.1.0'
-    implementation 'org.openfood:openfood-usda-android:0.1.0'
+    if (providerSet in ['off', 'both']) implementation 'org.openfood:openfood-off-android:0.1.0'
+    if (providerSet in ['usda', 'both']) implementation 'org.openfood:openfood-usda-android:0.1.0'
     implementation files('kotlin-fixture.jar')
 }

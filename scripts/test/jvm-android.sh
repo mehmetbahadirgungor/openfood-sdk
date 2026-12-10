@@ -4,7 +4,72 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
-: "${ANDROID_SERIAL:?Set ANDROID_SERIAL to the device or emulator running the fixture}"
+provider_set=${OPENFOOD_ANDROID_PROVIDERS:-both}
+case "$provider_set" in core|off|usda|both) ;; *) printf '%s\n' 'Expected Android provider set core, off, usda or both.' >&2; exit 2 ;; esac
+build_only=false
+if [[ ${1:-} == --build-only && $# == 3 ]]; then
+    build_only=true
+    output=$3
+    set -- "$2"
+elif [[ ${1:-} != --run-only && $# -gt 1 ]]; then
+    printf 'Usage: %s [AAR directory | --build-only <AAR directory> <APK output> | --run-only <APK>]\n' "$0" >&2
+    exit 2
+fi
+if [[ $build_only == false ]]; then
+    : "${ANDROID_SERIAL:?Set ANDROID_SERIAL to the device or emulator running the fixture}"
+fi
+adb="$ANDROID_HOME/platform-tools/adb"
+
+run_apk() {
+    local requested=$1 run primary logs
+    local args=()
+    if [[ -n $requested ]]; then args=(--abi "$requested"); fi
+    "$adb" -s "$ANDROID_SERIAL" install -r "${args[@]}" "$apk"
+    run="$(date +%s)-$$-$requested"
+    "$adb" -s "$ANDROID_SERIAL" shell am start -W -n org.openfood.sdk.fixture/.MainActivity --es run "$run"
+    for attempt in {1..45}; do
+        logs=$("$adb" -s "$ANDROID_SERIAL" logcat -d -s OpenFoodM10)
+        if [[ $logs == *"PASS Kotlin, Java and independent Android AARs $run "* ]]; then
+            [[ $logs == *"PASS Kotlin, Java and independent Android AARs $run $provider_set"* ]] || {
+                printf '%s\n' 'The staged APK has the wrong provider set.' >&2
+                return 1
+            }
+            primary=$("$adb" -s "$ANDROID_SERIAL" shell dumpsys package org.openfood.sdk.fixture | rg -o 'primaryCpuAbi=[^ ]+' | tr -d '\r')
+            if [[ -n $requested && $primary != "primaryCpuAbi=$requested" ]]; then
+                printf 'Unexpected Android fixture CPU ABI %s\n' "$primary" >&2
+                return 1
+            fi
+            printf 'PASS Kotlin, Java and independent Android AARs (%s, %s)\n' "$primary" "$provider_set"
+            return 0
+        fi
+        if [[ $logs == *"FAIL Android AAR fixture $run"* ]]; then
+            printf '%s\n' "$logs" >&2
+            return 1
+        fi
+        sleep 1
+    done
+    printf '%s\n' 'Android AAR consumer timed out.' "$logs" >&2
+    return 1
+}
+
+run_selected_abis() {
+    if [[ -z ${ANDROID_TEST_ABIS:-} ]]; then
+        run_apk ''
+        return
+    fi
+    local abi
+    local -a abis
+    read -r -a abis <<< "$ANDROID_TEST_ABIS"
+    for abi in "${abis[@]}"; do run_apk "$abi"; done
+}
+
+if [[ ${1:-} == --run-only ]]; then
+    [[ $# == 2 && -f $2 ]] || { printf '%s\n' 'Pass an existing staged APK to --run-only.' >&2; exit 2; }
+    apk=$2
+    "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+    run_selected_abis
+    exit
+fi
 : "${JNA_JAR:?Set JNA_JAR to the absolute path of the JNA jar}"
 : "${COROUTINES_JAR:?Set COROUTINES_JAR to the absolute path of the coroutines jar}"
 : "${SERIALIZATION_CORE_JAR:?Set SERIALIZATION_CORE_JAR to the absolute path of the Kotlin serialization runtime jar}"
@@ -12,7 +77,6 @@ root=$PWD
 gradle=$(command -v -- "${GRADLE:-gradle}")
 kotlinc=$(command -v -- "${KOTLINC:-kotlinc}")
 java=$(command -v -- "${JAVA:-java}")
-adb="$ANDROID_HOME/platform-tools/adb"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 if [[ $# == 1 ]]; then
@@ -53,7 +117,7 @@ ln -s -- "$java" "$work/bin/java"
     "$kotlinc" "$root/packages/jvm/openfood/src/test/kotlin/org/openfood/sdk/ClientConsumer.kt" \
         -jvm-target 1.8 -Werror -classpath "$classpath" -d "$work/fixture/kotlin-fixture.jar"
     "$gradle" --no-daemon --console=plain --max-workers=2 --project-dir "$work/fixture" \
-        -PopenFoodRepository="$repo" assembleDebug
+        -PopenFoodRepository="$repo" -PopenFoodProviderSet="$provider_set" assembleDebug
 )
 apk="$work/fixture/build/outputs/apk/debug/fixture-debug.apk"
 if [[ ! -f $apk ]]; then
@@ -61,40 +125,23 @@ if [[ ! -f $apk ]]; then
     apk=${apks[0]}
 fi
 "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
-
-run_apk() {
-    local requested=$1 run primary logs
-    local args=()
-    if [[ -n $requested ]]; then args=(--abi "$requested"); fi
-    "$adb" -s "$ANDROID_SERIAL" install -r "${args[@]}" "$apk"
-    run="$(date +%s)-$$-$requested"
-    "$adb" -s "$ANDROID_SERIAL" shell am start -W -n org.openfood.sdk.fixture/.MainActivity --es run "$run"
-    for attempt in {1..45}; do
-        logs=$("$adb" -s "$ANDROID_SERIAL" logcat -d -s OpenFoodM10)
-        if [[ $logs == *"PASS Kotlin, Java and independent Android AARs $run"* ]]; then
-            primary=$("$adb" -s "$ANDROID_SERIAL" shell dumpsys package org.openfood.sdk.fixture | rg -o 'primaryCpuAbi=[^ ]+')
-            if [[ -n $requested && $primary != "primaryCpuAbi=$requested" ]]; then
-                printf 'Unexpected Android fixture CPU ABI %s\n' "$primary" >&2
-                return 1
-            fi
-            printf 'PASS Kotlin, Java and independent Android AARs (%s)\n' "$primary"
-            return 0
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+entries=$(unzip -Z1 "$apk")
+for abi in x86_64 arm64-v8a; do
+    rg -Fxq "lib/$abi/libopenfood_uniffi.so" <<< "$entries"
+    for provider in off usda; do
+        native="lib/$abi/libopenfood_${provider}_native.so"
+        if [[ $provider_set == "$provider" || $provider_set == both ]]; then
+            rg -Fxq "$native" <<< "$entries"
+        elif rg -Fxq "$native" <<< "$entries"; then
+            printf 'Unexpected native provider in %s APK: %s\n' "$provider_set" "$native" >&2
+            exit 1
         fi
-        if [[ $logs == *"FAIL Android AAR fixture $run"* ]]; then
-            printf '%s\n' "$logs" >&2
-            return 1
-        fi
-        sleep 1
     done
-    printf '%s\n' 'Android AAR consumer timed out.' "$logs" >&2
-    return 1
-}
-
-if [[ -z ${ANDROID_TEST_ABIS:-} ]]; then
-    run_apk ''
+done
+if [[ $build_only == true ]]; then
+    cp -- "$apk" "$output"
+    printf 'Staged Android consumer APK (%s): %s\n' "$provider_set" "$output"
     exit
 fi
-read -r -a abis <<< "$ANDROID_TEST_ABIS"
-for abi in "${abis[@]}"; do
-    run_apk "$abi"
-done
+run_selected_abis

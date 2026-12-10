@@ -6,7 +6,7 @@ import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.net.URI;
-import java.util.List;
+import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.openfood.sdk.ClientConsumerKt;
@@ -20,8 +20,6 @@ import org.openfood.sdk.ProviderCapabilities;
 import org.openfood.sdk.ProviderContext;
 import org.openfood.sdk.ProviderOutcome;
 import org.openfood.sdk.Provenance;
-import org.openfood.sdk.off.OpenFoodFactsProvider;
-import org.openfood.sdk.usda.UsdaProvider;
 
 public final class MainActivity extends Activity {
     private static final String TAG = "OpenFoodM10";
@@ -43,7 +41,7 @@ public final class MainActivity extends Activity {
                 }
                 ClientConsumerKt.main(new String[] {fixture.getAbsolutePath()});
                 javaConsumer();
-                Log.i(TAG, "PASS Kotlin, Java and independent Android AARs " + run);
+                Log.i(TAG, "PASS Kotlin, Java and independent Android AARs " + run + " " + BuildConfig.OPENFOOD_PROVIDER_SET);
             } catch (Throwable failure) {
                 Log.e(TAG, "FAIL Android AAR fixture " + run, failure);
             } finally {
@@ -52,15 +50,40 @@ public final class MainActivity extends Activity {
         }, "OpenFood SDK verification").start();
     }
 
+    private static Class<?> providerClass(String qualifiedName, boolean installed) throws ClassNotFoundException {
+        try {
+            Class<?> provider = Class.forName(qualifiedName);
+            if (!installed) throw new AssertionError("unexpected additional provider dependency");
+            return provider;
+        } catch (ClassNotFoundException missing) {
+            if (installed) throw missing;
+            return null;
+        }
+    }
+
     private static void javaConsumer() throws Exception {
         var client = new JavaOpenFoodClient();
         try {
             URI endpoint = URI.create("https://127.0.0.1:9");
-            new OpenFoodFactsProvider("OpenFood Android fixture/0.1 (contact@example.invalid)",
-                    new OpenFoodFactsProvider.Endpoints(endpoint, endpoint)).register(client);
-            UsdaProvider.withProxy(endpoint.resolve("/fdc/v1")).register(client);
-            if (client.providers().size() != 2) throw new AssertionError("expected both official provider packages");
-            for (String provider : List.of("off", "usda")) {
+            String mode = BuildConfig.OPENFOOD_PROVIDER_SET;
+            var configured = new ArrayList<String>();
+            var off = providerClass("org.openfood.sdk.off.OpenFoodFactsProvider", mode.equals("off") || mode.equals("both"));
+            var usda = providerClass("org.openfood.sdk.usda.UsdaProvider", mode.equals("usda") || mode.equals("both"));
+            if (off != null) {
+                var endpoints = Class.forName(off.getName() + "$Endpoints");
+                var custom = endpoints.getConstructor(URI.class, URI.class).newInstance(endpoint, endpoint);
+                var provider = off.getConstructor(String.class, endpoints)
+                        .newInstance("OpenFood Android fixture/0.1 (contact@example.invalid)", custom);
+                off.getMethod("register", JavaOpenFoodClient.class).invoke(provider, client);
+                configured.add("off");
+            }
+            if (usda != null) {
+                var provider = usda.getMethod("withProxy", URI.class).invoke(null, endpoint.resolve("/fdc/v1"));
+                usda.getMethod("register", JavaOpenFoodClient.class).invoke(provider, client);
+                configured.add("usda");
+            }
+            if (client.providers().size() != configured.size()) throw new AssertionError("unexpected provider registry size");
+            for (String provider : configured) {
                 var result = client.getById(provider, "fixture.invalid").get(5, TimeUnit.SECONDS);
                 if (!(result.getProviderResults().get(0).getOutcome() instanceof ProviderOutcome.Failed failure)
                         || failure.getError().getCode() != ErrorCode.INVALID_REQUEST) {
