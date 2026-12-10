@@ -13,6 +13,11 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 CHECKSUMS = "M12-SHA256SUMS"
 PROVENANCE = "M12-PROVENANCE.json"
+PRODUCTION_PATHS = (
+    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE-APACHE", "LICENSE-MIT",
+    "THIRD_PARTY_NOTICES.txt", "crates", "bindings", "packages",
+    ":(exclude,glob)packages/**/tests/**",
+)
 
 
 def digest(path):
@@ -58,11 +63,21 @@ def label(value):
     return value
 
 
+def check_candidate(candidate, revision):
+    subprocess.run(["git", "merge-base", "--is-ancestor", candidate, revision], cwd=ROOT, check=True)
+    change = subprocess.run(["git", "diff", "--quiet", candidate, revision, "--", *PRODUCTION_PATHS], cwd=ROOT)
+    if change.returncode == 1:
+        raise ValueError("The SDK sources, dependency lock or licenses differ from the accepted candidate")
+    change.check_returncode()
+
+
 def record(args):
     revision = git("rev-parse", "HEAD")
+    if args.revision is not None and args.revision != revision:
+        raise ValueError("The checkout differs from the expected validation revision")
     if git("status", "--porcelain"):
         raise ValueError("Record release evidence from a clean checkout")
-    subprocess.run(["git", "merge-base", "--is-ancestor", args.candidate, revision], cwd=ROOT, check=True)
+    check_candidate(args.candidate, revision)
     for filename in (CHECKSUMS, PROVENANCE):
         if (args.stage / filename).exists() or (args.stage / filename).is_symlink():
             raise ValueError("Use a fresh stage for each evidence record")
@@ -94,6 +109,8 @@ def verify(args):
         expected = getattr(args, field)
         if expected is not None and data.get(field) != expected:
             raise ValueError(f"The recorded {field} differs from the expected {field}")
+    if args.revision is not None and data.get("validation_revision") != args.revision:
+        raise ValueError("The recorded validation revision differs from the expected revision")
     sums = (args.stage / CHECKSUMS).read_bytes()
     if sums != checksum_bytes(actual) or hashlib.sha256(sums).hexdigest() != data.get("checksum_manifest_sha256"):
         raise ValueError("The checksum manifest differs from the captured artifact inventory")
@@ -108,6 +125,7 @@ def main():
         required = name == "record"
         command.add_argument("--stage", type=Path, required=True)
         command.add_argument("--candidate", type=sha, required=required)
+        command.add_argument("--revision", type=sha, help="expected validation checkout commit")
         command.add_argument("--channel", type=label, required=required)
         command.add_argument("--target", type=label, required=required)
         if required:

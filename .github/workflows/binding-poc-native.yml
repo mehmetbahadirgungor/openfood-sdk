@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  M12_CANDIDATE: 85adc3880d69aed30459f9a8ded1c371ebcc4d6a
+  M12_CANDIDATE: 77a7600cec7d1f25d44202164699ccc48d418bbe
   CARGO_INCREMENTAL: '0'
   RUSTUP_TOOLCHAIN: ${{ inputs.suite == 'windows-arm' && '1.96.0-aarch64-pc-windows-msvc' || '1.96.0' }}
 

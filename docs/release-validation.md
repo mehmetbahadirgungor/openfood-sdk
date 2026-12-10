@@ -5,7 +5,26 @@ records the locally verified work for each of the seven SDK ecosystems. The
 [approved checklist](implementation-roadmap.md#release-readiness-checklist-m12)
 governs release acceptance.
 
-## 🧪 Coverage and regression tests
+## 🧪 Python shutdown correction
+
+Production candidate `77a7600cec7d1f25d44202164699ccc48d418bbe` passed the
+affected checks on Linux x86_64. The installed v0.1.0 wheels passed 6,000
+shutdown subprocesses on CPython 3.10.22 and 600 on CPython 3.15.3, with
+zero crashes and hangs. Each runtime passed 37 installed Python tests,
+four offline consumer configurations, five provider ABI tests, compatibility
+fixtures and the blocked native DNS shutdown regression. Python bridge line
+coverage was 533/574 (92.86%) and host SDK statement coverage was 1265/1315
+(96.20%), including both providers. Rust 1.91, Clippy, `cargo audit`,
+`cargo-deny`, and the six wheel checksums, ABI tags, and notices passed.
+The [implementation ledger](../IMPLEMENTATION_STATUS.md#m12-python-shutdown-correction-and-revised-candidate)
+records the commands and scope. Linux ARM64 and the other external gates
+remain pending for this candidate.
+
+## 🧪 Historical coverage and regression tests
+
+The remaining results on this page describe production baseline
+`85adc3880d69aed30459f9a8ded1c371ebcc4d6a`. The Python results above cover the
+affected code on the revised candidate.
 
 | Component | Covered / executable | Coverage | Required |
 | --- | ---: | ---: | ---: |

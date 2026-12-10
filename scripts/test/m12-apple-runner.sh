@@ -25,7 +25,7 @@ else
 fi
 test "$(git rev-parse HEAD)" = "$revision"
 test -z "$(git status --porcelain)"
-candidate=85adc3880d69aed30459f9a8ded1c371ebcc4d6a
+candidate=77a7600cec7d1f25d44202164699ccc48d418bbe
 if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
     git fetch --no-tags --unshallow origin
 fi
@@ -141,5 +141,5 @@ fi
 } > "$stage/toolchains.txt"
 bash scripts/test/m12-apple.sh "$batch" "$stage" 2>&1 | tee "$stage/validation.log"
 xcode=$(xcodebuild -version | sed -n '1p')
-python3 scripts/test/m12-evidence.py record --stage "$stage" --candidate "$candidate" \
+python3 scripts/test/m12-evidence.py record --stage "$stage" --candidate "$candidate" --revision "$revision" \
     --channel "$channel" --target "apple-$batch-$arch" --toolchain "$xcode" --toolchain 'Rust 1.96.0'

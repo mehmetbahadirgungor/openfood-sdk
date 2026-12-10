@@ -1,8 +1,9 @@
 # M12 external platform validation plan
 
-The locally accepted baseline is 85adc3880d69aed30459f9a8ded1c371ebcc4d6a
-on private implementation/mvp. The infrastructure has a separate validation
-revision. Record both full SHAs for each batch. M12 remains open.
+The locally accepted production candidate is `77a7600cec7d1f25d44202164699ccc48d418bbe`
+on `implementation/mvp`. Record the full source and validation SHAs for each
+batch. The earlier hosted attempts used a different production revision.
+External validation of the corrected candidate is pending. M12 remains open.
 
 ## 🧭 Mandatory platform and runtime matrix
 
@@ -66,10 +67,11 @@ toolchain floor distinct from the Dart SDK floor.
    transcript, provenance and any benchmark CSV. Seal and verify the stage.
 
 ~~~sh
-candidate=85adc3880d69aed30459f9a8ded1c371ebcc4d6a
-python3 scripts/test/m12-evidence.py record --candidate "$candidate" --stage "$stage" \
+candidate=77a7600cec7d1f25d44202164699ccc48d418bbe
+revision=$(git rev-parse HEAD)
+python3 scripts/test/m12-evidence.py record --candidate "$candidate" --revision "$revision" --stage "$stage" \
   --channel android --target android-arm64-x64 --toolchain 'NDK 28.2.13676358'
-python3 scripts/test/m12-evidence.py verify --candidate "$candidate" --stage "$stage" \
+python3 scripts/test/m12-evidence.py verify --candidate "$candidate" --revision "$revision" --stage "$stage" \
   --channel android --target android-arm64-x64
 ~~~
 

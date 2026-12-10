@@ -1289,13 +1289,58 @@ lock matched accepted baseline `85adc3880d69aed30459f9a8ded1c371ebcc4d6a`.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48462838410/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Python shutdown correction and revised candidate
+
+The locally accepted production candidate is
+`77a7600cec7d1f25d44202164699ccc48d418bbe` for M12-T01, FR-005,
+NFR-021, and NFR-025–027. The earlier Linux ARM64 attempts and the broad
+Linux evidence above describe the historical production baseline. This
+turn verified the changed Python paths and the shared dependency and
+provenance checks on Linux x86_64.
+
+- The installed historical CPython 3.10.22 wheel failed 26 of 500 repeated
+  diagnostics subprocesses. The GDB trace identified a PyO3 completion
+  worker still in the asyncio socket wakeup when CPython began finalizing.
+  CPython attempted to exit that worker and glibc aborted during unwind.
+  The exit-hook regression also caught a late completion on the old wheel.
+- Python's exit hook closes native admission, cancels pending Tokio
+  operations, and drains the tasks capable of invoking Python. It releases
+  the GIL while joining a separate completion pool before interpreter
+  finalization. The process ownership check prevents a forked child from
+  locking or joining its parent's runtime. A controlled native DNS probe
+  verified that a stalled resolver cannot prevent Python exit after the
+  client is closed. The probe intercepts a reserved `.invalid` name locally.
+- The exact rebuilt wheels passed `test_shutdown.py --stress 6000 --jobs 8`
+  on CPython 3.10.22 and `--stress 600 --jobs 4` on CPython 3.15.3 with zero
+  crashes, hangs, or test failures. The cases cover diagnostics, pending
+  work, explicit cancellation, repeated destruction, a blocked completion
+  wakeup, and fork. `tests/integration/python-shutdown/blocked_resolver.py`
+  passed on both versions after reproducing the exit delay with the
+  preliminary drain implementation.
+- `scripts/test/m12-installed.py python` passed all four offline install
+  configurations, 37 Python tests, and five native provider ABI tests on
+  each version. `bash scripts/test/compatibility.sh python` passed on both.
+  The committed coverage scripts with the `python` selection passed at
+  533/574 Rust bridge lines (92.86%) and 1265/1315 host SDK statements
+  (96.20%), including both provider wrappers. Both thresholds are 80%.
+- The Rust 1.91 locked workspace all-targets and all-features check,
+  strict Python bridge Clippy, and Rust formatting passed. `cargo audit
+  --deny warnings` refreshed the advisory database and passed.
+  `cargo-deny --locked check` passed advisories, bans, licenses, and sources.
+  The four notice copies matched the lockfile. All six wheels verified
+  against their version, platform and ABI tags, license and notice contents,
+  and SHA-256 manifest.
+- The native GitHub workflow and shared Apple entry point pin the revised
+  production SHA. The M12 evidence recorder checks the expected validation
+  revision and rejects a candidate with differing SDK sources, lockfile,
+  or licenses. The six provenance regressions and actionlint passed.
+  Earlier hosted checks remain recorded against their original SHAs.
+
 ## Next eligible work
 
-Linux ARM64 remains blocked on the Python shutdown race. A separately
-authorized SDK correction should drain completion workers before interpreter
-finalization and add a subprocess regression at the minimum supported CPython
-version. Rerun local package and lifecycle checks before requesting another
-hosted attempt. The third dispatch exhausted its authorization.
+The Python shutdown blocker is resolved locally. Linux ARM64 and the other
+external batches remain pending for the corrected candidate and require
+separate authorization. The third dispatch exhausted its authorization.
 The platform and minimum-runtime matrix, physical Android ARM64 and iOS
 devices, Safari, live staging browser CORS and the USDA proxy, final
 multi-architecture artifacts, and independent release review remain open.

@@ -12,13 +12,15 @@ if [[ $# != 2 ]]; then
     exit 2
 fi
 candidate=$2
+revision=${GITHUB_SHA:-$(git rev-parse HEAD)}
 if [[ ! $candidate =~ ^[a-f0-9]{40}$ ]] || ! git merge-base --is-ancestor "$candidate" HEAD; then
     printf '%s\n' 'The accepted candidate must be an ancestor of the validation revision.' >&2
     exit 2
 fi
-if ! git diff --quiet "$candidate" HEAD -- Cargo.toml Cargo.lock rust-toolchain.toml crates bindings \
+if ! git diff --quiet "$candidate" HEAD -- Cargo.toml Cargo.lock rust-toolchain.toml \
+    LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt crates bindings \
     packages ':(exclude,glob)packages/**/tests/**'; then
-    printf '%s\n' 'The SDK sources or dependency lock differ from the accepted candidate.' >&2
+    printf '%s\n' 'The SDK sources, dependency lock or licenses differ from the accepted candidate.' >&2
     exit 1
 fi
 openfood_new_output_directory "$1"
@@ -75,7 +77,7 @@ bash scripts/test/dotnet-packages.sh "$packages/dotnet" 2>&1 | tee "$stage/logs/
 bash scripts/test/compatibility.sh rust dart python javascript jvm dotnet 2>&1 | tee "$stage/logs/compatibility.txt"
 OPENFOOD_BENCH_SWIFT=0 bash scripts/test/release-benchmarks.sh 2>&1 | tee "$stage/logs/benchmark.txt"
 
-"$python" scripts/test/m12-evidence.py record --stage "$stage" --candidate "$candidate" \
+"$python" scripts/test/m12-evidence.py record --stage "$stage" --candidate "$candidate" --revision "$revision" \
     --channel 'GitHub Actions standard' --target "$native_rid" \
     --toolchain "Rust $(rustc --version | cut -d' ' -f2) $native_host" \
     --toolchain "Node $(node --version) $expected_node" \
@@ -83,5 +85,5 @@ OPENFOOD_BENCH_SWIFT=0 bash scripts/test/release-benchmarks.sh 2>&1 | tee "$stag
     --toolchain "Dart $(cut -d' ' -f4 <<< "$dart_version") $dart_abi" \
     --toolchain "JVM 17 Kotlin 2.2.21 $jna_resource" \
     --toolchain "dotnet $("${DOTNET:-dotnet}" --version | tr -d '\r') $native_rid"
-"$python" scripts/test/m12-evidence.py verify --stage "$stage" --candidate "$candidate" \
+"$python" scripts/test/m12-evidence.py verify --stage "$stage" --candidate "$candidate" --revision "$revision" \
     --channel 'GitHub Actions standard' --target "$native_rid"
