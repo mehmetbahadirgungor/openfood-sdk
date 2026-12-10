@@ -62,15 +62,17 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         if: ${{ inputs.suite != 'windows-arm' }}
         with:
-          dotnet-version: '10.0.404'
+          dotnet-version: '10.0.405'
       - name: Install the native Windows ARM64 .NET SDK
         if: ${{ inputs.suite == 'windows-arm' }}
         shell: pwsh
         run: |
           $destination = Join-Path $env:RUNNER_TEMP 'dotnet-arm64'
-          $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
-          Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script
-          & $script -Version 10.0.404 -Architecture arm64 -InstallDir $destination -NoPath
+          $zip = Join-Path $env:RUNNER_TEMP 'dotnet-sdk-10.0.405-win-arm64.zip'
+          Invoke-WebRequest 'https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-arm64.zip' -OutFile $zip
+          $expected = 'a96be4113967276934d3824b673339ed64eb1ec5420b101540453b7d47a235597885541de1cd0aba92d6b7ddb287d98681dbc9fa017cf431a66ec7dd20e6b8be'
+          if ((Get-FileHash $zip -Algorithm SHA512).Hash -ne $expected) { throw 'Unexpected .NET SDK checksum' }
+          Expand-Archive -Path $zip -DestinationPath $destination
           "$destination" >> $env:GITHUB_PATH
           "DOTNET_ROOT=$destination" >> $env:GITHUB_ENV
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
