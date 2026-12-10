@@ -38,7 +38,7 @@ jobs:
       - name: Install Rust, TypeScript, wasm-bindgen, and JVM packaging tools
         shell: bash
         run: |
-          rustup toolchain install 1.96.0 --profile minimal --component rustfmt clippy
+          rustup toolchain install 1.96.0 --profile minimal --component rustfmt,clippy
           rustup default 1.96.0
           rustc --version | grep -F "1.96.0"
           rustup target add --toolchain 1.96.0 wasm32-unknown-unknown

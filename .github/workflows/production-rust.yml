@@ -39,7 +39,7 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.96.0 --profile minimal --component rustfmt clippy
+          rustup toolchain install 1.96.0 --profile minimal --component rustfmt,clippy
           rustup default 1.96.0
           rustc --version | grep -F "1.96.0"
           if [[ "${{ runner.os }}" == Linux ]]; then

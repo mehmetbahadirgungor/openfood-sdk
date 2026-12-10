@@ -5,7 +5,7 @@ set -euo pipefail
 : "${GITHUB_ENV:?Use this tool bootstrap on the selected standard GitHub runner.}"
 : "${RUSTUP_TOOLCHAIN:?Select the pinned release target toolchain.}"
 
-rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt clippy
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
 rustup target add --toolchain "$RUSTUP_TOOLCHAIN" wasm32-unknown-unknown
 cargo install --locked --version 0.2.130 wasm-bindgen-cli --bin wasm-bindgen
 
