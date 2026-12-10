@@ -1224,11 +1224,78 @@ lock matched accepted baseline `85adc3880d69aed30459f9a8ded1c371ebcc4d6a`.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48455152772/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Linux ARM64 external validation, attempt 3
+
+**Failed in the installed Python diagnostics fixture on December 10, 2026.**
+[Run 48462838410](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48462838410)
+used `binding-poc-native.yml`, `implementation/mvp`, `suite=dart`,
+`ubuntu-24.04-arm`, and a 35-minute timeout at validation revision
+`14e80dfe1d84fb5d824e13f9b23a4269225e6a11`. The SDK sources and dependency
+lock matched accepted baseline `85adc3880d69aed30459f9a8ded1c371ebcc4d6a`.
+
+- Commits `9027e88` and `14e80df` create missing output parents and reject
+  existing stages. The native, Apple, Android, browser, packaging, and
+  evidence paths were reviewed. The Dart archive registry, browser staging,
+  compatibility runner, and benchmarks resolve dependencies in temporary
+  consumers. Previously Dart 3.10 rewrote the SDK's development lockfile
+  and prevented evidence sealing. Flutter Android fetches missing
+  dependencies while enforcing its checked-in lockfile.
+- The stage regression covered missing and existing parents, existing
+  stages, and paths containing spaces. Native platform mapping, four
+  evidence tests, two browser settings tests, cold-cache browser staging,
+  and the cold-cache Android ARM64 APK build passed. Bash syntax checks,
+  actionlint 1.7.12, manual-trigger and timeout checks, `git diff --check`,
+  and Gitleaks passed. Independent review reproduced the Dart lockfile
+  and cold-cache failures.
+- A fresh Ubuntu 24.04 x86_64 clone at the dispatched revision began
+  without an SDK build directory, untracked files, or project artifacts.
+  `m12-standard-tools.sh` and the full `m12-native.sh` passed at the pinned
+  runtime versions. All six installed consumer suites, Rust 1.91 checks,
+  six compatibility paths, benchmarks, 30 release files, and SHA-256 and
+  provenance checks for 40 staged files passed. The bare image initially
+  lacked `jq`. The completed cold run included `jq` and GNU `time`, both
+  listed for the GitHub ARM64 image. The validation checkout stayed clean.
+  [GitHub runner image inventory](https://github.com/actions/runner-images/blob/ubuntu24-arm64/20261207.207/images/ubuntu/Ubuntu2404-Arm64-Readme.md)
+- The fixes and prior ledger commit `993c080` were fast-forwarded together.
+  `git ls-remote` and local tracking verified the exact revision. Before
+  dispatch the GitHub billing dashboard confirmed sufficient included
+  compute and artifact storage and the account-level USD 0 Actions
+  budget showed **Usage blocked**. The workflow was manual-only with a
+  one-day evidence retention period. The Intel macOS job was skipped.
+- Hosted toolchain setup, Rust MSRV and archive consumers, four Dart
+  archive configurations and standalone AOT, three Python ARM64 wheel
+  builds, and four Python install configurations passed. The full Python
+  suite ran 36 tests. The diagnostics subprocess in
+  `test_diagnostics_respect_each_clients_level_and_redact_request_values`
+  aborted with `SIGABRT`, leaving 35 passing tests and one error.
+  JavaScript, JVM, NuGet, cross-SDK compatibility, and benchmarks were
+  never reached.
+- The same subprocess from the installed x86_64 wheel on CPython 3.10.22
+  failed 63 times in 1,200 local runs. A native stack captured in GDB
+  traced the abort from a Tokio worker through PyO3's `set_result` and
+  `call_soon_threadsafe`, the asyncio socket wakeup, and CPython's
+  `PyEval_RestoreThread`. The worker attempted to reacquire the GIL during
+  interpreter finalization. CPython exited the worker through `pthread_exit`
+  and glibc aborted during unwind. This shutdown race reproduces locally
+  and blocks release validation.
+  [CPython 3.10 finalization behavior](https://docs.python.org/3.10/c-api/init.html#c.PyEval_RestoreThread)
+- Evidence upload was skipped and GitHub listed zero artifacts. GitHub
+  run metadata, diagnostic logs and the local reproducers were retained
+  and their SHA-256 checks passed. Hosted package checksums and provenance
+  remain unverified. GitHub recorded 9 minutes 25 seconds of ARM64 job time
+  and 9 minutes 32 seconds for the full run. The job corresponds to 10
+  rounded minutes and an estimated USD 0.05 of included compute at the
+  standard rate. The timing API reported zero billable duration.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48462838410/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
-Linux ARM64 remains blocked on stage creation. A follow-up should create the
-parent while preserving rejection of an existing stage and exercise both
-cases from a clean checkout before any separately authorized dispatch.
+Linux ARM64 remains blocked on the Python shutdown race. A separately
+authorized SDK correction should drain completion workers before interpreter
+finalization and add a subprocess regression at the minimum supported CPython
+version. Rerun local package and lifecycle checks before requesting another
+hosted attempt. The third dispatch exhausted its authorization.
 The platform and minimum-runtime matrix, physical Android ARM64 and iOS
 devices, Safari, live staging browser CORS and the USDA proxy, final
 multi-architecture artifacts, and independent release review remain open.
