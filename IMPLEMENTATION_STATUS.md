@@ -1149,18 +1149,51 @@ rates support a modeled ceiling of USD 7.530 in GitHub included compute and
 480 free Codemagic M2 minutes with one capped retry per batch. The account's
 exact GitHub balance still needs verification with its owner before dispatch.
 
+### M12 Linux ARM64 external validation, attempt 1
+
+**Failed during toolchain setup on December 10, 2026.** The authenticated
+GitHub billing dashboard confirmed sufficient included compute and Actions
+storage and the account-level USD 0 Actions budget showed **Usage blocked**.
+The remote ref and registered manual workflow matched the approved batch.
+[Run 48452887514](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48452887514)
+used `binding-poc-native.yml`, `implementation/mvp`, `suite=dart`,
+`ubuntu-24.04-arm`, and a 35-minute job timeout. The workflow ran at
+`dc96e0b2a3258445aa708a24259d9506eb2f1366`, descended from the accepted
+production baseline `85adc3880d69aed30459f9a8ded1c371ebcc4d6a`.
+
+- Checkout, revision and runner checks, and Node 22.0.0, CPython 3.10.22,
+  .NET SDK 10.0.405, Java 17.0.19 and Dart 3.10.0 setup passed. The Intel
+  macOS job was skipped.
+- `scripts/test/m12-standard-tools.sh` passed `--component rustfmt clippy`
+  to `rustup toolchain install`. Rustup parsed `clippy` as another toolchain
+  argument and exited 1. The unchanged command reproduced the same error
+  locally. `rustup toolchain install 1.96.0 --profile minimal --component
+  rustfmt,clippy --no-self-update` passed locally and both Clippy and rustfmt
+  reported versions with Rust 1.96.0. The bootstrap correction is pending.
+- Package consumer tests, semantic compatibility, benchmarks and evidence
+  upload were skipped. GitHub listed zero artifacts, so no package checksum
+  or provenance manifest was available. The downloaded diagnostic logs and
+  run metadata were checked against a local SHA-256 manifest.
+- GitHub recorded 1 minute 22 seconds on the ARM64 runner and 1 minute
+  31 seconds for the full run. Under published rounding, the runner time
+  corresponds to 2 minutes and an estimated USD 0.01 of included compute.
+  The run timing API returned no nonzero billable duration for the job.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48452887514/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
-The next M12 gate is external platform validation after maintainer approval
-of the validation revision, push, and each bounded provider batch. It includes the non-Linux
-OS, architecture and minimum-runtime matrix, physical Android ARM64 and iOS
-devices, Safari, live staging browser CORS and the USDA proxy, final
-multi-architecture artifacts, and an independent final release review.
+Correct the standard runner bootstrap before a separately authorized Linux
+ARM64 retry at a new validation revision. The platform and minimum-runtime
+matrix, physical Android ARM64 and iOS devices, Safari, live staging browser
+CORS and the USDA proxy, final multi-architecture artifacts, and independent
+release review remain open.
 M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
 
-This run has consumed zero hosted CI minutes. The bounded native provider
-checks are recorded under M04. Current hosted allowances must be rechecked
-immediately before any dispatch. Resume by inspecting Git status and history
-and reading `AGENTS.md` and this ledger.
+Local preparation consumed zero hosted CI minutes. External Linux ARM64
+runner usage is recorded above. The bounded native provider checks are
+recorded under M04. Recheck hosted allowances immediately before any
+dispatch. Resume by inspecting Git status and history and reading
+`AGENTS.md` and this ledger.
