@@ -1,0 +1,10 @@
+{
+  "offProductBase": "https://off-staging.example.invalid",
+  "offSearchBase": "https://off-staging.example.invalid",
+  "usdaProxyBase": "https://consumer-proxy.example.invalid/fdc/v1",
+  "offBarcode": "00036000291452",
+  "usdaFoodId": "90001",
+  "offQuery": "oats",
+  "usdaQuery": "oats",
+  "offAppId": "OpenFood candidate staging (maintainer contact)"
+}

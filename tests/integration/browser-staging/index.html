@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>OpenFood M12 browser staging check</title>
+<script type="importmap">
+{
+  "imports": {
+    "openfood/browser": "./node_modules/openfood/browser.mjs"
+  }
+}
+</script>
+<script type="module" src="./start.mjs"></script>
+<h1>OpenFood M12 browser staging check</h1>
+<button id="run">Run bounded staging checks</button>
+<p id="js" role="status">JavaScript checks pending</p>
+<p id="dart" role="status">Dart checks pending</p>
+</html>
