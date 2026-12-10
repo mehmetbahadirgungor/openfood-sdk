@@ -213,11 +213,17 @@ asyncio.run(main())
 PY
 
 # 4d. Dart (FRB)
-(
-    cd "$root/packages/dart/openfood"
-    dart pub get --offline >/dev/null
-)
-cat > "$work/dart_bench.dart" <<'DART'
+mkdir -- "$work/dart"
+dart_package=$(openfood_native_path "$root/packages/dart/openfood")
+cat > "$work/dart/pubspec.yaml" <<YAML
+name: openfood_release_benchmark
+publish_to: none
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  openfood: {path: "$dart_package"}
+YAML
+cat > "$work/dart/bench.dart" <<'DART'
 import 'dart:io';
 import 'package:openfood/openfood.dart';
 
@@ -257,8 +263,11 @@ Future<void> main(List<String> args) async {
   exit(0);
 }
 DART
-dart --packages="$root/packages/dart/openfood/.dart_tool/package_config.json" \
-    run "$work/dart_bench.dart" "$target/release/${lib_prefix}openfood_dart_bridge.$lib_suffix"
+(
+    cd "$work/dart"
+    "${DART:-dart}" pub get >/dev/null
+    "${DART:-dart}" run bench.dart "$target/release/${lib_prefix}openfood_dart_bridge.$lib_suffix"
+)
 
 # 4e. Swift (UniFFI)
 if [[ $swift_bench == 1 ]]; then

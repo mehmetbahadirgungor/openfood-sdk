@@ -92,10 +92,6 @@ run_rust() {
 run_dart() {
     local dart=${DART:-dart} consumer package_root
     package_root=$(openfood_native_path "$root/packages/dart")
-    (
-        cd "$root/packages/dart/openfood"
-        "$dart" pub get --offline >/dev/null
-    )
     consumer="$work/dart"
     mkdir -p "$consumer"
     mkdir -p "$consumer/tests/fixtures/common"
@@ -119,7 +115,7 @@ dependency_overrides:
 YAML
     (
         cd "$consumer"
-        "$dart" pub get --offline >/dev/null
+        "$dart" pub get >/dev/null
         OPENFOOD_DART_LIBRARY=$(openfood_native_path "$debug_dir/${lib_prefix}openfood_dart_bridge.$lib_suffix") \
         OPENFOOD_OFF_LIBRARY=$(openfood_native_path "$off_lib") \
         OPENFOOD_USDA_LIBRARY=$(openfood_native_path "$usda_lib") \

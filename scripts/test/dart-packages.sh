@@ -34,7 +34,7 @@ cleanup() {
     rm -rf -- "$work"
 }
 trap cleanup EXIT
-mkdir -p "$work/archives" "$work/tools"
+mkdir -p "$work/archives" "$work/tools" "$work/runtime"
 ln -s "$(command -v chmod)" "$work/tools/chmod"
 cat > "$work/sdk.dart" <<'DART'
 import 'dart:io';
@@ -65,13 +65,22 @@ for name in openfood openfood_off openfood_usda; do
     tar -xzf "$work/archives/$name.tar.gz" -C "$stage"
 done
 
+# Resolve runtime dependencies for this Dart version without changing the SDK's development lockfile.
+cat > "$work/runtime/pubspec.yaml" <<'YAML'
+name: openfood_registry_dependencies
+publish_to: none
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  openfood: {path: ../staging/openfood}
+YAML
 (
-    cd "$root/packages/dart/openfood"
-    "$dart_vm" pub get --offline
+    cd "$work/runtime"
+    "$dart_vm" pub get
     "$dart_vm" pub deps --json > "$work/graph.json"
 )
 "$python" "$root/tests/integration/dart-packages/registry.py" "$work" \
-    "$root/packages/dart/openfood/.dart_tool/package_config.json" "$work/graph.json" \
+    "$work/runtime/.dart_tool/package_config.json" "$work/graph.json" \
     "$work/port" > "$work/registry.log" 2>&1 &
 registry_pid=$!
 for _ in {1..100}; do

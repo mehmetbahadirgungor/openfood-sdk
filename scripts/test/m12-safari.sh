@@ -62,8 +62,6 @@ YAML
 cp -- "$root/tests/integration/dart-packages/web.dart" "$work/dart/main.dart"
 cp -- "$root/packages/dart/openfood/test/browser/index.html" "$work/dart/site/"
 cp -- "$root/tests/integration/dart-packages/web_start.mjs" "$work/dart/site/start.mjs"
-# Warm the existing SDK dependency cache, then install the unpacked archives offline.
-(cd -- "$root/packages/dart/openfood" && "$dart" pub get)
 (
     cd -- "$work/dart"
     export PATH="$work/bin:/usr/bin:/bin"
@@ -73,7 +71,7 @@ cp -- "$root/tests/integration/dart-packages/web_start.mjs" "$work/dart/site/sta
             exit 1
         fi
     done
-    "$dart" pub get --offline
+    "$dart" pub get
     "$dart" compile js -O0 -o site/main.dart.js main.dart
 )
 python3 "$runner" "$work/dart/site" "$driver" 'PASS independent OFF and USDA Dart Web archives' safari

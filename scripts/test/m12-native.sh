@@ -55,7 +55,6 @@ grep -Eq "Architecture:[[:space:]]+$native_arch[[:space:]]*$" <<< "$dotnet_info"
 dart_version=$("${DART:-dart}" --version 2>&1)
 grep -Fq "on \"$dart_abi\"" <<< "$dart_version"
 
-(cd packages/dart/openfood && "${DART:-dart}" pub get)
 msrv="1.91.0-$native_host"
 rustup toolchain install "$msrv" --profile minimal
 cargo "+$msrv" check --locked --workspace --all-targets --all-features 2>&1 | tee "$stage/logs/rust-msrv.txt"

@@ -29,7 +29,6 @@ case "$batch" in
         bash scripts/package/javascript.sh "$stage/javascript"
         "${PYTHON:-python3}" scripts/test/m12-installed.py javascript "$stage/javascript"
         bash scripts/package/dart.sh --web "$stage/dart"
-        (cd packages/dart/openfood && "${DART:-dart}" pub get)
         bash scripts/test/dart-packages.sh --archives "$stage/dart"
 
         bash scripts/test/compatibility.sh
