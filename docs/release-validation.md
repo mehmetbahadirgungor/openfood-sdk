@@ -231,6 +231,10 @@ remain open.
 
 ## ⏳ Remaining release gates
 
+The [M12 external validation plan](m12-platform-validation.md) maps the
+outstanding requirements to hosts, prepared workflows and physical-device
+procedures. It records validation readiness separately from runtime results.
+
 | Gate | Evidence still required |
 | --- | --- |
 | Platforms and devices | Full non-Linux OS, architecture and minimum-runtime matrix (Windows, macOS, iOS, Android AAR), and production Flutter artifacts running on physical Android ARM64 and iOS devices. Android emulator results and Linux packages/examples are recorded in the ledger. |

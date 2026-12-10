@@ -1,0 +1,305 @@
+# M12 external platform validation plan
+
+The locally accepted baseline is 85adc3880d69aed30459f9a8ded1c371ebcc4d6a
+on private implementation/mvp. The infrastructure has a separate validation
+revision. Record both full SHAs for each batch. M12 remains open.
+
+## 🧭 Mandatory platform and runtime matrix
+
+NFR-019 requires Linux, Windows, macOS, Android, iOS and Web. The release must
+validate all seven SDKs, compatible independently installed OFF and USDA
+packages, and platform restrictions. The approved specifications defer exact
+per-ecosystem OS and browser floors to release validation. The table includes
+the production paths and desktop architecture candidates from the binding
+PoC. Historical PoC passes establish feasibility. Confirm final support
+and unresolved floors with the maintainer. Test declared minimums separately
+from newer runners.
+[MVP scope](mvp-scope.md) · [NFR-019](non-functional-requirements.md) ·
+[PoC platform table](binding-packaging-poc.md#-platform-coverage) ·
+[M12 checklist](implementation-roadmap.md#release-readiness-checklist-m12)
+
+| Target | SDKs and required evidence | Minimum or validation boundary | Venue and remaining work |
+| --- | --- | --- | --- |
+| Linux x86_64 GNU | All seven SDKs, including Swift on Linux. Native consumers, packaged providers, shared fixtures, benchmarks and integrity. | Rust 1.91, Dart 3.10, CPython 3.10, Node 22, Swift tools 6.0, Java 17, .NET 10. Python wheel tags declare glibc 2.34. Other native library OS/ABI floors need confirmation. | Reuse accepted Linux results. Test outstanding minimum runtimes in a matching local rootfs. A manylinux tag check does not establish runtime execution at that glibc version. |
+| Linux ARM64 GNU | Rust, Dart, Python, Node, JVM and .NET native ARM64 consumers. Swift Linux ARM64 needs a final support decision. | Same offered SDK floors. PyPI Linux ARM64 wheel policy is manylinux_2_34_aarch64. Assert ARM64 in the language process and library. | Standard Ubuntu ARM runner. Ubuntu 24.04 is newer than the wheel's glibc floor. Run matching floor on ARM64 separately. |
+| Windows x64 MSVC | Rust, Dart, Python, Node, JVM and .NET. Inspect the package's PE machine and RID and load the installed DLL. | Same language floors where offered. Oldest supported Windows build and desktop/server policy are open. | Standard Windows Server 2025. Add matching consumer OS/floor evidence. |
+| Windows ARM64 MSVC | Same six SDKs with real ARM64 language processes and DLLs. | Python declares 3.10. An official native Windows ARM64 3.10.11 installer was unavailable at the checked URL. 3.11.9 is a runnable diagnostic target, and 3.10 ARM64 stays open. Verify native JDK/JNA availability. | Standard Windows 11 ARM64. Translated x64 runs count toward x64 diagnostics. |
+| macOS ARM64 | All seven native SDK paths, including SwiftPM XCFramework, installed providers and independent benchmarks. | macOS 13 for SwiftPM, Swift tools 6.0. Other native artifacts need a floor assessment. | Codemagic M2 with Xcode 26.6 and macOS 26.5.1. Separate macOS 13 runtime requires a matching host. |
+| macOS x86_64 | Native Intel clean consumers and benchmarks. Verify the Intel Swift slice and native providers. | macOS 13 for SwiftPM. Check language and linked native floors. | Standard macOS Intel GitHub runner or existing maintainer-owned Intel Mac. Rosetta is a diagnostic. |
+| Android ARM64 and x86_64 | Rust platform runtime, installed Kotlin/Java AARs, production Flutter app and physical ARM64 execution. Record core-only, OFF-only, USDA-only and combined Maven consumers. | AAR and NDK API 24. Test API 24 and a current runtime, ZIP and native ELF alignment, and actual 16 KiB page sizes where applicable. | Local Linux builds, x86_64 emulator and a USB ARM64 device. Existing translated emulator evidence is historical. Physical execution, minimum API and independent Dart mobile providers remain open. |
+| iOS ARM64 physical and ARM64/x86_64 simulator slices | Swift installed package and packaged Flutter app, owned signing, native ARM64 physical installation and simulator execution. | iOS 16 for SwiftPM. Flutter example requires Flutter 3.47 and Dart 3.13. Confirm the Flutter Runner's effective deployment target. | Codemagic ARM64 simulator plus the available iPhone 15 Pro on an authorized Mac. The phone debuted with iOS 17, so an iOS 16 device or compatible simulator is needed for the floor. |
+| Browser WASM | JavaScript/TypeScript and Dart/Flutter. Installed core and provider modules, callbacks, cancellation, isolated context, CORS, CSP, MIME and live staging. | Use the released module, WebAssembly and worker capabilities under the required headers. Numerical browser minimums remain to be decided. | Reuse Chromium and Firefox offline evidence. Prepare desktop Safari on Codemagic and real staging on Chromium, Firefox and Safari. Record iOS Safari separately on the phone. |
+
+Keep minimum consumer versions separate from pinned build tools. The Rust
+builder is 1.96 and MSRV is 1.91. Xcode 26.6 provides Swift 6.3 and is not a
+test of the Swift 6.0 manifest floor. Android uses Java 17 tooling even where
+its AAR targets API 24. Existing Flutter staging contains an application
+toolchain floor distinct from the Dart SDK floor.
+[Cargo manifest](../Cargo.toml) · [Dart manifest](../packages/dart/openfood/pubspec.yaml) ·
+[Flutter manifest](../examples/flutter/pubspec.yaml) · [Python manifest](../packages/python/openfood/pyproject.toml) ·
+[npm manifest](../packages/javascript/openfood/package.json) · [Swift manifest](../packages/swift/openfood/Package.swift) ·
+[JVM packager](../scripts/package/jvm.sh) · [.NET manifest](../packages/dotnet/OpenFood/OpenFood.csproj) ·
+[iPhone 15 Pro launch OS](https://www.apple.com/newsroom/2023/09/apple-unveils-iphone-15-pro-and-iphone-15-pro-max/)
+
+## 🔎 Existing evidence and gaps
+
+| M12 requirement | Existing evidence or entry points | Remaining evidence |
+| --- | --- | --- |
+| Installed SDKs, custom callbacks, independent providers and ABI | Accepted Linux archives and clean consumer suites. production-sdks.yml runs JVM bridge tests and its non-Linux Python job uses raw provider libraries. Prepared native runner exercises actual packages and records process architecture. | Native host outputs for every selected row. Retest from final combined packages, including absent provider packages in single-provider configurations. Record minimum OS/ABI and runtime results separately. |
+| Cross-language semantics | scripts/test/compatibility.sh, tests/compatibility/expected.json and the ephemeral HTTPS fixture. JavaScript and Dart browser fixtures cover deterministic provider behavior. | Capture shared fixture results on external hosts plus installed smoke tests. A source-linked compatibility run cannot establish full installed fixture parity. Exercise mobile language API/ABI and fixture checks in addition to the Pantry app. |
+| Safety and quality | Accepted Linux production coverage including real Rust Wasm, Rust 1.91, Clippy, dependency checks, FFI, Miri, fuzzing and Gitleaks. production-rust.yml contains manual native/MSRV/security/Miri jobs. | Apply relevant non-Linux native and MSRV checks. Refresh dependencies and review redacted logs, privacy, security and current license terms near release. Avoid duplicating the accepted comprehensive Linux pass. |
+| Device builds and execution | scripts/package/jvm.sh --android, scripts/test/jvm-android.sh and scripts/test/flutter-android-release.sh. New Android stage separates package assembly from ADB. Apple scripts use the prebuilt Flutter SDK and Swift XCFramework. | Execute both physical device requirements and the floor, ABI and page-size checks. Source-built, translated emulator and SDK simulator evidence do not satisfy physical execution. |
+| Browser deployment | scripts/test/javascript-browser.sh and scripts/test/dart-packages.sh --web, accepted Linux coverage and prepared real Safari fixture. A static live check now consumes both packaged Web SDKs. | Safari results, final browser versions, installed Flutter Web in Safari if applicable, staging OFF/USDA CORS on both Web SDKs and denial from a second origin. |
+| Benchmarks | The accepted Linux workloads in scripts/test/release-core-benchmark.sh and scripts/test/release-benchmarks.sh. Prepared host paths capture available platform baselines. | Each supported platform needs comparable release timings, p50/p95/p99, throughput, RSS/CPU, package size, cache scenarios, FFI overhead and controlled HTTPS input. Account for missing mobile, Safari and binding counters explicitly. Only repeated comparable runs support a performance regression decision. |
+| Artifact integrity and provenance | The Linux release verifier checked 33 staged files and all six Cargo archives. Notices and representative private paths passed. The new evidence helper records immutable revisions and exact payload inventory. | Final multi-platform archives, cross-location checksum verification, inspection of tags/RIDs and license bytes, and post-assembly installed consumers. Practical signing procedure and final independent review and maintainer readiness approval remain open. |
+
+[Current release evidence](release-validation.md) · [Approved quality and distribution gates](testing-ci-cd-design.md)
+
+## 📦 Assembly and evidence
+
+1. Build from a clean checkout of the approved validation SHA with the accepted
+   baseline in Git history. Keep intermediates, credentials and device signing
+   identities outside the evidence stage. Record actual runtime, architecture,
+   toolchain versions, test commands and test scope.
+2. Verify the copied final archives in fresh consumers with Rust absent from
+   PATH for non-Rust SDKs. Stage the exact consumed archive or APK, test
+   transcript, provenance and any benchmark CSV. Seal and verify the stage.
+
+~~~sh
+candidate=85adc3880d69aed30459f9a8ded1c371ebcc4d6a
+python3 scripts/test/m12-evidence.py record --candidate "$candidate" --stage "$stage" \
+  --channel android --target android-arm64-x64 --toolchain 'NDK 28.2.13676358'
+python3 scripts/test/m12-evidence.py verify --candidate "$candidate" --stage "$stage" \
+  --channel android --target android-arm64-x64
+~~~
+
+3. Check manifests again after retrieval. Retain both SHAs, a trusted runner
+   run ID or local build/device record, and a separately stored digest of the
+   evidence manifest. Private GitHub attestations require Enterprise Cloud.
+   These manifests record integrity and build provenance without a service.
+   Use an existing maintainer signing identity to sign both manifests offline
+   if independent cryptographic authentication is required.
+   [Private artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)
+4. Assemble from one validation revision and version. Preserve each checked
+   CPython wheel tag, six Cargo archives, the SwiftPM universal XCFramework
+   and both Android AAR ABIs/POMs. Inspect Apple slices with lipo/vtool.
+   Merge the existing per-platform native inputs as follows.
+
+| Packager | Verified binary input layout |
+| --- | --- |
+| Dart Pub | OPENFOOD_DART_NATIVES_DIR has one subdirectory per Pub package containing the children of lib/src/native. Retain the validated --web assets. |
+| npm | OPENFOOD_JS_NATIVES_DIR has one subdirectory per package containing the children of package/native. Retain Web exports and Wasm. |
+| Maven JVM | OPENFOOD_JVM_NATIVES_DIR has one subdirectory per package containing the original JNA resource directories from the JAR. Keep POM, sources and Javadoc. Android coordinates remain separate. |
+| NuGet | OPENFOOD_DOTNET_NATIVES_DIR uses package-ID directories with each validated RID/native tree. Keep RID validation and portable PDB checks enabled. |
+
+Run the combined archive consumers on each intended platform and record the
+new checksum manifest. The existing Linux verifier expects a Linux-only
+layout with one wheel per SDK. Use its existing layout there and preserve
+all multi-platform contributions in the separate evidence inventory.
+
+## 📱 Physical devices
+
+Android preparation uses the current SDK, Android build tools 36.0.0, NDK
+28.2.13676358, Gradle 9.5, AGP 9.3.1 and Kotlin 2.2.21. Set the Java/Kotlin
+and dependency tool variables documented by scripts/test/jvm-android.sh.
+Run scripts/test/m12-android-stage.sh locally. It stages AARs and POMs, four
+separate JVM consumer APKs and the production Flutter release-mode Pantry APK.
+Use the same script with --verify to check APK signatures, 16 KiB ZIP and ELF
+segment alignment, package metadata and bundled notice contents.
+The fixtures use local development/debug signing. Keep the private key
+local and use the same identity for reinstalling a staged fixture.
+[ZIP alignment](https://developer.android.com/tools/zipalign) ·
+[Android page sizes](https://developer.android.com/guide/practices/page-sizes)
+
+No device was listed by ADB during preparation. Connect an authorized
+physical ARM64 device over USB. Record model, OS/build, API, primary ABI,
+kernel architecture and adb shell getconf PAGE_SIZE. Keep the serial out
+of shared evidence. Verify the retained stage before installing.
+
+~~~sh
+export ANDROID_TEST_ABIS=arm64-v8a
+for provider in core off usda both; do
+  OPENFOOD_ANDROID_PROVIDERS=$provider bash scripts/test/jvm-android.sh \
+    --run-only "$stage/consumers/jvm-$provider.apk"
+done
+~~~
+
+Use x86_64 on a native x86_64 emulator and record that separately. Install
+the staged Pantry APK and search for oats, confirm Rolled oats and Steel-cut
+oats on the next page, retrieve PAN-001 and cancel a pending request. Save the
+installed APK digest and each result. Repeat the ABI/runtime gate at API 24.
+[Pantry installation and interaction procedure](../examples/flutter/README.md)
+
+For iOS, confirm access to a Mac with compatible Xcode, the USB-paired
+iPhone 15 Pro with Developer Mode, a unique test bundle ID and a local
+development signing identity/provisioning profile for that device. Use
+existing provisioning or eligible Xcode Personal Team signing without
+buying membership. Sign the prebuilt SDK Release app locally when
+authorized. Verify Mach-O architecture, deployment target, installed signed
+app digest and entitlements. Execute the same Pantry interactions and retain
+signing and device identifiers privately. Record the separately executed
+iOS 16 floor and simulator slices. [Apple validation and signing](m12-apple-validation.md)
+
+## 🌐 Live browser staging
+
+Build the static check from the verified same-version Dart and npm archives.
+It installs npm packages offline and compiles a new Dart consumer from the
+extracted archive manifests.
+
+~~~sh
+bash scripts/test/m12-browser-staging.sh "$dart_archives" "$npm_archives" "$site"
+cp "$site/staging-settings.example.json" "$site/staging-settings.json"
+~~~
+
+Use an existing authorized or disposable HTTPS origin. Replace only the
+public endpoint and fixture values. Require a consumer-operated USDA proxy.
+Keep its key server-side, forward only bounded FDC reads with an exact origin
+allowlist, and prevent key disclosure in URLs, logs, redirect targets,
+responses, bundle contents or evidence. The SDK has no mandatory centralized
+proxy. [USDA API key policy](https://fdc.nal.usda.gov/api-guide/)
+
+For OFF, use the official staging environment with the published application
+identification policy. A browser cannot reliably supply the required
+User-Agent and the official staging endpoint can require Basic auth. If
+necessary the maintainer-operated staging relay supplies authentication and
+identification only upstream. Dart's browser wrapper does not set the
+request User-Agent. Never paste staging authentication into the web page or
+fall back to production. Keep the direct endpoint open if staging policy or
+CORS prevents using it. [OFF staging and rate limits](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/)
+
+Serve .wasm as application/wasm and modules as JavaScript. Use a restrictive
+CSP with the emitted import-map hash, self scripts, wasm-unsafe-eval and
+connect-src restricted to the authorized endpoints. Use COOP same-origin
+and COEP require-corp for the Dart/Flutter isolation path. Allow only
+necessary worker sources and require explicit CORS/CORP for off-origin
+assets. Verify preflight and actual requests.
+
+In Chromium, Firefox and Safari, record version and OS and click Run once.
+Require lookup and search for both providers in both SDKs. The page sends
+one lookup and one search per provider and SDK with a timeout and zero
+retries. Allow at least one minute between browser runs. Stop on 401, 403,
+429 or unexpected traffic. Repeat on a second controlled origin excluded
+from the allowlist, and require browser refusal and absent permissive CORS.
+Keep sanitized statuses, policy headers and result markers. Do not retain
+a raw HAR. Record iOS Safari separately and repeat at the approved floors.
+
+## 💰 Zero-spend batches
+
+Pricing and image availability checked December 9, 2026. The GitHub repo is
+private and standard runners draw from the account's included compute value.
+Official rates are USD 0.005/min for Linux ARM64, USD 0.010/min for either
+Windows architecture and USD 0.062/min for macOS Intel. GitHub rounds
+each job up to a whole minute. The included USD value is shared with other
+eligible compute. The user-supplied approximately USD 13.89 is provisional.
+The read-only account usage endpoint returned HTTP 404 and reported that
+the current credential lacks the required user scope. Verify the remaining
+included compute and Actions artifact storage in the owner's billing view
+and verify the USD 0 paid Actions budget and hard usage block before each
+dispatch. Preserve headroom for other workloads. [Official runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) ·
+[Runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing) ·
+[Included usage](https://docs.github.com/en/billing/reference/product-usage-included) ·
+[Budget controls](https://docs.github.com/en/billing/how-tos/set-up-budgets) ·
+[Account usage API permissions](https://docs.github.com/en/rest/billing/usage#get-billing-usage-summary-for-a-user)
+
+| Provider and manual batch | Runner and target | Planning estimate | First attempt cap | Cap with one retry |
+| --- | --- | ---: | ---: | ---: |
+| GitHub suite dart | ubuntu-24.04-arm | 22–32 min / USD 0.110–0.160 included | 35 min / USD 0.175 | 70 min / USD 0.350 |
+| GitHub suite windows-jvm | windows-2025, Windows x64 | 26–38 min / USD 0.260–0.380 included | 40 min / USD 0.400 | 80 min / USD 0.800 |
+| GitHub suite windows-arm | windows-11-arm | 28–39 min / USD 0.280–0.390 included | 40 min / USD 0.400 | 80 min / USD 0.800 |
+| GitHub suite swift | macos-15-intel | 27–42 min / USD 1.674–2.604 included | 45 min / USD 2.790 | 90 min / USD 5.580 |
+| GitHub total | Four single-target jobs | 103–151 min / USD 2.324–3.534 included | 160 min / USD 3.765 | 320 min / USD 7.530 |
+| Codemagic m12-macos-arm64 | Personal mac_mini_m2 | 45–75 min | 100 min | 200 min |
+| Codemagic m12-ios-simulator | Personal mac_mini_m2 | 40–65 min | 95 min | 190 min |
+| Codemagic m12-safari | Personal mac_mini_m2 | 15–30 min | 45 min | 90 min |
+| Codemagic total | Three jobs, one at a time | 100–170 min | 240 min | 480 min |
+| Local | Android builds/device, staged browser; reusable Linux evidence | Four Android consumer builds plus one Flutter release build | Zero hosted minutes | Zero hosted minutes |
+
+The estimates are scheduling ranges, not measured hosted run times. The caps
+come from the workflow timeouts. Reserve the listed worst case before the
+first job. For GitHub, retain USD 8.00 of confirmed eligible compute for
+these batches to cover the capped retries, minute rounding and cancellation
+margin. Keep GitHub artifact retention at one day and allow enough private
+storage for the exact packages selected. It is a separate quota shared with
+GitHub Packages. A failed or cancelled run still uses accrued compute.
+Reprice any change in runner, timeout, supplemental OS-floor runs or extra
+attempts before approving execution. Unknown OS-floor and device access
+cannot be assigned a confirmed hosted cost. Prefer existing equipment,
+compatible local VMs and already included standard runners where they can
+provide the actual required runtime. [GitHub usage and storage](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+
+Codemagic's Personal plan has 500 free M2 minutes monthly, one parallel
+build and a 120-minute maximum per build. The 480-minute ceiling leaves
+20 minutes from the stated full allowance. Only use the personal M2 runner
+with paid billing disabled. The standard overage rate is USD 0.095/min
+with billing enabled. Team, M4, Windows, Linux, App Preview, testing
+services and external distribution integrations are outside this plan.
+Confirm Xcode 26.6 is offered on M2 and the expected simulator and Safari
+are usable. The image supplies macOS 26.5.1 and Xcode 26.6 with iOS 26.5
+SDK. Verify the native process runtime even if the tool installer succeeds.
+[Codemagic free plan and rates](https://docs.codemagic.io/billing/pricing/) ·
+[Personal plan limits](https://codemagic.io/pricing/) ·
+[Xcode 26.6 runner](https://docs.codemagic.io/specs-macos/xcode-26-6/) ·
+[Apple Xcode support](https://developer.apple.com/xcode/system-requirements/) ·
+[Native Windows ARM64 JDK downloads](https://learn.microsoft.com/en-us/java/openjdk/download)
+
+The hosted builders pin .NET SDK 10.0.405, published December 8, 2026. The
+direct Windows ARM64 and Mac SDK downloads use the published SHA-512 checksums.
+The Linux preparation fixtures passed with the existing .NET 10.0.404 SDK.
+The language floor remains .NET 10. [Microsoft .NET 10 releases](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+
+## 🧪 Local preparation evidence
+
+- The portable local runner checks passed with the exact staged Dart, npm,
+  Python, JVM and NuGet archives. Dart including native AOT and npm each
+  passed four consumer configurations. CPython 3.10 passed 36 tests and
+  five provider ABI cases. JVM and NuGet also passed their installed
+  consumer and ABI checks. The six native compatibility selections and
+  the non-Apple portable benchmark passed on Linux x86_64.
+- The Android stage produced three AARs and their metadata, four independently
+  restored JVM consumer APKs and the Flutter ARM64 Pantry release-mode APK.
+  All five APK signatures and ZIP alignment checks passed. The artifact
+  verifier checked 53 packaged ELF libraries for 16 KiB alignment. The
+  four staged JVM APKs ran successfully on a native x86_64 Android API 36
+  emulator with 4 KiB runtime pages. The physical and minimum API tests
+  remain open.
+- The browser staging assembler installed the three verified npm archives
+  offline and compiled the Dart consumer from the three extracted Pub
+  archives. Two settings tests passed, including credential URL and
+  provider production endpoint rejection. The real Safari wrapper was
+  checked at its WebDriver protocol boundary and its Chromium and Firefox
+  launch paths were exercised locally. Safari and live staging remain open.
+- Provenance regressions passed altered and missing file, unexpected file,
+  symlink, expected revision, checksum and cross-platform ordering checks.
+  Local Bash, GitHub workflow and Codemagic configuration checks passed.
+
+## ▶️ Recommended order and maintainer decisions
+
+1. Verify the clean validation revision against the accepted baseline.
+   Authorize its push to implementation/mvp separately. Confirm platform
+   floors, a matching macOS 13/iOS 16/minimum browser runtime, Android ARM64
+   device availability, a compatible signing Mac and the staging origins.
+2. Assemble Android and browser candidates locally, verify exact staged
+   files, and execute supported locally available floor checks. Use the
+   already accepted Linux evidence for the remaining comparable scopes.
+3. Recheck product-specific usage and hard stops. Run the cheapest missing
+   native gap first, Linux ARM64, then Windows x64 and Windows ARM64,
+   and native Intel. GitHub requires a workflow path on the default
+   branch for workflow_dispatch. The already-registered binding-poc-native.yml
+   path exists on main. Its implementation-branch version reuses the named
+   suite inputs above and accepts only implementation/mvp. Confirm the selected
+   revision and branch before approval. Dispatching the default main version
+   would run a different suite. Never choose all. If GitHub rejects the
+   ref-specific workflow, defer execution pending an authorized registration
+   arrangement. This preparation does not modify main. [Manual dispatch rules](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+4. On Personal M2, run macOS desktop, iOS simulator and Safari as separate
+   manual batches. Diagnose failures and reserve at most one capped retry
+   per batch. Confirm Safari Remote Automation capability before using a
+   large retry window. Use a supervised existing Mac if it is unavailable.
+5. Verify downloaded hashes, finish exact minimum-runtime and mobile
+   consumer gates, execute both signed physical targets and run the Live
+   staging checklist. Record scope for each failure instead of substituting
+   a translated run, simulator, new OS, source build or bridge compile.
+6. Assemble the final private multi-platform packages and rerun clean
+   consumers, finalize benchmarks, inspect evidence for credentials and
+   path leaks, obtain independent final review and explicit approval.
+   M12 and any M13 activity remain separate.

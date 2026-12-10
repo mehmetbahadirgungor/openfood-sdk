@@ -1117,9 +1117,33 @@ passed on native, standalone AOT and Web. The three staged Python wheels
 passed 36 tests on CPython 3.10. The full benchmark passed with an explicit
 Python wrapper. Its 2,000-request churn workload stayed at 49,596 KiB RSS.
 
+### M12 external platform preparation
+
+`85adc3880d69aed30459f9a8ded1c371ebcc4d6a` is the unchanged accepted SDK
+baseline on `origin/implementation/mvp`. This checkpoint prepares validation
+and package evidence under M12-T01, NFR-005–007, NFR-017–019, and NFR-025–034.
+It does not certify the external platform matrix. The
+[platform matrix and execution plan](docs/m12-platform-validation.md) records
+declared runtime floors, unresolved scope, budget bounds and maintainer actions.
+
+| Preparation | Actual local evidence | Commit |
+| --- | --- | --- |
+| Standard Linux ARM64, Windows x64/ARM64 and native Intel Mac batches | Local installed Dart, npm, minimum CPython, Maven and NuGet suites, six compatibility selections, the portable Linux benchmark and the native release verifier path passed. Standard runner YAML passed actionlint. | `5d5b7d5`, `9a22f99`, `ffc59f5` |
+| Personal M2 desktop, iOS simulator and Safari batches | Manual Codemagic YAML and shell checks, Safari WebDriver regressions and Chromium/Firefox launcher smoke passed. Flutter fixture analyzed against the extracted accepted Pub archive. Apple runtime execution is pending. | `7f54b60`, `8b471a8` |
+| Portable archive integrity and build provenance | `python3 scripts/test/m12-evidence-test.py` passed four tests for payload changes, missing files, symlinks, wrong revisions, manifest integrity and host-independent ordering. | `2db92c5` |
+| Android AAR and APK handoff | `bash scripts/test/m12-android-stage.sh` built the three AARs and all five APKs. `--verify` passed metadata, signature and alignment checks, including 53 ELF libraries. All four `jvm-android.sh --run-only` scopes passed on Android API 36 x86_64 with 4 KiB pages. No physical device was connected. | `7721d3e` |
+| Browser staging | `m12-browser-staging.sh` used the exact locally verified npm and Pub archives and compiled the Dart Web consumer. Two settings regressions passed. No live upstream requests were made. | `54b967d` |
+| Pinned patched .NET bootstrap | The Windows ARM64 and both macOS .NET 10.0.405 downloads responded successfully to HEAD and their pinned SHA-512 digests matched Microsoft release metadata. Actionlint and Bash validation passed. | `4ce462e` |
+
+No hosted execution or push was performed. The verified runner catalog and
+rates support a modeled ceiling of USD 7.530 in GitHub included compute and
+480 free Codemagic M2 minutes with one capped retry per batch. The account's
+exact GitHub balance still needs verification with its owner before dispatch.
+
 ## Next eligible work
 
-The next M12 gate is external platform validation. It includes the non-Linux
+The next M12 gate is external platform validation after maintainer approval
+of the validation revision, push, and each bounded provider batch. It includes the non-Linux
 OS, architecture and minimum-runtime matrix, physical Android ARM64 and iOS
 devices, Safari, live staging browser CORS and the USDA proxy, final
 multi-architecture artifacts, and an independent final release review.
