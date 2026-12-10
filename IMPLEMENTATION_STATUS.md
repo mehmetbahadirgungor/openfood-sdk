@@ -1169,7 +1169,7 @@ production baseline `85adc3880d69aed30459f9a8ded1c371ebcc4d6a`.
   argument and exited 1. The unchanged command reproduced the same error
   locally. `rustup toolchain install 1.96.0 --profile minimal --component
   rustfmt,clippy --no-self-update` passed locally and both Clippy and rustfmt
-  reported versions with Rust 1.96.0. The bootstrap correction is pending.
+  reported versions with Rust 1.96.0. The correction was verified in attempt 2.
 - Package consumer tests, semantic compatibility, benchmarks and evidence
   upload were skipped. GitHub listed zero artifacts, so no package checksum
   or provenance manifest was available. The downloaded diagnostic logs and
@@ -1181,13 +1181,57 @@ production baseline `85adc3880d69aed30459f9a8ded1c371ebcc4d6a`.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48452887514/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Linux ARM64 external validation, attempt 2
+
+**Failed before consumer tests on December 10, 2026.** The authenticated
+GitHub billing dashboard again showed sufficient included compute and
+artifact storage. The account-level Actions budget was USD 0 with
+**Usage blocked**. The branch and remote workflow contents were checked
+before the single authorized dispatch.
+[Run 48455152772](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48455152772)
+used `binding-poc-native.yml`, `implementation/mvp`, `suite=dart`,
+`ubuntu-24.04-arm`, and a 35-minute job timeout at validation revision
+`f875333b0c9cc903a0ea8d583eca934ce19640ec`. The SDK sources and dependency
+lock matched accepted baseline `85adc3880d69aed30459f9a8ded1c371ebcc4d6a`.
+
+- Commit `f875333` fixed the three malformed Rustup commands in the shared
+  standard-runner bootstrap and the production Rust and release-candidate
+  workflows. The shared Apple bootstrap used valid syntax. A fresh Rustup
+  environment reproduced the original error and verified all three corrected
+  invocations, Rust 1.96.0, Clippy, rustfmt and the WASM target. Bash syntax
+  checks, `bash scripts/test/m12-native-platform-test.sh`, actionlint 1.7.12,
+  manual trigger checks, and the commit diff checks passed locally.
+- Checkout, revision and ARM64 runner checks, Node, CPython, .NET, Java,
+  Dart, and the full shared toolchain bootstrap passed on GitHub, including
+  installation of `wasm-bindgen-cli` 0.2.130. The Intel macOS job was skipped.
+- `bash scripts/test/m12-native.sh target/m12-evidence/native "$M12_CANDIDATE"`
+  exited 1 because the script calls `mkdir` for the new stage and the fresh
+  checkout has no `target/m12-evidence` parent. A fresh local clone of the
+  exact revision reproduced the error. Creating the parent locally let the
+  unmodified script create the stage and both subdirectories and reach the
+  first runtime check. An existing stage was still rejected. The shared
+  native workflow uses this stage path for its Windows jobs as well.
+- The Rust MSRV build, package builds, installed consumer checks, fixture
+  compatibility, and benchmarks were never reached. Evidence upload was
+  skipped and GitHub listed zero artifacts. No release artifact checksums
+  or provenance could be verified. The downloaded run metadata and logs and
+  local reproduction logs passed verification against a local SHA-256
+  diagnostic manifest.
+- GitHub recorded 3 minutes 25 seconds of ARM64 job time and 3 minutes
+  32 seconds for the full run. The job time corresponds to 4 rounded
+  minutes and an estimated USD 0.02 of included compute at the standard
+  rate. The run timing API reported zero billable duration.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48455152772/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
-Correct the standard runner bootstrap before a separately authorized Linux
-ARM64 retry at a new validation revision. The platform and minimum-runtime
-matrix, physical Android ARM64 and iOS devices, Safari, live staging browser
-CORS and the USDA proxy, final multi-architecture artifacts, and independent
-release review remain open.
+Linux ARM64 remains blocked on stage creation. A follow-up should create the
+parent while preserving rejection of an existing stage and exercise both
+cases from a clean checkout before any separately authorized dispatch.
+The platform and minimum-runtime matrix, physical Android ARM64 and iOS
+devices, Safari, live staging browser CORS and the USDA proxy, final
+multi-architecture artifacts, and independent release review remain open.
 M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
