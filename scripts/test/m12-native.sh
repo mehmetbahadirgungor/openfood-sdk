@@ -4,6 +4,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/package/native-platform.sh
+source scripts/package/new-output-directory.sh
 openfood_native_platform
 
 if [[ $# != 2 ]]; then
@@ -20,7 +21,7 @@ if ! git diff --quiet "$candidate" HEAD -- Cargo.toml Cargo.lock rust-toolchain.
     printf '%s\n' 'The SDK sources or dependency lock differ from the accepted candidate.' >&2
     exit 1
 fi
-mkdir -- "$1"
+openfood_new_output_directory "$1"
 stage=$(cd -- "$1" && pwd)
 packages="$stage/packages"
 mkdir "$stage/logs" "$packages"

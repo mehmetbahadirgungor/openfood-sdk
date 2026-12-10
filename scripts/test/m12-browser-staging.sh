@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
+source scripts/package/new-output-directory.sh
 if [[ $# != 3 ]]; then
     printf 'Usage: %s <verified Dart archives> <verified npm archives> <new site directory>\n' "$0" >&2
     exit 2
@@ -11,7 +12,7 @@ dart_archives=$(cd -- "$1" && pwd)
 npm_archives=$(cd -- "$2" && pwd)
 dart=$(command -v -- "${DART:-dart}")
 if [[ $dart == */* && $dart != /* ]]; then dart="$root/$dart"; fi
-mkdir -- "$3"
+openfood_new_output_directory "$3"
 site=$(cd -- "$3" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -57,7 +58,7 @@ dependency_overrides:
 YAML
 (
     cd -- "$work/dart"
-    "$dart" pub get --offline
+    "$dart" pub get
     "$dart" compile js --no-source-maps -O2 -o main.dart.js main.dart
 )
 cp -- "$work/dart/main.dart.js" "$site/"

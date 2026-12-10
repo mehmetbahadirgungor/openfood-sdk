@@ -26,7 +26,7 @@ mkdir -p "$app/android/app/src/main/jniLibs/arm64-v8a"
 cp -- "$library" "$app/android/app/src/main/jniLibs/arm64-v8a/"
 (
     cd -- "$app"
-    flutter pub get --offline
+    flutter pub get --enforce-lockfile
     flutter build apk --release --no-pub --target-platform android-arm64 \
         --dart-define=OPENFOOD_DART_LIBRARY=libopenfood_dart_bridge.so
 )

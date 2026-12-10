@@ -3,6 +3,7 @@ set -euo pipefail
 
 : "${GITHUB_PATH:?Use this tool bootstrap on the selected standard GitHub runner.}"
 : "${GITHUB_ENV:?Use this tool bootstrap on the selected standard GitHub runner.}"
+: "${RUNNER_TEMP:?The selected runner must supply its temporary directory.}"
 : "${RUSTUP_TOOLCHAIN:?Select the pinned release target toolchain.}"
 
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy

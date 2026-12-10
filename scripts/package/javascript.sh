@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 source scripts/package/remap-rustflags.sh
+source scripts/package/new-output-directory.sh
 web=true
 if [[ ${1:-} == '--web' ]]; then
     shift
@@ -31,7 +32,7 @@ if [[ $("$bindgen" --version) != 'wasm-bindgen 0.2.130' ]]; then
     printf '%s\n' 'Browser WASM packaging requires wasm-bindgen 0.2.130.' >&2
     exit 1
 fi
-mkdir -- "$1"
+openfood_new_output_directory "$1"
 output=$(cd -- "$1" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

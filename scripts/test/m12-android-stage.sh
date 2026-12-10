@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+source scripts/package/new-output-directory.sh
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
 : "${ANDROID_NDK_HOME:=$ANDROID_HOME/ndk/28.2.13676358}"
 export ANDROID_NDK_HOME
@@ -19,7 +20,7 @@ ndk_tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
     printf '%s\n' 'Install the Android NDK tools for Linux x86_64.' >&2
     exit 1
 }
-if [[ $verify_only == false ]]; then mkdir -- "$1"; fi
+if [[ $verify_only == false ]]; then openfood_new_output_directory "$1"; fi
 stage=$(cd -- "$1" && pwd)
 if [[ $verify_only == false ]]; then
     mkdir -- "$stage/consumers"

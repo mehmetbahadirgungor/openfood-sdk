@@ -4,12 +4,13 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 source scripts/package/remap-rustflags.sh
 source scripts/package/native-platform.sh
+source scripts/package/new-output-directory.sh
 if [[ $# != 1 ]]; then
     printf 'Usage: %s <new-output-directory>\n' "$0" >&2
     exit 2
 fi
 dotnet=$(command -v -- "${DOTNET:-dotnet}")
-mkdir -- "$1"
+openfood_new_output_directory "$1"
 output=$(cd -- "$1" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

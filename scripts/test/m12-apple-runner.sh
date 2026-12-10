@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
+source scripts/package/new-output-directory.sh
 if [[ $# != 1 || $(uname -s) != Darwin ]]; then
     printf '%s\n' 'This runner requires an authorized manual macOS build.' >&2
     exit 2
@@ -31,8 +32,7 @@ fi
 git merge-base --is-ancestor "$candidate" "$revision"
 
 stage="$root/target/m12-evidence/$batch"
-mkdir -p -- "$(dirname -- "$stage")"
-mkdir -- "$stage"
+openfood_new_output_directory "$stage"
 tools=$(mktemp -d)
 trap 'rm -rf -- "$tools"' EXIT
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
