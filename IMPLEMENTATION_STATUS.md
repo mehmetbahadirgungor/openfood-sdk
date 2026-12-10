@@ -1336,11 +1336,68 @@ provenance checks on Linux x86_64.
   or licenses. The six provenance regressions and actionlint passed.
   Earlier hosted checks remain recorded against their original SHAs.
 
+### M12 Linux ARM64 external validation, attempt 4
+
+On 2026-12-10 the single authorized manual run used `binding-poc-native.yml`,
+`implementation/mvp`, `suite=dart`, and `ubuntu-24.04-arm` with a
+35-minute limit. The production candidate was
+`77a7600cec7d1f25d44202164699ccc48d418bbe` and the validation revision was
+`ddbd949516bbcf99a68fe0de83399d7db4f679a2`. GitHub confirmed the revision
+and ARM64 job. The Intel macOS job was skipped.
+[GitHub Actions run 48514471366](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48514471366)
+
+- Independent review found no lifecycle, fork-safety, or API blocker.
+  The affected gates were rerun before the fast-forward push. The six
+  rebuilt Linux x86_64 wheels matched the sealed archives member for
+  member. The installed shutdown stress passed 6,000/6,000 on CPython
+  3.10.22 and 600/600 on 3.15.3. The installed Python and compatibility
+  suites, blocked-resolver probe, Rust 1.91 workspace check, Clippy,
+  refreshed Cargo audit, cargo-deny, and notice checks passed. Python
+  coverage remained 92.86% for the bridge and 96.20% for the host SDK.
+  The six provenance tests, actionlint, and Gitleaks passed. Local and
+  remote SHAs matched before dispatch. Unchanged non-Python paths retain
+  their earlier local supporting evidence.
+- On ARM64, toolchain setup, Rust 1.91 MSRV and Cargo archive consumers,
+  four Dart package configurations and standalone AOT, and the installed
+  Python, JavaScript, and JVM suites passed. CPython 3.10.22 passed all
+  37 tests, including the original diagnostics case and all six cases in
+  `test_installed_wheel_shutdown`, plus five provider ABI tests. Node
+  passed nine tests and three installed provider fixtures. The Kotlin and
+  Java clients, all three independent Maven provider layouts, and five
+  JVM provider ABI tests passed.
+- All three NuGet packages built. The first negative pack test correctly
+  rejected missing native assets, but `scripts/test/dotnet-packages.sh`
+  called `rg` to match the expected error. The ARM64 runner lacked `rg`
+  and the bootstrap did not install it. The committed script reproduced
+  the same exit and diagnostics locally on .NET 10.0.404 with a filtered
+  `PATH` lacking `rg`. Providing GNU `grep` as `rg` for a diagnostic
+  control passed all seven rejection cases, the valid pack, all four
+  Rust-free installs, and five native provider ABI tests. The script
+  already uses `grep` elsewhere, so `grep -Fq` can preserve the guard
+  without that extra tool dependency. No executable files changed in
+  this validation turn.
+- The failure preceded NuGet consumer validation, release package
+  verification, cross-SDK compatibility, platform benchmarks, and evidence
+  sealing. GitHub skipped the upload and listed zero artifacts, leaving
+  hosted package checksums and package provenance pending. Downloaded
+  run and job metadata verified the workflow, branch, revision, and
+  runner. Local SHA-256 checks passed for the retained metadata and logs.
+- Preflight confirmed sufficient included compute and storage and the
+  USD 0 Actions budget with usage blocking enabled. The ARM64 job ran
+  for 17 minutes 11 seconds and the full run took 17 minutes 18 seconds.
+  The job rounds to 18 minutes, an estimated USD 0.090 of included
+  compute at the standard ARM64 rate. GitHub reported zero billable
+  duration and the run used zero artifact storage. The single authorized
+  attempt is exhausted.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48514471366/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
-The Python shutdown blocker is resolved locally. Linux ARM64 and the other
-external batches remain pending for the corrected candidate and require
-separate authorization. The third dispatch exhausted its authorization.
+The Python shutdown regression passed on ARM64. The Linux ARM64 batch
+remains open at the NuGet test tooling failure. Replace the `rg` call with
+portable `grep -Fq` and repeat the local package preflight without `rg`
+before seeking separate authorization for another hosted attempt.
 The platform and minimum-runtime matrix, physical Android ARM64 and iOS
 devices, Safari, live staging browser CORS and the USDA proxy, final
 multi-architecture artifacts, and independent release review remain open.
