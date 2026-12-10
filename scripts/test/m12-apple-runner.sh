@@ -69,7 +69,7 @@ if [[ $batch == desktop ]]; then
     uv python install 3.10
     "$(uv python find --managed-python 3.10)" -m venv "$tools/python"
     export PYTHON="$tools/python/bin/python" BUILD_PYTHON="$tools/python/bin/python" MATURIN="$tools/python/bin/maturin"
-    "$PYTHON" -m pip install --disable-pip-version-check maturin==1.10.2 setuptools==80.9.0 wheel==0.45.1
+    "$PYTHON" -m pip install --disable-pip-version-check maturin==1.10.2 setuptools==80.9.0 wheel==0.45.1 PyYAML==6.0.3
     "$PYTHON" --version
     export HOST_PYTHON="$PYTHON" PYO3_PYTHON="$PYTHON"
     SWIFT_BIN=$(dirname -- "$(command -v swiftc)")

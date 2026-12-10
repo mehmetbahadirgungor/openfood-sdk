@@ -1135,7 +1135,16 @@ declared runtime floors, unresolved scope, budget bounds and maintainer actions.
 | Browser staging | `m12-browser-staging.sh` used the exact locally verified npm and Pub archives and compiled the Dart Web consumer. Two settings regressions passed. No live upstream requests were made. | `54b967d` |
 | Pinned patched .NET bootstrap | The Windows ARM64 and both macOS .NET 10.0.405 downloads responded successfully to HEAD and their pinned SHA-512 digests matched Microsoft release metadata. Actionlint and Bash validation passed. | `4ce462e` |
 
-No hosted execution or push was performed. The verified runner catalog and
+The macOS desktop bootstrap follow-up pins PyYAML 6.0.3 for the Dart package
+registry. The previously missing import failed in a clean CPython 3.10
+environment. With the shared bootstrap dependency list, `pip check` and
+`bash scripts/test/dart-packages.sh --archives <verified archives>` passed
+on Linux for core-only, OFF-only, USDA-only, and combined installs, plus
+the standalone Dart AOT bundle. Both macOS CPython 3.10 wheels matched the
+published hashes. The GitHub Intel and Codemagic M2 desktop declarations
+both use the corrected bootstrap. Their hosted execution remains pending.
+
+No hosted validation ran during preparation. The verified runner catalog and
 rates support a modeled ceiling of USD 7.530 in GitHub included compute and
 480 free Codemagic M2 minutes with one capped retry per batch. The account's
 exact GitHub balance still needs verification with its owner before dispatch.
