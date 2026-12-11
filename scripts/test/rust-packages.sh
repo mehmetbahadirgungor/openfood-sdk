@@ -4,6 +4,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 package_id=$(cargo pkgid --locked -p openfood)
+package_id=${package_id%$'\r'}
 version=${package_id##*#}
 version=${version##*@}
 

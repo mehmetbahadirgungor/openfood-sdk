@@ -41,7 +41,7 @@ if [[ $native_os == win ]]; then
 else
     expected_node="linux-$native_arch"
 fi
-[[ $(node -p '`${process.platform}-${process.arch}`') == "$expected_node" ]]
+[[ $(node -e 'process.stdout.write(`${process.platform}-${process.arch}`)') == "$expected_node" ]]
 expected_machine=$native_arch
 "$python" - "$expected_machine" <<'PY'
 import platform
@@ -85,8 +85,8 @@ OPENFOOD_BENCH_SWIFT=0 bash scripts/test/release-benchmarks.sh 2>&1 | tee "$stag
 "$python" scripts/test/m12-evidence.py record --stage "$stage" --candidate "$candidate" --revision "$revision" \
     --channel 'GitHub Actions standard' --target "$native_rid" \
     --toolchain "Rust $(rustc --version | cut -d' ' -f2) $native_host" \
-    --toolchain "Node $(node --version) $expected_node" \
-    --toolchain "CPython $("$python" -c 'import platform; print(platform.python_version())') $native_arch" \
+    --toolchain "Node $(node -e 'process.stdout.write(process.version)') $expected_node" \
+    --toolchain "CPython $("$python" -c 'import platform, sys; sys.stdout.write(platform.python_version())') $native_arch" \
     --toolchain "Dart $(cut -d' ' -f4 <<< "$dart_version") $dart_abi" \
     --toolchain "JVM 17 Kotlin 2.2.21 $jna_resource" \
     --toolchain "dotnet $("$DOTNET" --version | tr -d '\r') $native_rid"

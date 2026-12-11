@@ -1,6 +1,7 @@
 # Select package names using the native Rust host, including on Windows under an emulated shell.
 openfood_native_platform() {
     native_host=$(rustc --print host-tuple) || return
+    native_host=${native_host%$'\r'}
     case "$native_host" in
         x86_64-*) native_arch=x64; jna_arch=x86-64 ;;
         aarch64-*) native_arch=arm64; jna_arch=aarch64 ;;

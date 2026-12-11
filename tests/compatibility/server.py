@@ -134,7 +134,7 @@ def main() -> int:
         raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, handle_sigterm)
-    (state_dir / "port").write_text(f"{server.server_port}\n", encoding="ascii")
+    (state_dir / "port").write_bytes(f"{server.server_port}\n".encode("ascii"))
     try:
         server.serve_forever()
     except (KeyboardInterrupt, SystemExit):

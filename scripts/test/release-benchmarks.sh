@@ -108,7 +108,7 @@ echo "=== 4. Non-Rust FFI overhead & WASM micro-baselines (500 in-memory searche
 printf 'binding,samples,p50_us,p95_us,p99_us\n'
 
 # 4a. Node.js (N-API)
-platform=$(node -p '`${process.platform}-${process.arch}`')
+platform=$(node -e 'process.stdout.write(`${process.platform}-${process.arch}`)')
 mkdir -p "$work/node/node_modules/openfood/native/$platform"
 cp "$root/packages/javascript/openfood/"{package.json,node.mjs,node.d.mts,README.md} "$work/node/node_modules/openfood/"
 cp "$target/release/${lib_prefix}openfood_javascript.$lib_suffix" "$work/node/node_modules/openfood/native/$platform/openfood.node"
@@ -187,7 +187,7 @@ JS
 # 4c. Python (PyO3)
 mkdir -p "$work/pypkg"
 cp -a "$root/packages/python/openfood/openfood" "$work/pypkg/openfood"
-ext_suffix=$("$PYTHON" -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX'))")
+ext_suffix=$("$PYTHON" -c "import sys, sysconfig; sys.stdout.write(sysconfig.get_config_var('EXT_SUFFIX'))")
 cp "$target/release/${lib_prefix}_native.$lib_suffix" "$work/pypkg/openfood/_native${ext_suffix}"
 PYTHONPATH=$(openfood_native_path "$work/pypkg") "$PYTHON" - <<'PY'
 import asyncio, time

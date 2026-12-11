@@ -14,7 +14,7 @@ if [[ $# != 1 ]]; then
 fi
 
 tsc=$(command -v -- "${TSC:-tsc}")
-if [[ $("$tsc" --version) != 'Version 5.9.3' ]]; then
+if [[ $("$tsc" --version | tr -d '\r') != 'Version 5.9.3' ]]; then
     printf '%s\n' 'The JavaScript packager uses TypeScript 5.9.3.' >&2
     exit 1
 fi
@@ -28,7 +28,7 @@ if [[ -z $bindgen ]]; then
         bindgen=wasm-bindgen
     fi
 fi
-if [[ $("$bindgen" --version) != 'wasm-bindgen 0.2.130' ]]; then
+if [[ $("$bindgen" --version | tr -d '\r') != 'wasm-bindgen 0.2.130' ]]; then
     printf '%s\n' 'Browser WASM packaging requires wasm-bindgen 0.2.130.' >&2
     exit 1
 fi
@@ -43,7 +43,7 @@ case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) prefix=; suffix=dll ;;
     *) printf '%s\n' 'Unsupported JavaScript packaging host.' >&2; exit 1 ;;
 esac
-platform=$(node -p '`${process.platform}-${process.arch}`')
+platform=$(node -e 'process.stdout.write(`${process.platform}-${process.arch}`)')
 
 cargo build --locked --release -p openfood-javascript -p openfood-off-native -p openfood-usda-native
 target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
@@ -80,6 +80,7 @@ for name in openfood openfood-off openfood-usda; do
             "$target/wasm32-unknown-unknown/release/$wasm.wasm"
     fi
     archive=$(npm pack --offline --ignore-scripts --pack-destination "$output" "$stage")
+    archive=${archive%$'\r'}
     tar -tf "$output/$archive" > "$work/files"
     for required in node.mjs node.d.mts browser.mjs browser.d.mts "wasm/${wasm}_bg.wasm" LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt; do
         grep -Fxq "package/$required" "$work/files"

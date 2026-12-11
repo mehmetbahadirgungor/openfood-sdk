@@ -27,7 +27,7 @@ target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
 
 if [[ $web == true ]]; then
     bindgen=${WASM_BINDGEN:-wasm-bindgen}
-    if [[ $("$bindgen" --version) != 'wasm-bindgen 0.2.130' ]]; then
+    if [[ $("$bindgen" --version | tr -d '\r') != 'wasm-bindgen 0.2.130' ]]; then
         printf '%s\n' 'Dart Web requires wasm-bindgen 0.2.130.' >&2
         exit 1
     fi

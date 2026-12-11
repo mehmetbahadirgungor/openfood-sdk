@@ -6,7 +6,10 @@ source scripts/package/native-platform.sh
 
 rustc() {
     [[ "$*" == '--print host-tuple' ]]
-    printf '%s\n' "$host"
+    case "$host" in
+        *-pc-windows-msvc) printf '%s\r\n' "$host" ;;
+        *) printf '%s\n' "$host" ;;
+    esac
 }
 cygpath() {
     [[ "$*" == '-am -- /c/native/fixture' ]]
@@ -38,6 +41,7 @@ fi
     unset CARGO_ENCODED_RUSTFLAGS CARGO_LLVM_COV
     RUSTFLAGS='--cfg m12_fixture'
     CARGO_HOME='/c/validation tools/cargo'
+    MSYS2_ENV_CONV_EXCL=EXISTING_FLAG
     uname() { printf '%s\n' MINGW64_NT; }
     rustc() { [[ $* == '--print sysroot' ]] && printf '%s\n' 'C:\validation tools\rust'; }
     cygpath() {
@@ -52,5 +56,6 @@ fi
     [[ "$CARGO_ENCODED_RUSTFLAGS$separator" == *"$separator--remap-path-prefix=C:/validation tools/cargo=/cargo$separator"* ]]
     [[ "$CARGO_ENCODED_RUSTFLAGS$separator" == *"$separator--remap-path-prefix=C:\validation tools\cargo=/cargo$separator"* ]]
     [[ "$CARGO_ENCODED_RUSTFLAGS" == "--cfg${separator}m12_fixture$separator"* ]]
+    [[ $MSYS2_ENV_CONV_EXCL == 'EXISTING_FLAG;CARGO_ENCODED_RUSTFLAGS' ]]
 )
 printf '%s\n' 'Native package platform mappings passed.'

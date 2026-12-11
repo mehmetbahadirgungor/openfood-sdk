@@ -148,7 +148,7 @@ run_javascript() {
     tsc=$(command -v -- "${TSC:-tsc}")
     js_work="$work/javascript"
     mkdir -p "$js_work/node_modules"
-    platform=$(node -p '`${process.platform}-${process.arch}`')
+    platform=$(node -e 'process.stdout.write(`${process.platform}-${process.arch}`)')
     for name in openfood openfood-off openfood-usda; do
         local pkg="$js_work/node_modules/$name"
         mkdir -p "$pkg/native/$platform"

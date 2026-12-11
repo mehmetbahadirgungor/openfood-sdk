@@ -47,7 +47,7 @@ import 'dart:io';
 void main() => print(Platform.resolvedExecutable);
 DART
 dart_vm=$("$dart" "$work/sdk.dart")
-if [[ $native_os == win ]]; then dart_vm=$(cygpath -u "$dart_vm"); fi
+if [[ $native_os == win ]]; then dart_vm=$(cygpath -u -- "${dart_vm%$'\r'}"); fi
 if [[ ! -x "$dart_vm" ]]; then
     printf '%s\n' 'Could not locate the installed Dart VM.' >&2
     exit 1
