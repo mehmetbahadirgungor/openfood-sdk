@@ -77,6 +77,7 @@ PY
 m12_phase architecture '' check_architectures
 DOTNET=$(command -v -- "${DOTNET:-dotnet}")
 export DOTNET OPENFOOD_M12_DOTNET=1
+df -h "$root" "${RUNNER_TEMP:-/tmp}" >&2 || true
 
 check_msrv() {
     local msrv="1.91.0-$native_host"
@@ -100,7 +101,12 @@ done
 export OPENFOOD_M12_BINDGEN="$(cd -- "$CARGO_TARGET_DIR" && pwd)/debug/openfood-bindgen$exe_suffix"
 test -x "$OPENFOOD_M12_BINDGEN"
 m12_phase compatibility "$stage/logs/compatibility.txt" bash scripts/test/compatibility.sh rust dart python javascript jvm dotnet
+# Reclaim temporary test-CA debug builds before benchmarks compile bench-tls on tight runners.
+rm -rf -- "$root/target/compatibility"
+df -h "$root" "${RUNNER_TEMP:-/tmp}" >&2 || true
 OPENFOOD_BENCH_SWIFT=0 m12_phase benchmarks "$stage/logs/benchmark.txt" bash scripts/test/release-benchmarks.sh
+rm -rf -- "$CARGO_TARGET_DIR/bench-tls"
+df -h "$root" "${RUNNER_TEMP:-/tmp}" >&2 || true
 
 if [[ ${3:-} != --stage-only ]]; then
     GITHUB_SHA="$revision" bash scripts/test/m12-native-finalize.sh "$stage" "$candidate"

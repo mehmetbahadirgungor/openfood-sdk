@@ -28,6 +28,22 @@ if [[ $native_os == win ]]; then
     trap 'rm -rf -- "$probe"' EXIT
     printf 'fn main() {}\n' | rustc --crate-name openfood_linker_probe - -o "$probe/linker-probe.exe"
     "$probe/linker-probe.exe"
+    if [[ $native_host == aarch64-pc-windows-msvc ]]; then
+        # ring 0.17.14 requires clang on PATH for aarch64-pc-windows-msvc.
+        if ! command -v clang >/dev/null 2>&1; then
+            default_llvm_dirs='/c/Program Files/LLVM/bin:/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/ARM64/bin:/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/bin:/c/Program Files/Microsoft Visual Studio/2026/Enterprise/VC/Tools/Llvm/ARM64/bin:/c/Program Files/Microsoft Visual Studio/2026/Enterprise/VC/Tools/Llvm/bin'
+            IFS=: read -r -a llvm_dirs <<< "${M12_WINDOWS_LLVM_DIRS-$default_llvm_dirs}"
+            for llvm_dir in "${llvm_dirs[@]+${llvm_dirs[@]}}"; do
+                if [[ -n $llvm_dir && ( -x $llvm_dir/clang.exe || -x $llvm_dir/clang ) ]]; then
+                    PATH="$llvm_dir:$PATH"
+                    printf '%s\n' "$(openfood_native_path "$llvm_dir")" >> "$GITHUB_PATH"
+                    break
+                fi
+            done
+        fi
+        m12_require_commands clang
+        clang --version
+    fi
 fi
 base="$RUNNER_TEMP/openfood-m12-tools"
 if [[ $native_os == win ]]; then base=$("$host_cygpath" -u -- "$base"); fi
@@ -82,6 +98,7 @@ python -c 'import ensurepip, venv, wheel'
 "$base/npm/node_modules/.bin/tsc" --version
 "$base/kotlinc/bin/kotlinc" -version
 "$base/apache-maven-3.9.12/bin/mvn" --version
+df -h "$PWD" "$RUNNER_TEMP" || true
 printf '%s\n' 'M12 native validation tools are available.'
 
 printf '%s\n' "$(openfood_native_path "$base/apache-maven-3.9.12/bin")" >> "$GITHUB_PATH"

@@ -46,11 +46,12 @@ if [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]]; then
     chmod +x "$checkout/target/openfood-tools/python-packaging/bin/python"
     cat > "$work/bin/cargo" <<'SH'
 #!/bin/bash
-[[ $1 == build && $PYO3_PYTHON == "$PYTHON" && -d $CARGO_TARGET_DIR ]] || exit 1
+[[ $1 == build && $PYO3_PYTHON == "$PYTHON" && -d $CARGO_TARGET_DIR && ${CARGO_ENCODED_RUSTFLAGS:-} == *'=/openfood-sdk'* ]] || exit 1
 exit 73
 SH
     chmod +x "$work/bin/cargo"
     status=0
+    unset CARGO_ENCODED_RUSTFLAGS CARGO_LLVM_COV
     PATH="$work/bin:$PATH" PYTHON="$work/explicit-python" CARGO_TARGET_DIR="$work/new-target" \
         bash "$checkout/scripts/test/release-benchmarks.sh" || status=$?
     [[ $status == 73 ]]

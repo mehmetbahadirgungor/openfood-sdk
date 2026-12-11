@@ -53,23 +53,28 @@ export DOTNET_CLI_HOME="$work/dotnet-home"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false DOTNET_NOLOGO=1
 
 echo "=== 1. Building release native and WASM artifacts ==="
-PYO3_PYTHON="$PYTHON" cargo build --locked --release \
-    -p openfood-dart-bridge \
-    -p openfood-python \
-    -p openfood-javascript \
-    -p openfood-uniffi \
-    -p openfood-csharp \
-    -p openfood-off-native \
-    -p openfood-usda-native
+# Reuse remapped release artifacts already built by M12 packaging without leaking
+# CARGO_ENCODED_RUSTFLAGS into the separate TLS benchmark build below.
+(
+    source scripts/package/remap-rustflags.sh
+    PYO3_PYTHON="$PYTHON" cargo build --locked --release \
+        -p openfood-dart-bridge \
+        -p openfood-python \
+        -p openfood-javascript \
+        -p openfood-uniffi \
+        -p openfood-csharp \
+        -p openfood-off-native \
+        -p openfood-usda-native
+    cargo build --locked --release --target wasm32-unknown-unknown \
+        -p openfood-javascript \
+        -p openfood-off-web \
+        -p openfood-usda-web \
+        -p openfood-dart-bridge
+)
 bindgen=${OPENFOOD_M12_BINDGEN:-$target/debug/openfood-bindgen$exe_suffix}
 if [[ -z ${OPENFOOD_M12_BINDGEN:-} ]]; then
     cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
 fi
-cargo build --locked --release --target wasm32-unknown-unknown \
-    -p openfood-javascript \
-    -p openfood-off-web \
-    -p openfood-usda-web \
-    -p openfood-dart-bridge
 
 echo
 echo "=== 2. Binary and WASM size baselines ==="

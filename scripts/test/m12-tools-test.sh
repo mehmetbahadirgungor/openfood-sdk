@@ -32,4 +32,95 @@ if grep -Fq 'Rust setup started' "$work/bootstrap.log"; then
 fi
 test ! -e "$work/paths"
 test ! -e "$work/env"
+
+# Verify Windows ARM64 clang preflight and fallback LLVM discovery.
+win_bin="$work/win-arm-bin"
+mkdir -p "$win_bin" "$work/jdk" "$work/runner-temp" "$work/Program Files/LLVM/bin"
+for cmd in bash cat chmod cut df dirname env git grep curl jq openssl unzip tar gzip \
+    mkdir mktemp realpath readlink rm sed sha256sum tr; do
+    resolved=$(type -P -- "$cmd")
+    ln -s -- "$resolved" "$win_bin/$cmd"
+done
+printf '%s\n' '#!/bin/sh' 'printf "%s\n" "MINGW64_NT-10.0-26200"' > "$win_bin/uname"
+chmod +x -- "$win_bin/uname"
+cat > "$win_bin/rustc" <<'SH'
+#!/bin/sh
+if [ "$*" = '--print host-tuple' ]; then
+    printf '%s\n' 'aarch64-pc-windows-msvc'
+    exit 0
+fi
+if [ "$*" = '--print sysroot' ]; then
+    printf '%s\n' 'C:/rustc-sysroot'
+    exit 0
+fi
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = '-o' ]; then
+        printf '#!/bin/sh\nexit 0\n' > "$2"
+        chmod +x -- "$2"
+        exit 0
+    fi
+    shift
+done
+exit 2
+SH
+cat > "$win_bin/rustup" <<'SH'
+#!/bin/sh
+exit 0
+SH
+cat > "$win_bin/cygpath" <<'SH'
+#!/bin/sh
+mode=$1
+shift
+[ "${1:-}" = '--' ] && shift
+case "$mode" in
+    -u) printf '%s\n' "${1#C:}" ;;
+    *)
+        case "$1" in
+            C:*) printf '%s\n' "$1" ;;
+            *) printf 'C:%s\n' "$1" ;;
+        esac
+        ;;
+esac
+SH
+cat > "$win_bin/dotnet" <<'SH'
+#!/bin/sh
+[ "${1:-}" = '--version' ] || exit 1
+printf '10.0.405\r\n'
+SH
+cat > "$win_bin/cargo" <<'SH'
+#!/bin/sh
+printf '%s\n' 'reached cargo install' > "$OPENFOOD_TEST_CARGO_MARKER"
+exit 77
+SH
+for noop in node npm python java javac jar dart powershell.exe; do
+    printf '%s\n' '#!/bin/sh' 'exit 0' > "$win_bin/$noop"
+    chmod +x -- "$win_bin/$noop"
+done
+printf '%s\n' '#!/bin/sh' 'printf "clang version 20.1.6\n"' > "$work/Program Files/LLVM/bin/clang"
+chmod +x -- "$win_bin/rustc" "$win_bin/rustup" "$win_bin/cygpath" "$win_bin/dotnet" "$win_bin/cargo" \
+    "$work/Program Files/LLVM/bin/clang"
+
+if PATH="$win_bin" M12_WINDOWS_LLVM_DIRS='' \
+    GITHUB_PATH="$work/win-missing-paths" GITHUB_ENV="$work/win-missing-env" \
+    RUNNER_TEMP="$work/runner-temp" JAVA_HOME="$work/jdk" \
+    RUSTUP_TOOLCHAIN='1.96.0-aarch64-pc-windows-msvc' \
+    OPENFOOD_TEST_CARGO_MARKER="$work/missing-clang-cargo" \
+    "$bash_path" scripts/test/m12-standard-tools.sh > "$work/win-missing.log" 2>&1; then
+    printf '%s\n' 'Windows ARM64 preflight passed without clang.' >&2
+    exit 1
+fi
+grep -Fxq 'Missing M12 validation command: clang' "$work/win-missing.log"
+test ! -e "$work/missing-clang-cargo"
+
+status=0
+PATH="$win_bin" M12_WINDOWS_LLVM_DIRS="$work/Program Files/LLVM/bin" \
+    GITHUB_PATH="$work/win-found-paths" GITHUB_ENV="$work/win-found-env" \
+    RUNNER_TEMP="$work/runner-temp" JAVA_HOME="$work/jdk" \
+    RUSTUP_TOOLCHAIN='1.96.0-aarch64-pc-windows-msvc' \
+    OPENFOOD_TEST_CARGO_MARKER="$work/found-clang-cargo" \
+    "$bash_path" scripts/test/m12-standard-tools.sh > "$work/win-found.log" 2>&1 || status=$?
+test "$status" -eq 77
+grep -Fq 'clang version 20.1.6' "$work/win-found.log"
+grep -Fxq "C:$work/Program Files/LLVM/bin" "$work/win-found-paths"
+test -f "$work/found-clang-cargo"
 printf '%s\n' 'M12 tool preflight checks passed.'
