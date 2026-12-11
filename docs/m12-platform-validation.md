@@ -24,7 +24,7 @@ from newer runners.
 | --- | --- | --- | --- |
 | Linux x86_64 GNU | All seven SDKs, including Swift on Linux. Native consumers, packaged providers, shared fixtures, benchmarks and integrity. | Rust 1.91, Dart 3.10, CPython 3.10, Node 22, Swift tools 6.0, Java 17, .NET 10. Python wheel tags declare glibc 2.34. Other native library OS/ABI floors need confirmation. | Reuse accepted Linux results. Test outstanding minimum runtimes in a matching local rootfs. A manylinux tag check does not establish runtime execution at that glibc version. |
 | Linux ARM64 GNU | Rust, Dart, Python, Node, JVM and .NET native ARM64 consumers passed. Swift Linux ARM64 needs a final support decision. | Same offered SDK floors. PyPI Linux ARM64 wheel policy is manylinux_2_34_aarch64. The language processes and libraries were verified as ARM64. The `net10.0` consumers used SDK 11.0.100 on the runner. | The standard Ubuntu 24.04 ARM64 batch passed. A glibc 2.34 floor check and evidence from hosted .NET SDK 10.0.405 are pending. |
-| Windows x64 MSVC | Rust, Dart, Python, Node, and JVM consumer checks passed in run 48751922174. GitHub stopped the job while compiling the C# bridge. NuGet consumers, shared compatibility, benchmarks, and retrieved package evidence are pending. | .NET SDK 10.0.405 selection passed on the runner. The oldest supported Windows build and desktop/server policy are open. | Standard Windows Server 2025 build 26100. Prepare bounded follow-up stages and add matching consumer OS and floor evidence. |
+| Windows x64 MSVC | All six applicable SDK paths, installed providers, compatibility, benchmarks, and retrieved package evidence passed in [run 48762596841](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48762596841). | Exact .NET SDK 10.0.405 passed across packaging, consumers, compatibility and benchmarks. The oldest supported Windows build and desktop/server policy are open. | Standard Windows Server 2025 build 26100 was verified. Add matching consumer OS and floor evidence once the supported floor is approved. |
 | Windows ARM64 MSVC | Same six SDKs with real ARM64 language processes and DLLs. | Python declares 3.10. An official native Windows ARM64 3.10.11 installer was unavailable at the checked URL. 3.11.9 is a runnable diagnostic target, and 3.10 ARM64 stays open. Verify native JDK/JNA availability. | Standard Windows 11 ARM64. Translated x64 runs count toward x64 diagnostics. |
 | macOS ARM64 | All seven native SDK paths, including SwiftPM XCFramework, installed providers and independent benchmarks. | macOS 13 for SwiftPM, Swift tools 6.0. Other native artifacts need a floor assessment. | Codemagic M2 with Xcode 26.6 and macOS 26.5.1. Separate macOS 13 runtime requires a matching host. |
 | macOS x86_64 | Native Intel clean consumers and benchmarks. Verify the Intel Swift slice and native providers. | macOS 13 for SwiftPM. Check language and linked native floors. | Standard macOS Intel GitHub runner or existing maintainer-owned Intel Mac. Rosetta is a diagnostic. |
@@ -343,9 +343,10 @@ The language floor remains .NET 10. [Microsoft .NET 10 releases](https://dotnet.
 2. Assemble Android and browser candidates locally, verify exact staged
    files, and execute supported locally available floor checks. Use the
    already accepted Linux evidence for the remaining comparable scopes.
-3. Recheck product-specific usage and hard stops. Run the cheapest missing
-   native gap first, Linux ARM64, then Windows x64 and Windows ARM64,
-   and native Intel. GitHub requires a workflow path on the default
+3. Recheck product-specific usage and hard stops. Reuse the passing standard
+   Linux ARM64 and Windows x64 evidence. Complete their targeted runtime
+   checks separately, then run the Windows ARM64 and native Intel batches
+   after authorization. GitHub requires a workflow path on the default
    branch for workflow_dispatch. The already-registered binding-poc-native.yml
    path exists on main. Its implementation-branch version reuses the named
    suite inputs above and accepts only implementation/mvp. Confirm the selected

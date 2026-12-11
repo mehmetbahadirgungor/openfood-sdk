@@ -1516,22 +1516,90 @@ the Windows native job. M12-T01 Windows x64 remains open.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48751922174/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Windows x64 external validation, attempt 2
+
+The December 11, 2026 `binding-poc-native.yml` manual run passed the
+M12-T01 native batch on standard `windows-2025`, Windows Server 2025 build
+26100 x64. It used `implementation/mvp`, `suite=windows-jvm`, validation
+revision `01dd7268f699c715df352a15984a918a6df7614c`, and the unchanged
+production candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`. GitHub
+recorded a single attempt and skipped the Intel macOS job. The Windows OS
+floor and Windows ARM64 gates remain open.
+[GitHub Actions run 48762596841](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48762596841)
+
+- The infrastructure commit raised both Windows limits to 90 minutes and
+  kept Linux ARM64 at 35 minutes. The independent review checked the
+  checksum-pinned Windows wasm-bindgen executable and same-checkout
+  binding generator reuse. The clean Ubuntu 24.04 x86_64 checkout passed
+  the committed bootstrap, phase and diagnostics regressions, Windows
+  classpath regression, exact .NET SDK selection, all six native paths,
+  finalization and verification of 48 payloads. actionlint 1.7.12,
+  Gitleaks and repository hygiene passed. All workflows kept their manual
+  entry points. The private branch was fast-forwarded from `1cb0510` with
+  the first attempt ledger and the infrastructure commit.
+- Setup reached the native suite in 2m 25s from runner startup, compared
+  with 8m 36s on the first attempt. The runner verified the upstream
+  wasm-bindgen 0.2.130 archive checksum and selected the x64 executable.
+  The native step was given 75 minutes and left 12 minutes for verification,
+  upload and cleanup within the Windows budget. Architecture, Rust MSRV,
+  Cargo, Dart packaging and tests, Python packaging and tests, npm
+  packaging and tests, JVM packaging and tests, and NuGet packaging and
+  tests each published a successful finish record. NuGet took 1m 08s to
+  package and 52s to test. Compatibility took 4m 02s and benchmarks took
+  15m 30s. Final verification and provenance took 3s and upload took 4s.
+  The separately bounded diagnostics upload was skipped on success.
+- Rust 1.91 workspace checks and six Cargo archives passed with an
+  offline consumer. Dart 3.10.0 passed four consumer configurations and
+  standalone AOT. CPython 3.10.11 passed 37 installed tests including the
+  wheel shutdown regression. Node 22.0.0 passed nine tests and three
+  independent provider configurations. Java 17 and Kotlin 2.2.21 passed
+  typed and Maven provider consumers. Exact .NET SDK 10.0.405 passed seven
+  native asset rejection cases and all four Rust-free NuGet consumer
+  configurations. Each of the Python, JVM and NuGet runs passed all four
+  provider ABI tests applicable to Windows. The shared Rust fixture and
+  all five foreign compatibility runners passed. The Windows benchmark
+  captured binary sizes, cache and controlled HTTPS workloads, six binding
+  measurements and peak RSS of 29,388 KiB. This is a baseline from one
+  runner. The GitHub log also reported that four pinned action versions
+  targeting Node 20 ran on Node 24. The SDK consumer ran on Node 22.0.0.
+- The 26,384,816-byte ZIP digest
+  `b416f77926c4c7ef6d8e98cebc3aab262194d51632d9c7ee43a5faa1da113a66`
+  matched the runner upload log. The local verification passed ZIP
+  integrity, 48 evidence hashes, 30 package hashes, exact versions and
+  notice inventories, three Windows wheel tags, 15 PE32+ x64 native
+  binaries, and all 16 ordered phase timing pairs. Provenance identified
+  the exact validation and production commits, the `win-x64` target,
+  toolchains, and the accepted candidate's Cargo.lock SHA-256. The run
+  metadata, logs, ZIP and local verification are retained outside Git
+  under `target/m12-windows-x64-retry/`.
+  [Private workflow artifact](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48762596841/artifacts/16517571414)
+- Before dispatch, GitHub showed USD 4.79 of USD 18.00 included compute
+  used and 0.1 GB of 2 GB artifact storage used. The USD 0 account Actions
+  budget showed usage blocking. The job ran 54m 03s and the full run
+  lasted 54m 08s. At 55 rounded minutes the job used an estimated USD 0.550
+  of included compute. GitHub reported zero billable duration. The only
+  authorized hosted attempt is complete.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48762596841/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64 batch passed. ARM64 execution at the
 glibc 2.34 wheel floor, hosted .NET SDK 10.0.405 evidence, and the Swift
-Linux ARM64 support decision remain open. The remaining gates include Windows,
-Apple platforms, physical Android ARM64 and iOS devices, Safari, live
-staging browser CORS and the USDA proxy, final multi-architecture
-artifacts, and independent release review. Further hosted batches require
-separate authorization.
+Linux ARM64 support decision remain open. The tested Windows Server 2025
+x64 environment passed. Windows ARM64, the Windows OS floor and the
+desktop/server support decision remain open. Other gates include Apple
+platforms, physical Android ARM64 and iOS devices, Safari, live staging
+browser CORS and the USDA proxy, final multi-architecture artifacts, and
+independent release review. Further hosted batches require separate
+authorization.
 [Targeted Linux ARM64 follow-up](docs/m12-platform-validation.md#linux-arm64-follow-up)
 M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
 
 Local preparation consumed zero hosted CI minutes. External Linux ARM64
-runner usage is recorded above. The bounded native provider checks are
-recorded under M04. Recheck hosted allowances immediately before any
-dispatch. Resume by inspecting Git status and history and reading
-`AGENTS.md` and this ledger.
+and Windows x64 runner usage is recorded above. The bounded native
+provider checks are recorded under M04. Recheck hosted allowances
+immediately before any dispatch. Resume by inspecting Git status and
+history and reading `AGENTS.md` and this ledger.
