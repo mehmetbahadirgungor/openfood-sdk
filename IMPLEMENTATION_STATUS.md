@@ -1639,27 +1639,111 @@ ARM64 job. Windows ARM64 validation remains open.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48865034175/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Windows ARM64 external validation, attempt 2
+
+The December 11, 2026 `binding-poc-native.yml` manual run passed the
+M12-T01 native batch on standard `windows-11-arm`, provisioned as
+`windows-11-vs2026-arm64` (Windows 11 Enterprise `10.0.26200` ARM64,
+image `20261207.238.1`). It used `implementation/mvp`, `suite=windows-arm`,
+validation revision `a6f18deb8a849a5db94b9807d4ecaef0d93a4574`, and the
+unchanged accepted production candidate
+`77a7600cec7d1f25d44202164699ccc48d418bbe`. GitHub recorded a single attempt
+and skipped the `intel-macos` job. CPython 3.10 Windows ARM64, the Windows
+OS floor, and the desktop/server support decision remain open.
+[GitHub Actions run 48867799941](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48867799941)
+
+- Commit `a6f18de` replaced the `unzip` dependency across
+  `scripts/test/m12-dotnet.sh`, `scripts/test/m12-standard-tools.sh`,
+  `scripts/test/jvm-packages.sh`, and `scripts/test/dotnet-packages.sh` with
+  a shared Python standard-library helper (`scripts/test/m12-zip.py` and
+  `scripts/test/m12-zip.sh`), upgraded Windows ARM64 `vswhere` discovery for
+  Visual Studio Enterprise 2026 (`18\Enterprise`) and LLVM/Clang, and
+  passed independent read-only diff review plus all local M12 and no-`unzip`
+  regression suites (`m12-zip-test.sh`, `m12-tools-test.sh`,
+  `m12-dotnet-test.sh`, `m12-phases-test.sh`, `m12-native-platform-test.sh`,
+  `m12-jvm-classpath-test.sh`, `m12-stage-test.sh`, `m12-evidence-test.py`,
+  `release-portability.sh`, `actionlint` 1.7.12, `gitleaks`, and candidate
+  invariance). Earlier commit `1430b8f` reused remapped `--release` targets in
+  `scripts/test/release-benchmarks.sh` and reclaimed temporary compatibility
+  and benchmark-TLS caches in `scripts/test/m12-native.sh`.
+- Setup discovered `C:\Program Files\Microsoft Visual Studio\18\Enterprise`,
+  verified `clang version 22.1.8` (`Target: aarch64-pc-windows-msvc`), and
+  compiled `wasm-bindgen-cli 0.2.130` from locked sources. Runner disk `D:`
+  remained at 2.4–5.3 GB used of 110 GB (`105` GB available at benchmark
+  completion). The native validation step was given 69 minutes of the
+  90-minute job budget and completed all 16 ordered phases with exit code 0:
+  `architecture` (3s), `rust-msrv` (223s), `cargo` (126s), `dart-packaging`
+  (208s), `dart` (39s), `python-packaging` (139s), `python` (102s),
+  `javascript-packaging` (162s), `javascript` (8s), `jvm-packaging` (362s),
+  `jvm` (97s), `dotnet-packaging` (49s), `dotnet` (52s), `compatibility`
+  (231s), `benchmarks` (460s, down from 930s on x64 via release-target
+  reuse), and `package-integrity` (1s), followed by provenance sealing.
+- Native ARM64 verification passed across all six applicable ecosystems:
+  `Rust 1.96.0 aarch64-pc-windows-msvc` (plus Rust 1.91 MSRV and six Cargo
+  archives with an offline consumer), `Dart 3.10.0 windows_arm64` (four
+  installed archive configurations and standalone AOT), `CPython 3.11.9
+  arm64` (37 installed-wheel tests including `test_installed_wheel_shutdown`
+  plus four Windows provider ABI tests), `Node v22.0.0 win32-arm64` (nine
+  installed tests and three provider fixtures), `JVM 17 Kotlin 2.2.21
+  win32-aarch64` with JNA `5.17.0` (typed Kotlin/Java clients, three Maven
+  provider configurations, and four Windows provider ABI tests), and exact
+  `dotnet 10.0.405 win-arm64` (seven NuGet asset guard rejections, four
+  Rust-free NuGet consumer configurations, and four Windows provider ABI
+  tests). All five foreign compatibility runners and the Rust compatibility
+  contract passed (`Selected .NET SDK 10.0.405`). The benchmark captured
+  native ARM64 DLL/WASM sizes, cache/HTTPS workloads, peak RSS of 42,396
+  KiB, and all six non-Swift bindings (`csharp_c_abi` p50 `234.80` us,
+  `js_wasm_v8` p50 `359.40` us, `node_napi` p50 `532.20` us, `dart_frb` p50
+  `734.00` us, `python_pyo3` p50 `772.90` us, `kotlin_jvm_jna` p50 `858.10`
+  us).
+- Private artifact `16569632438` (`m12-windows-arm-a6f18deb8a849a5db94b9807d4ecaef0d93a4574`,
+  24,978,893 bytes) matched both the GitHub API SHA-256 digest and the
+  runner upload log (`b8ed5bf311e7e0a79b4b690e2197c451d23fe69b953b88e27f28108c84b44250`).
+  Retrieved verification passed ZIP integrity, 48 staged payload hashes,
+  30 package hashes (`SHA256SUMS.txt`), version/notice checks, all three
+  `win_arm64` wheel tags (`cp311-cp311-win_arm64` and `py3-none-win_arm64`),
+  and PE32+ **ARM64 (`0xAA64`)** header verification across all 15 native
+  DLL/N-API binaries (3 per native binding ecosystem; zero `0x8664` binaries).
+  Run metadata, job log (`469` KB), ZIP, and sealed `DOWNLOAD-SHA256SUMS` are
+  retained outside Git under `target/m12-windows-arm64-attempt2/`.
+  [Private workflow artifact](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48867799941/artifacts/16569632438)
+- Before attempt 2, remaining included compute was ~USD 12.22 of USD 18.00
+  (USD 12.26 confirmed before attempt 1 minus USD 0.040 from run
+  `48865034175`), with ~1.9 GB artifact storage available, USD 0.00 billable
+  usage, and USD 0.00 account Actions budget with usage blocking enabled.
+  Job `150275765112` ran 2,786s (46m 26s; full run 2,791s). At 47 rounded
+  minutes, the run used an estimated USD 0.470 of included compute at the
+  standard Windows rate; the timing API reported zero billable duration. The
+  authorized Windows ARM64 validation is complete.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48867799941/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
-The standard Ubuntu 24.04 ARM64 batch passed. ARM64 execution at the
-glibc 2.34 wheel floor, hosted .NET SDK 10.0.405 evidence, and the Swift
-Linux ARM64 support decision remain open. The tested Windows Server 2025
-x64 environment passed. Windows ARM64 (`run 48865034175` failed in
-`m12-github-dotnet.sh` due to missing `unzip` on `windows-11-vs2026-arm64`),
-CPython 3.10 Windows ARM64, the Windows OS floor, and the desktop/server
-support decision remain open. Other gates include Apple platforms, physical
-Android ARM64 and iOS devices, Safari, live staging browser CORS and the
-USDA proxy, final multi-architecture artifacts, and independent release
-review. Further hosted batches and any Windows ARM64 retry require separate
-authorization after fixing the `unzip` (and VS `18\Enterprise` LLVM path
-ordering if needed) script dependency.
+The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, and Windows 11
+ARM64 (`run 48867799941`, with CPython 3.11.9 ARM64) batches have passed.
+Remaining open M12 gates include:
+- **Minimum runtimes & support decisions:** CPython 3.10 Windows ARM64 (no
+  official `win32-arm64` installer in `actions/python-versions`), Windows OS
+  floor and desktop/server policy, Linux `glibc 2.34` wheel execution floor,
+  Linux ARM64 hosted `.NET SDK 10.0.405` check, and Swift Linux ARM64 support
+  decision.
+- **Apple & mobile platforms:** Native `macOS x86_64` (`macos-15-intel`),
+  Codemagic `macOS ARM64`, `iOS` simulator, desktop `Safari`, macOS 13 / iOS
+  16 / Swift 6.0 floor evidence, and physical Android ARM64 (plus API 24) and
+  iPhone 15 Pro release execution.
+- **Live browser staging & final release assembly:** Real staging OFF/USDA
+  proxy CORS/CSP/COOP/COEP validation, final combined multi-architecture
+  archives with clean Rust-free consumer reruns, near-release audit refresh,
+  independent final release review, and explicit maintainer readiness approval
+  before M13. Further hosted batches require separate authorization.
 [Targeted Linux ARM64 follow-up](docs/m12-platform-validation.md#linux-arm64-follow-up)
 M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
 
 Local preparation consumed zero hosted CI minutes. External Linux ARM64,
-Windows x64, and Windows ARM64 attempt 1 runner usage is recorded above.
-The bounded native provider checks are recorded under M04. Recheck hosted
-allowances immediately before any dispatch. Resume by inspecting Git status
-and history and reading `AGENTS.md` and this ledger.
+Windows x64, and Windows ARM64 runner usage is recorded above. The bounded
+native provider checks are recorded under M04. Recheck hosted allowances
+immediately before any dispatch. Resume by inspecting Git status and
+history and reading `AGENTS.md` and this ledger.
