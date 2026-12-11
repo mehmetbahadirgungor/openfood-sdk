@@ -28,7 +28,7 @@ jobs:
   native:
     if: ${{ github.ref == 'refs/heads/implementation/mvp' && contains(fromJSON('["dart","windows-jvm","windows-arm"]'), inputs.suite) }}
     runs-on: ${{ fromJSON('{"dart":"ubuntu-24.04-arm","windows-jvm":"windows-2025","windows-arm":"windows-11-arm"}')[inputs.suite] }}
-    timeout-minutes: ${{ inputs.suite == 'dart' && 35 || 40 }}
+    timeout-minutes: ${{ inputs.suite == 'dart' && 35 || 90 }}
     steps:
       - name: Prepare Windows checkout and build paths
         if: ${{ runner.os == 'Windows' }}
@@ -36,6 +36,7 @@ jobs:
         run: |
           git config --global core.autocrlf false
           git config --global core.longpaths true
+          printf 'M12_WINDOWS_STARTED=%s\n' "$(date +%s)" >> "$GITHUB_ENV"
           # Keep debug test outputs within the standard runner's disk allowance.
           printf '%s\n' CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 >> "$GITHUB_ENV"
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -83,21 +84,51 @@ jobs:
         shell: bash
         env:
           HOST_PYTHON: ${{ steps.host-python.outputs.python-path }}
-        run: bash scripts/test/m12-standard-tools.sh
+        run: |
+          mkdir -p target/m12-evidence
+          bash scripts/test/m12-standard-tools.sh 2>&1 | tee target/m12-evidence/bootstrap.txt
+      - name: Reserve Windows finalization and upload time
+        id: native-budget
+        if: ${{ runner.os == 'Windows' }}
+        shell: bash
+        run: bash scripts/test/m12-windows-validation-budget.sh
       - name: Test actual packaged consumers, compatibility and performance
+        timeout-minutes: ${{ runner.os == 'Windows' && fromJSON(steps.native-budget.outputs.minutes || '1') || 35 }}
         shell: bash
         env:
           PYTHON: python
           HOST_PYTHON: ${{ steps.host-python.outputs.python-path }}
-          WASM_BINDGEN: wasm-bindgen
-        run: bash scripts/test/m12-native.sh target/m12-evidence/native "$M12_CANDIDATE"
+        run: bash scripts/test/m12-native.sh target/m12-evidence/native "$M12_CANDIDATE" --stage-only
+      - name: Verify packages and seal provenance
+        timeout-minutes: 5
+        shell: bash
+        env:
+          PYTHON: python
+        run: bash scripts/test/m12-native-finalize.sh target/m12-evidence/native "$M12_CANDIDATE"
       - name: Retain the verified private evidence briefly
+        timeout-minutes: 4
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: m12-${{ inputs.suite }}-${{ github.sha }}
           path: target/m12-evidence/native/
           retention-days: 1
           if-no-files-found: error
+      - name: Stage bounded failure diagnostics
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: python scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
+      - name: Retain private failure diagnostics briefly
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-diagnostics-${{ inputs.suite }}-${{ github.sha }}
+          path: target/m12-diagnostics/
+          retention-days: 1
+          if-no-files-found: ignore
 
   intel-macos:
     if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'swift' }}

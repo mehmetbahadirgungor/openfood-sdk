@@ -76,6 +76,27 @@ newer SDK even when 10.0.405 is present. On Windows, runner Git keeps LF
 checkout bytes and allows long paths. The native bootstrap links and runs
 a Rust executable to confirm the MSVC toolchain before package builds.
 
+The first Windows x64 run spent 6m 11s building wasm-bindgen during startup
+and reached the C# bridge compile at the 40-minute cap. Windows x64 now
+uses the SHA-256-pinned upstream 0.2.130 executable. Windows ARM64 still
+builds the native tool from its locked dependencies. Native JVM packaging
+builds the UniFFI generator once per checkout, and compatibility and
+benchmarks use that executable. The compatibility libraries retain their
+separate test-CA builds and benchmark libraries retain the release profile.
+[Upstream wasm-bindgen release](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130)
+
+Both Windows workflows use a 90-minute job limit. The native consumer
+and benchmark step stops by minute 78 of the Windows budget, leaving time
+for a separately bounded package check, provenance step, and upload.
+Linux ARM64 retains its 35-minute job limit. During a run, each native
+phase reports start, completion, elapsed time, and exit status. The
+verified archive includes `phase-timings.tsv`. Provenance and upload timing
+are recorded in GitHub's step log because the payload is sealed first.
+Failed jobs can retain an explicitly labeled diagnostics archive with only
+allowlisted log tails and checksums. It contains no packages or release
+provenance. GitHub job logs cover cancellations where the runner can no
+longer upload.
+
 ### Linux ARM64 follow-up
 
 - For exact .NET SDK evidence, use an ARM64 host with the isolated 10.0.405
@@ -243,10 +264,10 @@ dispatch. Preserve headroom for other workloads. [Official runner labels](https:
 | Provider and manual batch | Runner and target | Planning estimate | First attempt cap | Cap with one retry |
 | --- | --- | ---: | ---: | ---: |
 | GitHub suite dart | ubuntu-24.04-arm | 22–32 min / USD 0.110–0.160 included | 35 min / USD 0.175 | 70 min / USD 0.350 |
-| GitHub suite windows-jvm | windows-2025, Windows x64 | 26–38 min / USD 0.260–0.380 included | 40 min / USD 0.400 | 80 min / USD 0.800 |
-| GitHub suite windows-arm | windows-11-arm | 28–39 min / USD 0.280–0.390 included | 40 min / USD 0.400 | 80 min / USD 0.800 |
+| GitHub suite windows-jvm | windows-2025, Windows x64 | 46–65 min / USD 0.460–0.650 included | 90 min / USD 0.900 | 180 min / USD 1.800 |
+| GitHub suite windows-arm | windows-11-arm | 52–75 min / USD 0.520–0.750 included | 90 min / USD 0.900 | 180 min / USD 1.800 |
 | GitHub suite swift | macos-15-intel | 27–42 min / USD 1.674–2.604 included | 45 min / USD 2.790 | 90 min / USD 5.580 |
-| GitHub total | Four single-target jobs | 103–151 min / USD 2.324–3.534 included | 160 min / USD 3.765 | 320 min / USD 7.530 |
+| GitHub total | Four single-target jobs | 147–214 min / USD 2.764–4.164 included | 260 min / USD 4.765 | 520 min / USD 9.530 |
 | Codemagic m12-macos-arm64 | Personal mac_mini_m2 | 45–75 min | 100 min | 200 min |
 | Codemagic m12-ios-simulator | Personal mac_mini_m2 | 40–65 min | 95 min | 190 min |
 | Codemagic m12-safari | Personal mac_mini_m2 | 15–30 min | 45 min | 90 min |
@@ -255,9 +276,11 @@ dispatch. Preserve headroom for other workloads. [Official runner labels](https:
 
 The estimates are scheduling ranges, not measured hosted run times. The caps
 come from the workflow timeouts. Reserve the listed worst case before the
-first job. For GitHub, retain USD 8.00 of confirmed eligible compute for
+first job. For GitHub, plan USD 10.00 of confirmed eligible compute for
 these batches to cover the capped retries, minute rounding and cancellation
-margin. Keep GitHub artifact retention at one day and allow enough private
+margin. The Windows allowance through cleanup is 91 rounded minutes or
+USD 0.910 for one execution, and 182 minutes or USD 1.820 with a separately
+authorized retry. Keep GitHub artifact retention at one day and allow enough private
 storage for the exact packages selected. It is a separate quota shared with
 GitHub Packages. A failed or cancelled run still uses accrued compute.
 Reprice any change in runner, timeout, supplemental OS-floor runs or extra

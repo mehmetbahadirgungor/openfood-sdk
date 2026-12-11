@@ -73,7 +73,8 @@ if [[ " ${targets[*]} " != ' rust ' ]]; then
     CARGO_TARGET_DIR="$compat_target" RUSTFLAGS="$compat_rustflags" \
         cargo build --locked ${crates[@]+"${crates[@]}"} -p openfood-off-native -p openfood-usda-native
 fi
-if [[ " ${targets[*]} " == *' swift '* || " ${targets[*]} " == *' jvm '* ]]; then
+bindgen=${OPENFOOD_M12_BINDGEN:-$compat_target/debug/openfood-bindgen$exe_suffix}
+if [[ -z ${OPENFOOD_M12_BINDGEN:-} && ( " ${targets[*]} " == *' swift '* || " ${targets[*]} " == *' jvm '* ) ]]; then
     CARGO_TARGET_DIR="$compat_target" \
         cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
 fi
@@ -82,7 +83,6 @@ debug_dir="$compat_target/debug"
 off_lib="$debug_dir/${lib_prefix}openfood_off_native.$lib_suffix"
 usda_lib="$debug_dir/${lib_prefix}openfood_usda_native.$lib_suffix"
 uniffi_lib="$debug_dir/${lib_prefix}openfood_uniffi.$lib_suffix"
-bindgen="$debug_dir/openfood-bindgen$exe_suffix"
 
 run_rust() {
     CARGO_TARGET_DIR="$compat_target" RUSTFLAGS="$compat_rustflags" \

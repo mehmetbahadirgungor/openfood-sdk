@@ -18,7 +18,6 @@ m12_verify_dotnet "${DOTNET:-dotnet}"
 
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
 rustup target add --toolchain "$RUSTUP_TOOLCHAIN" wasm32-unknown-unknown
-cargo install --locked --version 0.2.130 wasm-bindgen-cli --bin wasm-bindgen
 
 source scripts/package/native-platform.sh
 openfood_native_platform
@@ -33,6 +32,25 @@ fi
 base="$RUNNER_TEMP/openfood-m12-tools"
 if [[ $native_os == win ]]; then base=$("$host_cygpath" -u -- "$base"); fi
 mkdir -p "$base"
+
+download() {
+    curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location "$1" -o "$2"
+}
+
+if [[ $native_host == x86_64-pc-windows-msvc ]]; then
+    # Match the cargo-installed version and verify the immutable upstream release asset.
+    release=wasm-bindgen-0.2.130-x86_64-pc-windows-msvc
+    download "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$release.tar.gz" "$base/$release.tar.gz"
+    (cd -- "$base" && printf '%s  %s.tar.gz\n' 844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad "$release" | sha256sum --strict --check)
+    tar -xzf "$base/$release.tar.gz" -C "$base" "$release/wasm-bindgen.exe"
+    WASM_BINDGEN="$base/$release/wasm-bindgen.exe"
+else
+    cargo install --locked --version 0.2.130 wasm-bindgen-cli --bin wasm-bindgen
+    WASM_BINDGEN=$(command -v wasm-bindgen)
+fi
+[[ $("$WASM_BINDGEN" --version | tr -d '\r') == 'wasm-bindgen 0.2.130' ]]
+printf 'Selected wasm-bindgen 0.2.130 (%s)\n' "$native_host"
+
 npm install --prefix "$base/npm" --no-save --no-fund --no-audit typescript@5.9.3
 printf 'TSC=%s\n' "$base/npm/node_modules/.bin/tsc" >> "$GITHUB_ENV"
 
@@ -43,10 +61,6 @@ if [[ $native_os == win && $host_python == [A-Za-z]:* ]]; then
 fi
 "$host_python" -m pip install --disable-pip-version-check PyYAML==6.0.3
 if [[ $native_os == linux ]]; then python -m pip install --disable-pip-version-check auditwheel patchelf; fi
-
-download() {
-    curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location "$1" -o "$2"
-}
 
 central=https://repo.maven.apache.org/maven2
 download https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip "$base/kotlin.zip"
@@ -73,6 +87,7 @@ printf '%s\n' 'M12 native validation tools are available.'
 printf '%s\n' "$(openfood_native_path "$base/apache-maven-3.9.12/bin")" >> "$GITHUB_PATH"
 {
     if [[ $native_os == win ]]; then printf 'JAVA_HOME=%s\n' "$JAVA_HOME"; fi
+    printf 'WASM_BINDGEN=%s\n' "$WASM_BINDGEN"
     printf 'KOTLINC=%s\n' "$base/kotlinc/bin/kotlinc"
     printf 'KOTLIN_STDLIB=%s\n' "$base/kotlinc/lib/kotlin-stdlib.jar"
     printf 'JNA_JAR=%s\n' "$base/jna.jar"

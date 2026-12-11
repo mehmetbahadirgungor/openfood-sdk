@@ -61,7 +61,10 @@ PYO3_PYTHON="$PYTHON" cargo build --locked --release \
     -p openfood-csharp \
     -p openfood-off-native \
     -p openfood-usda-native
-cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
+bindgen=${OPENFOOD_M12_BINDGEN:-$target/debug/openfood-bindgen$exe_suffix}
+if [[ -z ${OPENFOOD_M12_BINDGEN:-} ]]; then
+    cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
+fi
 cargo build --locked --release --target wasm32-unknown-unknown \
     -p openfood-javascript \
     -p openfood-off-web \
@@ -276,7 +279,7 @@ DART
 # 4e. Swift (UniFFI)
 if [[ $swift_bench == 1 ]]; then
 mkdir -p "$work/swift"
-"$target/debug/openfood-bindgen$exe_suffix" generate "$target/release/${lib_prefix}openfood_uniffi.$lib_suffix" \
+"$bindgen" generate "$target/release/${lib_prefix}openfood_uniffi.$lib_suffix" \
     --language swift --out-dir "$work/swift" --no-format >/dev/null
 if [[ $native_os == linux && $native_arch == x64 ]]; then
     export LD_LIBRARY_PATH="$root/target/openfood-tools/swift-6.4.3/compat/usr/lib/x86_64-linux-gnu:$root/target/openfood-tools/swift-6.4.3/swift-6.4.3-RELEASE-ubuntu24.04/usr/lib/swift/linux:${LD_LIBRARY_PATH:-}"
@@ -339,7 +342,7 @@ fi
 
 # 4f. Kotlin/JVM (UniFFI JNA)
 mkdir -p "$work/jvm"
-"$target/debug/openfood-bindgen$exe_suffix" generate "$target/release/${lib_prefix}openfood_uniffi.$lib_suffix" \
+"$bindgen" generate "$target/release/${lib_prefix}openfood_uniffi.$lib_suffix" \
     --language kotlin --out-dir "$work/jvm" --no-format >/dev/null
 cat > "$work/jvm/Bench.kt" <<'KOTLIN'
 import kotlinx.coroutines.runBlocking
