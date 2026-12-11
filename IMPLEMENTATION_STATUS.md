@@ -1456,6 +1456,66 @@ GitHub matched the revision and ran only the native ARM64 job.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48701195878/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Windows x64 external validation, attempt 1
+
+The December 11, 2026 manual `binding-poc-native.yml` run used
+`implementation/mvp`, `suite=windows-jvm`, and standard `windows-2025` with
+a 40-minute job limit. The validation revision was
+`1cb0510fe3015ac9c48ca26349b73604c5e0b5cc` and the accepted production
+candidate was `77a7600cec7d1f25d44202164699ccc48d418bbe`. The private
+branch was fast-forwarded from `02b288e` with the Linux ARM64 result and
+three infrastructure commits. GitHub matched the revision and ran only
+the Windows native job. M12-T01 Windows x64 remains open.
+[GitHub Actions run 48751922174](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48751922174)
+
+- The M12 runner installs .NET SDK 10.0.405 in a dedicated directory,
+  verifies Microsoft's archive SHA-512, uses its absolute executable, and
+  checks the selected version in the bootstrap, packager, NuGet consumers,
+  compatibility fixture, and benchmark. The final Linux x86_64 preflight
+  passed the full native suite with that SDK, 30 package checksums, and
+  provenance for 40 payloads. The Windows x64 archive matched its pinned
+  checksum and contained x64 PE binaries. A local NuGet guard probe
+  accepted an x64 PE for `win-x64` and rejected it for `win-arm64`.
+- Independent review and the preflight covered Windows checkout LF bytes,
+  long Git paths, MSVC linking, CRLF handling, encoded Rust flags, JVM
+  classpath conversion, and Rust-free consumers using the Git Bash runtime
+  DLLs in place. The Windows classpath regression failed on the prior
+  packager and passed on the correction. Stage, tool and SDK selection,
+  platform mapping, six provenance tests, actionlint 1.7.12, Gitleaks,
+  and manual workflow and timeout checks passed. Production files and
+  Cargo.lock match the candidate.
+- Windows Server 2025 x64 build 26100 selected SDK 10.0.405 in the install,
+  bootstrap, native suite, and NuGet packager. Rust 1.91 workspace and
+  Cargo archive consumers passed. Dart passed four installed configurations
+  and standalone AOT. CPython 3.10.11 passed all 37 tests, including its
+  applicable shutdown cases, and four Windows provider ABI tests. Node
+  passed nine tests and three installed provider fixtures. Kotlin, Java,
+  three Maven provider configurations, and four Windows provider ABI tests
+  passed.
+- GitHub's check annotation confirmed the 40-minute execution limit.
+  Setup used 8m 36s before the native suite, including 6m 11s compiling
+  the Wasm CLI. Rust MSRV and archive validation used a further 6m 37s.
+  The JVM phase after installed npm took 9m 41s, including 3m 21s for the
+  release bridge and 3m 54s for the separate binding generator build.
+  Cancellation came 28 seconds after the JVM checks ended, during the
+  C# Rust bridge compilation. The NuGet consumers, cross-SDK fixture,
+  benchmarks and package sealing remain unverified on Windows x64.
+  The logs establish a cumulative build-time limit on this runner.
+  A separately authorized follow-up should budget Windows package and
+  downstream checks in bounded stages at one revision, and reuse verified
+  tools and build outputs wherever the checks permit it.
+- Artifact upload was skipped and GitHub returned zero artifacts. Run,
+  job, annotations and logs were downloaded, verified against the expected
+  workflow and SHA, and sealed with local SHA-256 checks. Windows package
+  integrity and provenance remain pending. The Windows job ran 40m 16s
+  including cleanup, which rounds to 41 minutes and an estimated USD 0.410
+  of included compute at the standard rate. The full run took 40m 21s.
+  GitHub reported zero billable duration and zero artifact storage for the
+  run. The included allowance and USD 0 budget with hard usage blocking
+  were confirmed before dispatch. This was the only authorized attempt.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48751922174/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64 batch passed. ARM64 execution at the
@@ -1465,6 +1525,7 @@ Apple platforms, physical Android ARM64 and iOS devices, Safari, live
 staging browser CORS and the USDA proxy, final multi-architecture
 artifacts, and independent release review. Further hosted batches require
 separate authorization.
+[Targeted Linux ARM64 follow-up](docs/m12-platform-validation.md#linux-arm64-follow-up)
 M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
