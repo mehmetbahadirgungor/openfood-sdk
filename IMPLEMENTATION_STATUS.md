@@ -1582,24 +1582,84 @@ floor and Windows ARM64 gates remain open.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48762596841/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Windows ARM64 external validation, attempt 1
+
+**Failed during isolated .NET SDK setup on December 11, 2026.** The manual
+`binding-poc-native.yml` run used `implementation/mvp`, `suite=windows-arm`,
+and standard `windows-11-arm` (provisioned as `windows-11-vs2026-arm64`,
+Windows 11 Enterprise `10.0.26200`, image `20261207.238.1`) with a 90-minute
+job limit. The validation revision was
+`1430b8f0c0486dc96c5ac48a88fec59f9c3ec928` (`ci(m12): harden Windows ARM64
+preflight, disk, and build reuse`) and the accepted production candidate
+remained unchanged at `77a7600cec7d1f25d44202164699ccc48d418bbe`. GitHub
+confirmed the revision, skipped `intel-macos`, and ran only the `native`
+ARM64 job. Windows ARM64 validation remains open.
+[GitHub Actions run 48865034175](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48865034175)
+
+- Local preflight before push verified `1430b8f0c0486dc96c5ac48a88fec59f9c3ec928`
+  with zero diff on guarded production paths, `bash -n`, `actionlint` 1.7.12,
+  all seven M12 shell/Python regression suites, `release-portability.sh`,
+  `gitleaks`, and `git diff --check`. Upstream asset checks confirmed HTTP 200
+  and/or official manifest availability for `1.96.0-aarch64-pc-windows-msvc`,
+  `1.91.0-aarch64-pc-windows-msvc`, `node-v22.0.0-win-arm64.zip`,
+  `dotnet-sdk-10.0.405-win-arm64.zip` (matching pinned SHA-512),
+  `microsoft-jdk-17.0.19-windows-aarch64.zip`, `dartsdk-windows-arm64-release.zip`,
+  `maturin==1.10.2` (`win_arm64`), and `PyYAML==6.0.3` (`cp312-win_arm64`).
+  CPython `3.10` has no official `win32-arm64` build in `actions/python-versions`,
+  so CPython 3.10 Windows ARM64 remains open.
+- On the runner, checkout, revision/runner verification (`windows-arm:Windows:ARM64`),
+  Node `v22.0.0` (`arm64`, `npm 10.5.1`), CPython `3.12.10` (`arm64`), and
+  CPython `3.11.9` (`arm64`, `python-3.11.9-win32-arm64.zip`) succeeded.
+- `Install and select the isolated native .NET SDK` (`bash
+  scripts/test/m12-github-dotnet.sh`) failed in `m12_install_dotnet` with
+  `Missing M12 validation command: unzip`. Git for Windows `2.56.1.windows.2`
+  on the `windows-11-vs2026-arm64` image does not ship `unzip` on Git Bash
+  `PATH` (unlike `windows-2025` x64). `unzip` is also used by
+  `scripts/test/m12-standard-tools.sh`, `scripts/test/jvm-packages.sh`, and
+  `scripts/test/dotnet-packages.sh`. In addition, the runner image installs
+  Visual Studio Enterprise 2026 under `C:\Program Files\Microsoft Visual
+  Studio\18\Enterprise` with `LLVM 22.1.8` (`C:\msys64` is not on `PATH`).
+  Setup of Java/Dart/release tools, all six SDK packaging and consumer runs,
+  compatibility, benchmarks, and package sealing were skipped.
+- `Stage bounded failure diagnostics` and `Retain private failure diagnostics
+  briefly` uploaded diagnostic artifact `16563973471` (`544` bytes, ZIP SHA-256
+  `8a53457622a398b6aa5a2c9e145e0ad3df8fb234ba2b34332d0ab01322c1cf31`), matching
+  both GitHub API metadata and `M12-DIAGNOSTIC-SHA256SUMS` (`logs: []`, as
+  no `m12-native.sh` phases started). Run metadata, logs, and diagnostics are
+  retained under `target/m12-windows-arm64/hosted-evidence/` with verified
+  `DOWNLOAD-SHA256SUMS`. Zero packages or provenance were produced.
+  [Private failure diagnostic artifact](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48865034175/artifacts/16563973471)
+- Pre-dispatch dashboard showed USD 5.74 of USD 18.00 included compute used
+  (USD 12.26 remaining, resets in 21 days), 0.1 GB of 2 GB artifact storage
+  used (~1.9 GB remaining), USD 0.00 billable usage, and a USD 0.00 account
+  Actions budget with usage blocking enabled. Job `150265908636` ran 186s
+  (4 rounded minutes, estimated USD 0.040 of included compute at USD 0.010/min);
+  full run duration was 191s, and the timing API reported zero billable duration.
+  Per policy, no automatic retry was executed.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48865034175/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64 batch passed. ARM64 execution at the
 glibc 2.34 wheel floor, hosted .NET SDK 10.0.405 evidence, and the Swift
 Linux ARM64 support decision remain open. The tested Windows Server 2025
-x64 environment passed. Windows ARM64, the Windows OS floor and the
-desktop/server support decision remain open. Other gates include Apple
-platforms, physical Android ARM64 and iOS devices, Safari, live staging
-browser CORS and the USDA proxy, final multi-architecture artifacts, and
-independent release review. Further hosted batches require separate
-authorization.
+x64 environment passed. Windows ARM64 (`run 48865034175` failed in
+`m12-github-dotnet.sh` due to missing `unzip` on `windows-11-vs2026-arm64`),
+CPython 3.10 Windows ARM64, the Windows OS floor, and the desktop/server
+support decision remain open. Other gates include Apple platforms, physical
+Android ARM64 and iOS devices, Safari, live staging browser CORS and the
+USDA proxy, final multi-architecture artifacts, and independent release
+review. Further hosted batches and any Windows ARM64 retry require separate
+authorization after fixing the `unzip` (and VS `18\Enterprise` LLVM path
+ordering if needed) script dependency.
 [Targeted Linux ARM64 follow-up](docs/m12-platform-validation.md#linux-arm64-follow-up)
 M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
 
-Local preparation consumed zero hosted CI minutes. External Linux ARM64
-and Windows x64 runner usage is recorded above. The bounded native
-provider checks are recorded under M04. Recheck hosted allowances
-immediately before any dispatch. Resume by inspecting Git status and
-history and reading `AGENTS.md` and this ledger.
+Local preparation consumed zero hosted CI minutes. External Linux ARM64,
+Windows x64, and Windows ARM64 attempt 1 runner usage is recorded above.
+The bounded native provider checks are recorded under M04. Recheck hosted
+allowances immediately before any dispatch. Resume by inspecting Git status
+and history and reading `AGENTS.md` and this ledger.
