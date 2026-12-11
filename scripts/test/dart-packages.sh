@@ -35,7 +35,12 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$work/archives" "$work/tools" "$work/runtime"
-ln -s "$(command -v chmod)" "$work/tools/chmod"
+consumer_path="$work/tools"
+if [[ $native_os == win ]]; then
+    consumer_path=/usr/bin
+else
+    ln -s "$(command -v chmod)" "$work/tools/chmod"
+fi
 cat > "$work/sdk.dart" <<'DART'
 import 'dart:io';
 
@@ -144,7 +149,7 @@ YAML
     esac
     (
         cd "$consumer"
-        export PATH="$work/tools"
+        export PATH="$consumer_path"
         export PUB_HOSTED_URL="$registry" PUB_CACHE="$work/pub-cache"
         export NO_PROXY=127.0.0.1
         for tool in cargo rustc rustup; do
@@ -179,7 +184,7 @@ for name in openfood openfood_off openfood_usda; do
 done
 (
     cd "$work/providers"
-    export PATH="$work/tools"
+    export PATH="$consumer_path"
     export PUB_HOSTED_URL="$registry" PUB_CACHE="$work/pub-cache"
     export NO_PROXY=127.0.0.1
     "$dart_vm" compile exe --output "$bundle/openfood_consumer$exe_suffix" bin/main.dart
@@ -213,7 +218,7 @@ for name in ('openfood', 'openfood_off', 'openfood_usda'):
 PY
     (
         cd "$work/providers"
-        export PATH="$work/tools"
+        export PATH="$consumer_path"
         export PUB_HOSTED_URL="$registry" PUB_CACHE="$work/pub-cache"
         export NO_PROXY=127.0.0.1
         "$dart_vm" compile js --no-source-maps -O2 -o "$site/main.dart.js" bin/web.dart

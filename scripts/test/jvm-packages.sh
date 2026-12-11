@@ -39,15 +39,20 @@ for artifact in openfood-jvm openfood-off-jvm openfood-usda-jvm; do
         -Dsources="$(openfood_native_path "$sources_archive")" -Djavadoc="$(openfood_native_path "$javadoc_archive")"
 done
 
-mkdir -p "$work/bin"
-for command in bash cat cut dirname env grep head readlink realpath sed tr uname xargs; do
-    path=$(type -P -- "$command" || true)
-    if [[ -n $path ]]; then ln -s -- "$path" "$work/bin/$command"; fi
-done
 java_bin=$(dirname -- "$(realpath -- "$java")")
 separator=:
-if [[ $native_os == win ]]; then separator=';'; fi
-consumer_path="$work/bin:$java_bin"
+if [[ $native_os == win ]]; then
+    separator=';'
+    # Keep Git Bash utilities beside their MSYS runtime DLLs.
+    consumer_path="/usr/bin:$java_bin"
+else
+    mkdir -p "$work/bin"
+    for command in bash cat cut dirname env grep head readlink realpath sed tr uname xargs; do
+        path=$(type -P -- "$command" || true)
+        if [[ -n $path ]]; then ln -s -- "$path" "$work/bin/$command"; fi
+    done
+    consumer_path="$work/bin:$java_bin"
+fi
 
 consumer_classpath() {
     local mode=$1

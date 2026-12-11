@@ -166,10 +166,10 @@ pack() {
         core=yes
         sources+=("$generated")
     else
-        compiler_classpath+="$separator$work/openfood/classes"
+        compiler_classpath+="$separator$(openfood_native_path "$work/openfood/classes")"
     fi
     "$kotlinc" "${sources[@]}" -jvm-target "$jvm_target" -Werror -classpath "$compiler_classpath" \
-        -Xplugin="$SERIALIZATION_PLUGIN" -d "$destination/classes"
+        -Xplugin="$(openfood_native_path "$SERIALIZATION_PLUGIN")" -d "$destination/classes"
     copy_licenses "$destination/classes" "$name"
     if [[ $platform == android ]]; then
         android_archive "$name" "$rust_library" "$destination" "$artifact"
