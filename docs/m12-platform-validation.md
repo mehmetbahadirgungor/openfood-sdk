@@ -1,9 +1,10 @@
 # M12 external platform validation plan
 
 The locally accepted production candidate is `77a7600cec7d1f25d44202164699ccc48d418bbe`
-on `implementation/mvp`. Record the full source and validation SHAs for each
-batch. The earlier hosted attempts used a different production revision.
-External validation of the corrected candidate is pending. M12 remains open.
+on `implementation/mvp`. The Ubuntu 24.04 ARM64 batch passed at validation
+revision `02b288e8933dbf6d02364d82615155a63f81f3b4`. Record the full source
+and validation SHAs for each batch. M12 remains open.
+[ARM64 validation ledger](../IMPLEMENTATION_STATUS.md#m12-linux-arm64-external-validation-attempt-5)
 
 ## 🧭 Mandatory platform and runtime matrix
 
@@ -22,7 +23,7 @@ from newer runners.
 | Target | SDKs and required evidence | Minimum or validation boundary | Venue and remaining work |
 | --- | --- | --- | --- |
 | Linux x86_64 GNU | All seven SDKs, including Swift on Linux. Native consumers, packaged providers, shared fixtures, benchmarks and integrity. | Rust 1.91, Dart 3.10, CPython 3.10, Node 22, Swift tools 6.0, Java 17, .NET 10. Python wheel tags declare glibc 2.34. Other native library OS/ABI floors need confirmation. | Reuse accepted Linux results. Test outstanding minimum runtimes in a matching local rootfs. A manylinux tag check does not establish runtime execution at that glibc version. |
-| Linux ARM64 GNU | Rust, Dart, Python, Node, JVM and .NET native ARM64 consumers. Swift Linux ARM64 needs a final support decision. | Same offered SDK floors. PyPI Linux ARM64 wheel policy is manylinux_2_34_aarch64. Assert ARM64 in the language process and library. | Standard Ubuntu ARM runner. Ubuntu 24.04 is newer than the wheel's glibc floor. Run matching floor on ARM64 separately. |
+| Linux ARM64 GNU | Rust, Dart, Python, Node, JVM and .NET native ARM64 consumers passed. Swift Linux ARM64 needs a final support decision. | Same offered SDK floors. PyPI Linux ARM64 wheel policy is manylinux_2_34_aarch64. The language processes and libraries were verified as ARM64. The `net10.0` consumers used SDK 11.0.100 on the runner. | The standard Ubuntu 24.04 ARM64 batch passed. A glibc 2.34 floor check and evidence from hosted .NET SDK 10.0.405 are pending. |
 | Windows x64 MSVC | Rust, Dart, Python, Node, JVM and .NET. Inspect the package's PE machine and RID and load the installed DLL. | Same language floors where offered. Oldest supported Windows build and desktop/server policy are open. | Standard Windows Server 2025. Add matching consumer OS/floor evidence. |
 | Windows ARM64 MSVC | Same six SDKs with real ARM64 language processes and DLLs. | Python declares 3.10. An official native Windows ARM64 3.10.11 installer was unavailable at the checked URL. 3.11.9 is a runnable diagnostic target, and 3.10 ARM64 stays open. Verify native JDK/JNA availability. | Standard Windows 11 ARM64. Translated x64 runs count toward x64 diagnostics. |
 | macOS ARM64 | All seven native SDK paths, including SwiftPM XCFramework, installed providers and independent benchmarks. | macOS 13 for SwiftPM, Swift tools 6.0. Other native artifacts need a floor assessment. | Codemagic M2 with Xcode 26.6 and macOS 26.5.1. Separate macOS 13 runtime requires a matching host. |

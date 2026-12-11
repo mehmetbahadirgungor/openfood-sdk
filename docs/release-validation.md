@@ -17,8 +17,12 @@ coverage was 533/574 (92.86%) and host SDK statement coverage was 1265/1315
 (96.20%), including both providers. Rust 1.91, Clippy, `cargo audit`,
 `cargo-deny`, and the six wheel checksums, ABI tags, and notices passed.
 The [implementation ledger](../IMPLEMENTATION_STATUS.md#m12-python-shutdown-correction-and-revised-candidate)
-records the commands and scope. Linux ARM64 and the other external gates
-remain pending for this candidate.
+records the commands and scope. The Ubuntu 24.04 ARM64 job also passed all
+37 installed Python tests on CPython 3.10.22, including the shutdown regression,
+and five provider ABI tests. The run passed the full six-SDK Linux ARM64
+batch, with retrieved package checksums and provenance verified. Minimum
+runtime checks and the other external platforms remain open.
+[ARM64 validation ledger](../IMPLEMENTATION_STATUS.md#m12-linux-arm64-external-validation-attempt-5)
 
 ## 🧪 Historical coverage and regression tests
 

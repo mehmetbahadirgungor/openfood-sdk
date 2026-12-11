@@ -1392,15 +1392,79 @@ and ARM64 job. The Intel macOS job was skipped.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48514471366/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Linux ARM64 external validation, attempt 5
+
+The December 11, 2026 Linux ARM64 batch passed for M12-T01. The manual
+run selected `binding-poc-native.yml`, `implementation/mvp`, `suite=dart`,
+and `ubuntu-24.04-arm` with a 35-minute cap. The production candidate was
+`77a7600cec7d1f25d44202164699ccc48d418bbe` and the validation revision was
+`02b288e8933dbf6d02364d82615155a63f81f3b4`. The private branch was
+fast-forwarded with the attempt 4 ledger and verified at that exact SHA.
+GitHub matched the revision and ran only the native ARM64 job.
+[GitHub Actions run 48701195878](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48701195878)
+
+- The NuGet guard now uses `grep -Fq`. The M12 script review also removed
+  ripgrep from Android and JavaScript validation. The native bootstrap
+  checks system tools before building and verifies the installed language
+  tooling. The Apple desktop bootstrap supplies `jq` for the benchmark.
+  Android and browser staging check their required commands before
+  assembling artifacts. Production sources, licenses and Cargo.lock
+  match the accepted candidate.
+- A clean Ubuntu 24.04 x86_64 container with no ripgrep, project caches,
+  untracked files or target directory ran `m12-standard-tools.sh` and the
+  complete committed `m12-native.sh`. All seven NuGet rejection cases,
+  four Rust-free installations, five provider ABI tests, six compatibility
+  paths, benchmarks, 30 package checksums and 40 staged payload checksums
+  passed. The installed Python shutdown regression passed. The missing
+  tool, stage creation and platform mapping shell tests and six provenance
+  regressions passed. Chromium and Firefox installed package checks,
+  browser staging settings tests, and verification of 53 staged Android
+  ELF libraries passed locally. The ADB parser was checked with a simulated
+  CRLF response. actionlint 1.7.12, Gitleaks, diff hygiene and all manual
+  trigger and timeout checks passed.
+- On ARM64, Rust 1.91 MSRV and Cargo archive consumers, Dart's four
+  installed configurations and standalone AOT, the Python, JavaScript,
+  JVM and NuGet consumer suites, and six compatibility paths passed.
+  CPython 3.10.22 passed all 37 tests including the six installed-wheel
+  shutdown cases, plus five native provider ABI tests. The seven NuGet
+  rejections, valid pack, four Rust-free installs and five native provider
+  ABI tests passed. The benchmark captured core loopback HTTPS, RSS and
+  percentile results and all six non-Swift binding or WASM rows.
+- The downloaded provenance recorded .NET SDK 11.0.100 for the hosted
+  `net10.0` consumers. Setup installed SDK 10.0.405 and runtime 10.0.16
+  into the runner's shared .NET directory. Without `global.json`, the
+  CLI selects the highest installed SDK. The clean Ubuntu preflight used
+  SDK 10.0.405. A native ARM64 run with the exact 10.0.405 build SDK remains
+  unverified. Use an isolated .NET install when that exact evidence is needed,
+  so temporary consumers outside the checkout resolve the same SDK.
+  [Microsoft .NET version selection](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)
+- Downloaded private artifact `16482149304` was 30,931,088 bytes. Its ZIP
+  SHA-256 matched both the API manifest and the upload log
+  (`3b90039ae77ba62004a97d71b7e55f3a5d65a080668b138c0a02b0bec5300dcb`).
+  The nested package manifest verified 30 artifacts. The revision-bound
+  provenance and manifest verified 40 payload files, including nine test
+  and benchmark logs. The package check confirmed the versions, third-party
+  notices, all three `manylinux_2_34_aarch64` wheel tags and 15 ARM64 ELF
+  binaries across the five native binding ecosystems. Logs and metadata
+  were retained with local checksums. Hosted evidence retention is one day.
+  [Private workflow artifact](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48701195878/artifacts/16482149304)
+- The USD 0 Actions budget showed usage blocking and the included compute
+  and storage covered the batch. GitHub recorded 30 minutes 50 seconds of
+  runner time and 30 minutes 57 seconds for the entire run. The runner time
+  rounds to 31 minutes, an estimated USD 0.155 of included compute at the
+  standard rate. GitHub reported zero billable duration.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48701195878/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
-The Python shutdown regression passed on ARM64. The Linux ARM64 batch
-remains open at the NuGet test tooling failure. Replace the `rg` call with
-portable `grep -Fq` and repeat the local package preflight without `rg`
-before seeking separate authorization for another hosted attempt.
-The platform and minimum-runtime matrix, physical Android ARM64 and iOS
-devices, Safari, live staging browser CORS and the USDA proxy, final
-multi-architecture artifacts, and independent release review remain open.
+The standard Ubuntu 24.04 ARM64 batch passed. ARM64 execution at the
+glibc 2.34 wheel floor, hosted .NET SDK 10.0.405 evidence, and the Swift
+Linux ARM64 support decision remain open. The remaining gates include Windows,
+Apple platforms, physical Android ARM64 and iOS devices, Safari, live
+staging browser CORS and the USDA proxy, final multi-architecture
+artifacts, and independent release review. Further hosted batches require
+separate authorization.
 M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
