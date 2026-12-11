@@ -22,10 +22,25 @@ fi
 _openfood_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 _openfood_sysroot=$(rustc --print sysroot)
 _openfood_cargo_home=${CARGO_HOME:-${HOME:-/build}/.cargo}
-if [[ -n ${HOME:-} ]]; then
-    openfood_append_rustflags "--remap-path-prefix=${HOME}=/build"
+_openfood_home=${HOME:-}
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        for _openfood_path_format in -am -aw; do
+            if [[ -n $_openfood_home ]]; then
+                openfood_append_rustflags "--remap-path-prefix=$(cygpath "$_openfood_path_format" -- "$_openfood_home")=/build"
+            fi
+            openfood_append_rustflags \
+                "--remap-path-prefix=$(cygpath "$_openfood_path_format" -- "$_openfood_root")=/openfood-sdk" \
+                "--remap-path-prefix=$(cygpath "$_openfood_path_format" -- "$_openfood_cargo_home")=/cargo" \
+                "--remap-path-prefix=$(cygpath "$_openfood_path_format" -- "$_openfood_sysroot")=/rustc-sysroot"
+        done
+        unset _openfood_path_format
+        ;;
+esac
+if [[ -n $_openfood_home ]]; then
+    openfood_append_rustflags "--remap-path-prefix=${_openfood_home}=/build"
 fi
 openfood_append_rustflags "--remap-path-prefix=${_openfood_root}=/openfood-sdk" \
     "--remap-path-prefix=${_openfood_cargo_home}=/cargo" \
     "--remap-path-prefix=${_openfood_sysroot}=/rustc-sysroot"
-unset _openfood_root _openfood_sysroot _openfood_cargo_home
+unset _openfood_root _openfood_sysroot _openfood_cargo_home _openfood_home

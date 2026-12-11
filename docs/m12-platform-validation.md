@@ -68,6 +68,33 @@ bootstrap supplies `jq` for the same benchmark. Android staging checks the
 pinned SDK/NDK tools before building, and browser staging checks Dart, Node,
 npm, and Python. These paths can run without ripgrep.
 
+M12 installs the checksum-pinned .NET 10.0.405 SDK into a dedicated directory
+and invokes that executable by absolute path. The bootstrap, NuGet packaging,
+temporary consumers, .NET compatibility fixture and benchmark check the
+selected SDK. An install into the runner's shared directory can select a
+newer SDK even when 10.0.405 is present. On Windows, runner Git keeps LF
+checkout bytes and allows long paths. The native bootstrap links and runs
+a Rust executable to confirm the MSVC toolchain before package builds.
+
+### Linux ARM64 follow-up
+
+- For exact .NET SDK evidence, use an ARM64 host with the isolated 10.0.405
+  SDK. Run `scripts/package/dotnet.sh`, then `scripts/test/dotnet-packages.sh`
+  against both the new feed and the verified NuGet feed from run 48701195878.
+  Retain the selected SDK output, the seven rejection cases, four Rust-free
+  installations, five native provider ABI results, and package checksums.
+  Run `scripts/test/compatibility.sh dotnet` for the shared fixture. The
+  other five ecosystem suites and the completed platform benchmarks can
+  reuse the existing ARM64 evidence.
+- For the glibc floor, use an ARM64 root filesystem with glibc 2.34, such
+  as a digest-pinned `manylinux_2_34_aarch64` image. Record `uname -m`,
+  `getconf GNU_LIBC_VERSION`, and CPython 3.10. Verify the existing artifact
+  manifest and install those exact three wheels into clean environments
+  with `pip --no-index`. Run the core-only Pantry example, the OFF-only,
+  USDA-only and combined provider fixtures, and the installed-wheel
+  shutdown test. Record loaded wheel tags and results. This checks wheel
+  execution on the floor and requires no rebuild of the other ecosystems.
+
 1. Build from a clean checkout of the approved validation SHA with the accepted
    baseline in Git history. Keep intermediates, credentials and device signing
    identities outside the evidence stage. Record actual runtime, architecture,

@@ -30,6 +30,14 @@ jobs:
     runs-on: ${{ fromJSON('{"dart":"ubuntu-24.04-arm","windows-jvm":"windows-2025","windows-arm":"windows-11-arm"}')[inputs.suite] }}
     timeout-minutes: ${{ inputs.suite == 'dart' && 35 || 40 }}
     steps:
+      - name: Prepare Windows checkout and build paths
+        if: ${{ runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+          # Keep debug test outputs within the standard runner's disk allowance.
+          printf '%s\n' CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 >> "$GITHUB_ENV"
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
@@ -59,22 +67,9 @@ jobs:
         with:
           python-version: ${{ inputs.suite == 'windows-arm' && '3.11' || '3.10' }}
           architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
-        if: ${{ inputs.suite != 'windows-arm' }}
-        with:
-          dotnet-version: '10.0.405'
-      - name: Install the native Windows ARM64 .NET SDK
-        if: ${{ inputs.suite == 'windows-arm' }}
-        shell: pwsh
-        run: |
-          $destination = Join-Path $env:RUNNER_TEMP 'dotnet-arm64'
-          $zip = Join-Path $env:RUNNER_TEMP 'dotnet-sdk-10.0.405-win-arm64.zip'
-          Invoke-WebRequest 'https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-arm64.zip' -OutFile $zip
-          $expected = 'a96be4113967276934d3824b673339ed64eb1ec5420b101540453b7d47a235597885541de1cd0aba92d6b7ddb287d98681dbc9fa017cf431a66ec7dd20e6b8be'
-          if ((Get-FileHash $zip -Algorithm SHA512).Hash -ne $expected) { throw 'Unexpected .NET SDK checksum' }
-          Expand-Archive -Path $zip -DestinationPath $destination
-          "$destination" >> $env:GITHUB_PATH
-          "DOTNET_ROOT=$destination" >> $env:GITHUB_ENV
+      - name: Install and select the isolated native .NET SDK
+        shell: bash
+        run: bash scripts/test/m12-github-dotnet.sh
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: microsoft

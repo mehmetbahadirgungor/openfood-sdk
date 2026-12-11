@@ -10,6 +10,10 @@ if [[ $# != 1 ]]; then
     exit 2
 fi
 dotnet=$(command -v -- "${DOTNET:-dotnet}")
+if [[ ${OPENFOOD_M12_DOTNET:-} == 1 ]]; then
+    source scripts/test/m12-dotnet.sh
+    m12_verify_dotnet "$dotnet"
+fi
 openfood_new_output_directory "$1"
 output=$(cd -- "$1" && pwd)
 work=$(mktemp -d)

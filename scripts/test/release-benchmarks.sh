@@ -33,6 +33,10 @@ SERIALIZATION_PLUGIN=${SERIALIZATION_PLUGIN:-$JVM_DIR/kotlinc/lib/kotlinx-serial
 KOTLIN_STDLIB=${KOTLIN_STDLIB:-$JVM_DIR/kotlinc/lib/kotlin-stdlib.jar}
 export DOTNET_ROOT="${DOTNET_ROOT:-$root/target/openfood-tools/dotnet-10.0.404}"
 DOTNET=${DOTNET:-$DOTNET_ROOT/dotnet}
+if [[ ${OPENFOOD_M12_DOTNET:-} == 1 ]]; then
+    source scripts/test/m12-dotnet.sh
+    m12_verify_dotnet "$DOTNET"
+fi
 
 work=$(mktemp -d)
 server_pid=''

@@ -242,6 +242,10 @@ run_jvm() {
 
 run_dotnet() {
     local dotnet=${DOTNET:-dotnet} dn_work
+    if [[ ${OPENFOOD_M12_DOTNET:-} == 1 ]]; then
+        source scripts/test/m12-dotnet.sh
+        m12_verify_dotnet "$dotnet"
+    fi
     dn_work="$work/dotnet"
     mkdir -p "$dn_work/bin" "$dn_work/artifacts" "$dn_work/dotnet-home" "$dn_work/nuget"
     export DOTNET_CLI_HOME="$dn_work/dotnet-home" NUGET_PACKAGES="$dn_work/nuget"

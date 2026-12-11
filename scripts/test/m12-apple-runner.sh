@@ -5,6 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/package/new-output-directory.sh
 source scripts/test/m12-tools.sh
+source scripts/test/m12-dotnet.sh
 if [[ $# != 1 || $(uname -s) != Darwin ]]; then
     printf '%s\n' 'This runner requires an authorized manual macOS build.' >&2
     exit 2
@@ -107,18 +108,7 @@ if [[ $batch == desktop ]]; then
         curl --proto '=https' --tlsv1.2 -fsSL "$central/org/jetbrains/kotlinx/kotlinx-serialization-$library-jvm/1.9.0/$file" -o "$tools/$file"
     done
 
-    export DOTNET_ROOT="$tools/dotnet" DOTNET="$tools/dotnet/dotnet"
-    case "$arch" in
-        arm64) dotnet_arch=arm64; dotnet_hash=4930fde3d05c805ea811953d18fdad639dc5b06d865a24a5cbfa19552ec136b5cd30795d73c9cac5df4ec7e3f8c9236df154d2edb3ee3adbee0156f674cf4543 ;;
-        x86_64) dotnet_arch=x64; dotnet_hash=7bfabbb3225bf94932bbc22e2bd736b4198c4411845de25e0f20c890acc018d3748932e243110a378d328e4fef46869e484d74078b180fbf596f5ded22db77e5 ;;
-    esac
-    dotnet_archive="$tools/dotnet-sdk-10.0.405-osx-$dotnet_arch.tar.gz"
-    curl --proto '=https' --tlsv1.2 -fsSL \
-        "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/${dotnet_archive##*/}" -o "$dotnet_archive"
-    printf '%s  %s\n' "$dotnet_hash" "$dotnet_archive" | shasum -a 512 -c
-    mkdir -- "$DOTNET_ROOT"
-    tar -xzf "$dotnet_archive" -C "$DOTNET_ROOT"
-    "$DOTNET" --version
+    m12_install_dotnet "$tools/dotnet" "osx-$dart_arch"
     m12_require_commands jq mvn "$MATURIN" "$KOTLINC" "$JAVA" "$JAVAC" "$JAR" "$DOTNET" "$SWIFT_BIN/swiftc"
     "$PYTHON" -c 'import ensurepip, venv, wheel, yaml'
 fi

@@ -203,9 +203,9 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
-        with:
-          dotnet-version: '10.0.x'
+      - name: Install and select the isolated native .NET SDK
+        shell: bash
+        run: bash scripts/test/m12-github-dotnet.sh
       - name: Install Rust toolchain
         shell: bash
         run: |

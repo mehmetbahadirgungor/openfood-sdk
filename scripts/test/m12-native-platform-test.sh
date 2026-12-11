@@ -34,4 +34,23 @@ if openfood_native_platform 2>/dev/null; then
     printf '%s\n' 'Unexpected device-less validation for an unsupported Rust host.' >&2
     exit 1
 fi
+(
+    unset CARGO_ENCODED_RUSTFLAGS CARGO_LLVM_COV
+    RUSTFLAGS='--cfg m12_fixture'
+    CARGO_HOME='/c/validation tools/cargo'
+    uname() { printf '%s\n' MINGW64_NT; }
+    rustc() { [[ $* == '--print sysroot' ]] && printf '%s\n' 'C:\validation tools\rust'; }
+    cygpath() {
+        case "$1:$3" in
+            '-am:/c/validation tools/cargo') printf '%s\n' 'C:/validation tools/cargo' ;;
+            '-aw:/c/validation tools/cargo') printf '%s\n' 'C:\validation tools\cargo' ;;
+            *) printf '%s\n' "$3" ;;
+        esac
+    }
+    source scripts/package/remap-rustflags.sh
+    separator=$'\x1f'
+    [[ "$CARGO_ENCODED_RUSTFLAGS$separator" == *"$separator--remap-path-prefix=C:/validation tools/cargo=/cargo$separator"* ]]
+    [[ "$CARGO_ENCODED_RUSTFLAGS$separator" == *"$separator--remap-path-prefix=C:\validation tools\cargo=/cargo$separator"* ]]
+    [[ "$CARGO_ENCODED_RUSTFLAGS" == "--cfg${separator}m12_fixture$separator"* ]]
+)
 printf '%s\n' 'Native package platform mappings passed.'

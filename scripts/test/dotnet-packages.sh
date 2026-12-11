@@ -6,6 +6,10 @@ root=$PWD
 source scripts/package/native-platform.sh
 openfood_native_platform
 dotnet=$(command -v -- "${DOTNET:-dotnet}")
+if [[ ${OPENFOOD_M12_DOTNET:-} == 1 ]]; then
+    source scripts/test/m12-dotnet.sh
+    m12_verify_dotnet "$dotnet"
+fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export DOTNET_CLI_HOME="$work/dotnet-home" NUGET_PACKAGES="$work/nuget"
@@ -117,6 +121,7 @@ PROJECT
             printf '%s\n' 'Rust tooling must be absent from the NuGet consumer PATH.' >&2
             exit 1
         fi
+        if [[ ${OPENFOOD_M12_DOTNET:-} == 1 ]]; then m12_verify_dotnet "$dotnet"; fi
         RestoreSources=$(openfood_native_path "$feed") "$dotnet" restore Consumer.csproj
         "$dotnet" build Consumer.csproj --no-restore --configuration Release --output bin/consumer
         "$dotnet" bin/consumer/Consumer.dll "$root/tests/fixtures/common/food.json"

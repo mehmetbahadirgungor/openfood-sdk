@@ -5,6 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/package/native-platform.sh
 source scripts/package/new-output-directory.sh
+source scripts/test/m12-dotnet.sh
 openfood_native_platform
 
 if [[ $# != 2 ]]; then
@@ -52,7 +53,10 @@ if aliases.get(machine) != sys.argv[1]:
 PY
 java_properties=$("${JAVA:-java}" -XshowSettings:properties -version 2>&1)
 grep -Eq "os.arch = $(if [[ $native_arch == arm64 ]]; then printf '%s' '(aarch64|arm64)'; else printf '%s' '(amd64|x86_64)'; fi)" <<< "$java_properties"
-dotnet_info=$("${DOTNET:-dotnet}" --info)
+DOTNET=$(command -v -- "${DOTNET:-dotnet}")
+export DOTNET OPENFOOD_M12_DOTNET=1
+m12_verify_dotnet "$DOTNET"
+dotnet_info=$("$DOTNET" --info)
 grep -Eq "Architecture:[[:space:]]+$native_arch[[:space:]]*$" <<< "$dotnet_info"
 dart_version=$("${DART:-dart}" --version 2>&1)
 grep -Fq "on \"$dart_abi\"" <<< "$dart_version"
@@ -85,6 +89,6 @@ OPENFOOD_BENCH_SWIFT=0 bash scripts/test/release-benchmarks.sh 2>&1 | tee "$stag
     --toolchain "CPython $("$python" -c 'import platform; print(platform.python_version())') $native_arch" \
     --toolchain "Dart $(cut -d' ' -f4 <<< "$dart_version") $dart_abi" \
     --toolchain "JVM 17 Kotlin 2.2.21 $jna_resource" \
-    --toolchain "dotnet $("${DOTNET:-dotnet}" --version | tr -d '\r') $native_rid"
+    --toolchain "dotnet $("$DOTNET" --version | tr -d '\r') $native_rid"
 "$python" scripts/test/m12-evidence.py verify --stage "$stage" --candidate "$candidate" --revision "$revision" \
     --channel 'GitHub Actions standard' --target "$native_rid"

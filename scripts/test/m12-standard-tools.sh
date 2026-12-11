@@ -7,12 +7,14 @@ set -euo pipefail
 : "${RUSTUP_TOOLCHAIN:?Select the pinned release target toolchain.}"
 
 source scripts/test/m12-tools.sh
+source scripts/test/m12-dotnet.sh
 m12_require_commands cargo rustup git curl jq openssl unzip tar gzip realpath readlink sha256sum \
     node npm python "${DOTNET:-dotnet}" "${JAVA:-java}" "${JAVAC:-javac}" "${JAR:-jar}" "${DART:-dart}"
 case "$(uname -s)" in
     Linux) m12_require_commands cc /usr/bin/time ;;
-    MINGW*|MSYS*|CYGWIN*) m12_require_commands cygpath ;;
+    MINGW*|MSYS*|CYGWIN*) m12_require_commands cygpath powershell.exe ;;
 esac
+m12_verify_dotnet "${DOTNET:-dotnet}"
 
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
 rustup target add --toolchain "$RUSTUP_TOOLCHAIN" wasm32-unknown-unknown
@@ -20,7 +22,16 @@ cargo install --locked --version 0.2.130 wasm-bindgen-cli --bin wasm-bindgen
 
 source scripts/package/native-platform.sh
 openfood_native_platform
-base=$(openfood_native_path "$RUNNER_TEMP/openfood-m12-tools")
+if [[ $native_os == win ]]; then
+    JAVA_HOME=$(openfood_native_path "${JAVA_HOME:?Set the selected JDK directory}")
+    export JAVA_HOME
+    probe=$(mktemp -d)
+    trap 'rm -rf -- "$probe"' EXIT
+    printf 'fn main() {}\n' | rustc --crate-name openfood_linker_probe - -o "$probe/linker-probe.exe"
+    "$probe/linker-probe.exe"
+fi
+base="$RUNNER_TEMP/openfood-m12-tools"
+if [[ $native_os == win ]]; then base=$("$host_cygpath" -u -- "$base"); fi
 mkdir -p "$base"
 npm install --prefix "$base/npm" --no-save --no-fund --no-audit typescript@5.9.3
 printf 'TSC=%s\n' "$base/npm/node_modules/.bin/tsc" >> "$GITHUB_ENV"
@@ -54,10 +65,14 @@ m12_require_commands "${MATURIN:-maturin}" "${WASM_BINDGEN:-wasm-bindgen}" \
 if [[ $native_os == linux ]]; then m12_require_commands "${AUDITWHEEL:-auditwheel}" patchelf; fi
 python -c 'import ensurepip, venv, wheel'
 "$host_python" -c 'import yaml'
+"$base/npm/node_modules/.bin/tsc" --version
+"$base/kotlinc/bin/kotlinc" -version
+"$base/apache-maven-3.9.12/bin/mvn" --version
 printf '%s\n' 'M12 native validation tools are available.'
 
-printf '%s\n' "$base/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
+printf '%s\n' "$(openfood_native_path "$base/apache-maven-3.9.12/bin")" >> "$GITHUB_PATH"
 {
+    if [[ $native_os == win ]]; then printf 'JAVA_HOME=%s\n' "$JAVA_HOME"; fi
     printf 'KOTLINC=%s\n' "$base/kotlinc/bin/kotlinc"
     printf 'KOTLIN_STDLIB=%s\n' "$base/kotlinc/lib/kotlin-stdlib.jar"
     printf 'JNA_JAR=%s\n' "$base/jna.jar"
