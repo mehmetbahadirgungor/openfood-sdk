@@ -4,6 +4,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/package/native-platform.sh
+source scripts/test/m12-zip.sh
 openfood_native_platform
 dotnet=$(command -v -- "${DOTNET:-dotnet}")
 if [[ ${OPENFOOD_M12_DOTNET:-} == 1 ]]; then
@@ -28,13 +29,13 @@ case "$native_arch" in
 esac
 rid=$native_rid
 for package in OpenFood OpenFood.Off OpenFood.Usda; do
-    entries=$(unzip -Z1 "$feed/$package.$version.nupkg")
+    entries=$(m12_zip list "$feed/$package.$version.nupkg")
     grep -Eqx 'licenses/LICENSE-MIT' <<< "$entries"
     grep -Eqx 'licenses/LICENSE-APACHE' <<< "$entries"
     grep -Eqx 'licenses/THIRD_PARTY_NOTICES.txt' <<< "$entries"
     grep -Eqx 'README.md' <<< "$entries"
     grep -Eqx "lib/net10.0/$package.xml" <<< "$entries"
-    unzip -p "$feed/$package.$version.nupkg" "lib/net10.0/$package.dll" > "$work/$package.dll"
+    m12_zip extract-file "$feed/$package.$version.nupkg" "lib/net10.0/$package.dll" "$work/$package.dll"
     grep -aFq -- '/_/obj' "$work/$package.dll"
     if grep -aFq -- "$root" "$work/$package.dll" || grep -aFq -- "$work" "$work/$package.dll"; then
         printf '%s\n' "Local paths leaked into $package.dll." >&2
@@ -63,7 +64,7 @@ reject_pack() {
 library="${lib_prefix}openfood_csharp.$lib_suffix"
 mkdir -p "$work/empty" "$work/misplaced" "$work/fake/$rid/native" "$work/truncated/$rid/native" \
     "$work/wrong-arch/$native_os-$other_arch/native" "$work/correct/$rid/native"
-unzip -p "$feed/OpenFood.$version.nupkg" "runtimes/$rid/native/$library" > "$work/correct/$rid/native/$library"
+m12_zip extract-file "$feed/OpenFood.$version.nupkg" "runtimes/$rid/native/$library" "$work/correct/$rid/native/$library"
 cp -- "$work/correct/$rid/native/$library" "$work/misplaced/$library"
 if [[ $native_os == osx && $(lipo -archs "$work/correct/$rid/native/$library") == *' '* ]]; then
     lipo -thin "$(uname -m)" "$work/correct/$rid/native/$library" \
@@ -82,7 +83,7 @@ reject_pack wrong-arch 'native binary does not match' "-p:OpenFoodNativeDir=$(op
 reject_pack wrong-rid 'Unsupported OpenFood native RID' \
     "-p:OpenFoodNativeLibrary=$(openfood_native_path "$work/correct/$rid/native/$library")" -p:OpenFoodNativeRid=unknown-x64
 pack_core valid "-p:OpenFoodNativeDir=$(openfood_native_path "$work/correct")"
-entries=$(unzip -Z1 "$work/guard-valid/OpenFood.$version.nupkg")
+entries=$(m12_zip list "$work/guard-valid/OpenFood.$version.nupkg")
 grep -Fxq "runtimes/$rid/native/$library" <<< "$entries"
 
 run_consumer() {
@@ -136,7 +137,7 @@ run_consumer both 'OFF;USDA' OpenFood.Off OpenFood.Usda
 extract_library() {
     local archive=$1 id=$2 entry
     entry="runtimes/$rid/native/${lib_prefix}openfood_${id}_native.$lib_suffix"
-    unzip -p "$archive" "$entry" > "$work/${entry##*/}"
+    m12_zip extract-file "$archive" "$entry" "$work/${entry##*/}"
     openfood_native_path "$work/${entry##*/}"
 }
 

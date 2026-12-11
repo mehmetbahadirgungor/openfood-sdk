@@ -4,6 +4,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/package/native-platform.sh
+source scripts/test/m12-zip.sh
 openfood_native_platform
 kotlinc=$(command -v -- "${KOTLINC:-kotlinc}")
 java=$(command -v -- "${JAVA:-java}")
@@ -28,8 +29,8 @@ for artifact in openfood-jvm openfood-off-jvm openfood-usda-jvm; do
     javadoc_archive="$archives/$artifact-$version-javadoc.jar"
     package=${artifact%-jvm}
     for candidate in "$archive" "$sources_archive" "$javadoc_archive"; do
-        unzip -tq "$candidate" >/dev/null
-        entries=$(unzip -Z1 "$candidate")
+        m12_zip test "$candidate"
+        entries=$(m12_zip list "$candidate")
         grep -Fxq "META-INF/$package/LICENSE-MIT" <<< "$entries"
         grep -Fxq "META-INF/$package/LICENSE-APACHE" <<< "$entries"
         grep -Fxq "META-INF/$package/THIRD_PARTY_NOTICES.txt" <<< "$entries"
@@ -128,8 +129,8 @@ run_providers both BothInstall openfood-off-jvm openfood-usda-jvm
 # Use checked-in transport responses against the exact installed binaries.
 for provider in off usda; do
     archive="$archives/openfood-$provider-jvm-$version.jar"
-    entry=$(unzip -Z1 "$archive" | grep -E "/(lib)?openfood_${provider}_native\.(so|dylib|dll)$")
-    unzip -p "$archive" "$entry" > "$work/${entry##*/}"
+    entry=$(m12_zip list "$archive" | grep -E "/(lib)?openfood_${provider}_native\.(so|dylib|dll)$")
+    m12_zip extract-file "$archive" "$entry" "$work/${entry##*/}"
     case "$provider" in
         off) OPENFOOD_OFF_LIBRARY=$(openfood_native_path "$work/${entry##*/}"); export OPENFOOD_OFF_LIBRARY ;;
         usda) OPENFOOD_USDA_LIBRARY=$(openfood_native_path "$work/${entry##*/}"); export OPENFOOD_USDA_LIBRARY ;;

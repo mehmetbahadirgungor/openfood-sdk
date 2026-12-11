@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+_m12_dotnet_dir=${BASH_SOURCE[0]%/*}
+[[ $_m12_dotnet_dir != "${BASH_SOURCE[0]}" ]] || _m12_dotnet_dir=.
+source "$_m12_dotnet_dir/m12-zip.sh"
+unset _m12_dotnet_dir
+
 m12_dotnet_sdk=10.0.405
 
 m12_verify_dotnet() {
@@ -25,7 +30,8 @@ m12_install_dotnet() {
         *) printf 'Unsupported .NET platform: %s\n' "$rid" >&2; return 2 ;;
     esac
     if [[ $rid == win-* ]]; then
-        m12_require_commands cygpath unzip sha512sum curl || return
+        m12_require_commands cygpath sha512sum curl || return
+        m12_zip_python >/dev/null || return
         destination=$(cygpath -u -- "$destination") || return
         suffix=zip
         executable=dotnet.exe
@@ -45,7 +51,7 @@ m12_install_dotnet() {
         printf '%s  %s\n' "$hash" "$archive" | sha512sum -c || return
     fi
     if [[ $suffix == zip ]]; then
-        unzip -q "$archive" -d "$destination" || return
+        m12_zip extract "$archive" "$destination" || return
     else
         tar -xzf "$archive" -C "$destination" || return
     fi
