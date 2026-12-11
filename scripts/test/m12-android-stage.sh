@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 source scripts/package/new-output-directory.sh
+source scripts/test/m12-tools.sh
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
 : "${ANDROID_NDK_HOME:=$ANDROID_HOME/ndk/28.2.13676358}"
 export ANDROID_NDK_HOME
@@ -16,10 +17,13 @@ if [[ $# != 1 ]]; then
     exit 2
 fi
 ndk_tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-[[ -x "$ndk_tools/aarch64-linux-android24-clang" ]] || {
-    printf '%s\n' 'Install the Android NDK tools for Linux x86_64.' >&2
-    exit 1
-}
+build_tools="$ANDROID_HOME/build-tools/36.0.0"
+m12_require_commands python3 "$ndk_tools/llvm-readelf" "$build_tools/zipalign" "$build_tools/apksigner"
+if [[ $verify_only == false ]]; then
+    m12_require_commands cargo rustc flutter unzip "${GRADLE:-gradle}" "${JAVA:-java}" "${JAR:-jar}" "${KOTLINC:-kotlinc}" \
+        "$ndk_tools/aarch64-linux-android24-clang" "$ndk_tools/x86_64-linux-android24-clang" \
+        "$ndk_tools/llvm-ar" "$ndk_tools/llvm-strip"
+fi
 if [[ $verify_only == false ]]; then openfood_new_output_directory "$1"; fi
 stage=$(cd -- "$1" && pwd)
 if [[ $verify_only == false ]]; then
@@ -34,8 +38,8 @@ fi
 
 for consumer in jvm-core jvm-off jvm-usda jvm-both openfood-pantry-android-arm64; do
     apk="$stage/consumers/$consumer.apk"
-    "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
-    "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+    "$build_tools/zipalign" -c -P 16 4 "$apk"
+    "$build_tools/apksigner" verify "$apk"
 done
 python3 - "$ndk_tools/llvm-readelf" "$stage" <<'PY'
 import io

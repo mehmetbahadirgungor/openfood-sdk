@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
+source scripts/test/m12-tools.sh
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
 provider_set=${OPENFOOD_ANDROID_PROVIDERS:-both}
 case "$provider_set" in core|off|usda|both) ;; *) printf '%s\n' 'Expected Android provider set core, off, usda or both.' >&2; exit 2 ;; esac
@@ -17,8 +18,11 @@ elif [[ ${1:-} != --run-only && $# -gt 1 ]]; then
 fi
 if [[ $build_only == false ]]; then
     : "${ANDROID_SERIAL:?Set ANDROID_SERIAL to the device or emulator running the fixture}"
+    m12_require_commands "$ANDROID_HOME/platform-tools/adb" grep
 fi
 adb="$ANDROID_HOME/platform-tools/adb"
+build_tools="$ANDROID_HOME/build-tools/36.0.0"
+m12_require_commands "$build_tools/apksigner"
 
 run_apk() {
     local requested=$1 run primary logs
@@ -34,7 +38,7 @@ run_apk() {
                 printf '%s\n' 'The staged APK has the wrong provider set.' >&2
                 return 1
             }
-            primary=$("$adb" -s "$ANDROID_SERIAL" shell dumpsys package org.openfood.sdk.fixture | rg -o 'primaryCpuAbi=[^ ]+' | tr -d '\r')
+            primary=$("$adb" -s "$ANDROID_SERIAL" shell dumpsys package org.openfood.sdk.fixture | grep -Eo 'primaryCpuAbi=[^[:space:]]+')
             if [[ -n $requested && $primary != "primaryCpuAbi=$requested" ]]; then
                 printf 'Unexpected Android fixture CPU ABI %s\n' "$primary" >&2
                 return 1
@@ -66,7 +70,7 @@ run_selected_abis() {
 if [[ ${1:-} == --run-only ]]; then
     [[ $# == 2 && -f $2 ]] || { printf '%s\n' 'Pass an existing staged APK to --run-only.' >&2; exit 2; }
     apk=$2
-    "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+    "$build_tools/apksigner" verify "$apk"
     run_selected_abis
     exit
 fi
@@ -74,6 +78,7 @@ fi
 : "${COROUTINES_JAR:?Set COROUTINES_JAR to the absolute path of the coroutines jar}"
 : "${SERIALIZATION_CORE_JAR:?Set SERIALIZATION_CORE_JAR to the absolute path of the Kotlin serialization runtime jar}"
 : "${SERIALIZATION_JSON_JAR:?Set SERIALIZATION_JSON_JAR to the absolute path of the Kotlin JSON runtime jar}"
+m12_require_commands "$build_tools/zipalign" unzip grep
 gradle=$(command -v -- "${GRADLE:-gradle}")
 kotlinc=$(command -v -- "${KOTLINC:-kotlinc}")
 java=$(command -v -- "${JAVA:-java}")
@@ -95,8 +100,8 @@ for package in openfood openfood-off openfood-usda; do
     cp -- "$archives/$artifact-$version."{aar,pom} "$destination/"
     unzip -p "$destination/$artifact-$version.aar" classes.jar > "$work/$package.jar"
     entries=$(unzip -Z1 "$work/$package.jar")
-    rg -qx "META-INF/$package/LICENSE-MIT" <<< "$entries"
-    rg -qx "META-INF/$package/LICENSE-APACHE" <<< "$entries"
+    grep -Fxq "META-INF/$package/LICENSE-MIT" <<< "$entries"
+    grep -Fxq "META-INF/$package/LICENSE-APACHE" <<< "$entries"
 done
 
 cp -R "$root/packages/jvm/tests/android" "$work/fixture"
@@ -124,16 +129,16 @@ if [[ ! -f $apk ]]; then
     apks=("$work/fixture/build/outputs/apk/debug/"*.apk)
     apk=${apks[0]}
 fi
-"$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+"$build_tools/zipalign" -c -P 16 4 "$apk"
+"$build_tools/apksigner" verify "$apk"
 entries=$(unzip -Z1 "$apk")
 for abi in x86_64 arm64-v8a; do
-    rg -Fxq "lib/$abi/libopenfood_uniffi.so" <<< "$entries"
+    grep -Fxq "lib/$abi/libopenfood_uniffi.so" <<< "$entries"
     for provider in off usda; do
         native="lib/$abi/libopenfood_${provider}_native.so"
         if [[ $provider_set == "$provider" || $provider_set == both ]]; then
-            rg -Fxq "$native" <<< "$entries"
-        elif rg -Fxq "$native" <<< "$entries"; then
+            grep -Fxq "$native" <<< "$entries"
+        elif grep -Fxq "$native" <<< "$entries"; then
             printf 'Unexpected native provider in %s APK: %s\n' "$provider_set" "$native" >&2
             exit 1
         fi

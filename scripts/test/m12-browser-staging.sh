@@ -4,10 +4,12 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/package/new-output-directory.sh
+source scripts/test/m12-tools.sh
 if [[ $# != 3 ]]; then
     printf 'Usage: %s <verified Dart archives> <verified npm archives> <new site directory>\n' "$0" >&2
     exit 2
 fi
+m12_require_commands node npm python3 tar "${DART:-dart}"
 dart_archives=$(cd -- "$1" && pwd)
 npm_archives=$(cd -- "$2" && pwd)
 dart=$(command -v -- "${DART:-dart}")

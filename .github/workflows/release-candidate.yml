@@ -38,6 +38,8 @@ jobs:
       - name: Install Rust, TypeScript, wasm-bindgen, and JVM packaging tools
         shell: bash
         run: |
+          source scripts/test/m12-tools.sh
+          m12_require_commands cargo rustup git curl unzip tar sha256sum node npm python dotnet java javac jar dart
           rustup toolchain install 1.96.0 --profile minimal --component rustfmt,clippy
           rustup default 1.96.0
           rustc --version | grep -F "1.96.0"

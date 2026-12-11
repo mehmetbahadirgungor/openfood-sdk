@@ -2,10 +2,13 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+source scripts/test/m12-tools.sh
 case "${1:-}" in
     ''|--package|--providers) ;;
     *) printf 'Usage: %s [--package|--providers]\n' "$0" >&2; exit 1 ;;
 esac
+m12_require_commands cargo node
+if [[ -n ${1:-} ]]; then m12_require_commands npm tar "${TSC:-tsc}"; fi
 case "$(uname -s)" in
     Linux) prefix=lib; suffix=so ;;
     Darwin) prefix=lib; suffix=dylib ;;
@@ -45,7 +48,7 @@ cp "$target/${prefix}openfood_javascript.$suffix" "$package/native/$platform/ope
 archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")
 tar -tf "$work/$archive" > "$work/archive-files"
 for file in "native/$platform/openfood.node" dist/client.js dist/models.d.ts node.d.mts LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt; do
-    rg --fixed-strings --line-regexp --quiet "package/$file" "$work/archive-files"
+    grep -Fxq "package/$file" "$work/archive-files"
 done
 
 cp packages/javascript/openfood/tests/installed.test.mjs "$consumer/"
@@ -94,7 +97,7 @@ for provider in off usda; do
     provider_archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")
     tar -tf "$work/$provider_archive" > "$work/provider-files"
     for file in "native/$platform/$library" node.d.mts LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt; do
-        rg --fixed-strings --line-regexp --quiet "package/$file" "$work/provider-files"
+        grep -Fxq "package/$file" "$work/provider-files"
     done
     "$work/bin/node" --input-type=module - "$package/package.json" "$name" <<'JS'
 import assert from 'node:assert/strict';

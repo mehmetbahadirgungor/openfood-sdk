@@ -6,6 +6,14 @@ set -euo pipefail
 : "${RUNNER_TEMP:?The selected runner must supply its temporary directory.}"
 : "${RUSTUP_TOOLCHAIN:?Select the pinned release target toolchain.}"
 
+source scripts/test/m12-tools.sh
+m12_require_commands cargo rustup git curl jq openssl unzip tar gzip realpath readlink sha256sum \
+    node npm python "${DOTNET:-dotnet}" "${JAVA:-java}" "${JAVAC:-javac}" "${JAR:-jar}" "${DART:-dart}"
+case "$(uname -s)" in
+    Linux) m12_require_commands cc /usr/bin/time ;;
+    MINGW*|MSYS*|CYGWIN*) m12_require_commands cygpath ;;
+esac
+
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
 rustup target add --toolchain "$RUSTUP_TOOLCHAIN" wasm32-unknown-unknown
 cargo install --locked --version 0.2.130 wasm-bindgen-cli --bin wasm-bindgen
@@ -40,6 +48,14 @@ for library in json core; do
     file="kotlinx-serialization-$library-jvm-1.9.0.jar"
     download "$central/org/jetbrains/kotlinx/kotlinx-serialization-$library-jvm/1.9.0/$file" "$base/$file"
 done
+
+m12_require_commands "${MATURIN:-maturin}" "${WASM_BINDGEN:-wasm-bindgen}" \
+    "$base/npm/node_modules/.bin/tsc" "$base/kotlinc/bin/kotlinc" "$base/apache-maven-3.9.12/bin/mvn" "$host_python"
+if [[ $native_os == linux ]]; then m12_require_commands "${AUDITWHEEL:-auditwheel}" patchelf; fi
+python -c 'import ensurepip, venv, wheel'
+"$host_python" -c 'import yaml'
+printf '%s\n' 'M12 native validation tools are available.'
+
 printf '%s\n' "$base/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
 {
     printf 'KOTLINC=%s\n' "$base/kotlinc/bin/kotlinc"

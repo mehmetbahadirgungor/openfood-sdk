@@ -4,12 +4,19 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/package/new-output-directory.sh
+source scripts/test/m12-tools.sh
 if [[ $# != 1 || $(uname -s) != Darwin ]]; then
     printf '%s\n' 'This runner requires an authorized manual macOS build.' >&2
     exit 2
 fi
 batch=$1
 case "$batch" in desktop|simulator|safari) ;; *) exit 2 ;; esac
+m12_require_commands git curl tar python3 xcodebuild xcrun sw_vers
+case "$batch" in
+    desktop) m12_require_commands brew node npm openssl unzip gzip readlink realpath shasum codesign ;;
+    simulator) m12_require_commands flutter ;;
+    safari) m12_require_commands node npm unzip sudo /usr/bin/safaridriver ;;
+esac
 arch=$(uname -m)
 if [[ $arch == arm64 && -n ${CM_COMMIT:-} ]]; then
     channel=Codemagic
@@ -63,7 +70,7 @@ if [[ $batch == desktop || $batch == safari ]]; then
 fi
 
 if [[ $batch == desktop ]]; then
-    for formula in maven ripgrep uv; do
+    for formula in maven jq uv; do
         brew list --versions "$formula" >/dev/null || brew install "$formula"
     done
     uv python install 3.10
@@ -112,6 +119,8 @@ if [[ $batch == desktop ]]; then
     mkdir -- "$DOTNET_ROOT"
     tar -xzf "$dotnet_archive" -C "$DOTNET_ROOT"
     "$DOTNET" --version
+    m12_require_commands jq mvn "$MATURIN" "$KOTLINC" "$JAVA" "$JAVAC" "$JAR" "$DOTNET" "$SWIFT_BIN/swiftc"
+    "$PYTHON" -c 'import ensurepip, venv, wheel, yaml'
 fi
 
 if [[ $batch == simulator ]]; then

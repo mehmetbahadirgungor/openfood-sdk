@@ -58,6 +58,15 @@ toolchain floor distinct from the Dart SDK floor.
 
 ## 📦 Assembly and evidence
 
+The native bootstrap checks the runner tools before building. A bare Ubuntu
+24.04 preflight needs the C toolchain, `jq`, GNU `time`, OpenSSL, and the
+standard Git, archive, and checksum utilities alongside the pinned language
+tools. The bootstrap installs the Python, TypeScript, Wasm, Kotlin, and Maven
+tools and checks them before package validation. The shared Apple desktop
+bootstrap supplies `jq` for the same benchmark. Android staging checks the
+pinned SDK/NDK tools before building, and browser staging checks Dart, Node,
+npm, and Python. These paths can run without ripgrep.
+
 1. Build from a clean checkout of the approved validation SHA with the accepted
    baseline in Git history. Keep intermediates, credentials and device signing
    identities outside the evidence stage. Record actual runtime, architecture,

@@ -3,7 +3,9 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 source scripts/package/remap-rustflags.sh
+source scripts/test/m12-tools.sh
 root=$PWD
+m12_require_commands cargo node npm python3 "${CHROMIUM_BIN:-chromium}" "${FIREFOX_BIN:-firefox}"
 tsc=$(command -v -- "${TSC:-tsc}")
 bindgen=${WASM_BINDGEN:-wasm-bindgen}
 if [[ $("$tsc" --version) != 'Version 5.9.3' || $("$bindgen" --version) != 'wasm-bindgen 0.2.130' ]]; then
@@ -52,7 +54,7 @@ for name in openfood openfood-off openfood-usda; do
     archive=$(npm pack --offline --ignore-scripts --pack-destination "$work" "$package")
     tar -tf "$work/$archive" > "$work/files"
     for file in "wasm/${wasm}_bg.wasm" browser.d.mts browser.mjs LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt; do
-        rg --fixed-strings --line-regexp --quiet "package/$file" "$work/files"
+        grep -Fxq "package/$file" "$work/files"
     done
     archives+=("$work/$archive")
 done

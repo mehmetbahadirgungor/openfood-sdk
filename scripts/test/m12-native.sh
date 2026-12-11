@@ -73,6 +73,7 @@ bash scripts/test/jvm-packages.sh "$packages/jvm" 2>&1 | tee "$stage/logs/jvm.tx
 bash scripts/package/dotnet.sh "$packages/dotnet"
 bash scripts/test/dotnet-packages.sh "$packages/dotnet" 2>&1 | tee "$stage/logs/dotnet.txt"
 "$python" scripts/package/verify-release-candidate.py 0.1.0 "$packages" --native-desktop
+(cd -- "$packages" && sha256sum --strict --check SHA256SUMS.txt)
 
 bash scripts/test/compatibility.sh rust dart python javascript jvm dotnet 2>&1 | tee "$stage/logs/compatibility.txt"
 OPENFOOD_BENCH_SWIFT=0 bash scripts/test/release-benchmarks.sh 2>&1 | tee "$stage/logs/benchmark.txt"

@@ -48,11 +48,12 @@ pack_core() {
 reject_pack() {
     local case_name=$1 message=$2
     shift 2
-    if pack_core "$case_name" "$@" > "$work/$case_name.log" 2>&1 || ! rg -Fq -- "$message" "$work/$case_name.log"; then
+    if pack_core "$case_name" "$@" > "$work/$case_name.log" 2>&1 || ! grep -Fq -- "$message" "$work/$case_name.log"; then
         cat "$work/$case_name.log" >&2
         printf 'Expected NuGet native guard failure in %s.\n' "$case_name" >&2
         exit 1
     fi
+    printf 'PASS NuGet native asset guard (%s)\n' "$case_name"
 }
 
 library="${lib_prefix}openfood_csharp.$lib_suffix"
