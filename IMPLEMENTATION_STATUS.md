@@ -1900,18 +1900,70 @@ validation remains open; no automatic retry was performed.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49143686385/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Swift compatibility release-profile remediation
+
+**Infrastructure remediation completed locally on December 13, 2026 (zero hosted
+dispatches; Apple runtime verification still required).** Preserved production
+candidate `77a7600cec7d1f25d44202164699ccc48d418bbe` without modification.
+
+- **Direct debug stack-overflow mechanism verification:** Running `compat-swift`
+  linked against `dev`-profile `target/compatibility/debug/libopenfood_uniffi.so`
+  under `gdb` at `ulimit -s 512` reproduced `SIGSEGV` inside `Thread 4
+  "DispatchWorker"` (`rbp=0x7ffff631e7f0`, `rsp=0x7ffff629f7e0`, consuming
+  ~511.7 KiB into the guard page) at `ring::aead::aes::hw::Key::new` during the
+  first TLS 1.3 handshake (`rustls` -> `tokio_rustls` -> `hyper_rustls` ->
+  `reqwest` -> `openfood_provider_wire::host::drive` ->
+  `openfood_core::routing::get_by_barcode` -> `uniffi` `async_compat::Compat`
+  polled inline on Swift's `DispatchWorker` thread).
+- **Darwin release-profile remediation and Mach-O checks:** Updated
+  `scripts/test/compatibility.sh` to default to `--release` on Darwin (`osx`)
+  while preserving test-CA isolation (`target/compatibility/release`,
+  `--cfg openfood_internal_test_tls_roots`, explicit collision guard against
+  `CARGO_TARGET_DIR`, `unset CARGO_ENCODED_RUSTFLAGS`), validating
+  `OPENFOOD_COMPAT_PROFILE` (`debug|release`), setting `-Xlinker -install_name
+  -Xlinker @rpath/libOpenFoodBridge.dylib` on `libOpenFoodBridge.dylib` (and in
+  `scripts/test/release-benchmarks.sh`), and checking `xcrun otool -D` and
+  `xcrun lipo -archs` across all five Darwin Swift compatibility binaries. No
+  thread stack sizes were inflated.
+- **Constrained worker-thread stack regression & Darwin mocks:** Added
+  `scripts/test/swift-compat-stack-test.sh` (using a `compat-swift`-scoped
+  `LD_PRELOAD` `pthread_create` interposer that clamps worker stacks via
+  `pthread_attr_setstacksize` and logs kernel-enforced `pthread_getattr_np`
+  sizes). Locally on Linux x86_64 with Swift 6.4.3, `OPENFOOD_COMPAT_PROFILE=release
+  bash scripts/test/compatibility.sh swift` passed all assertions with all 6
+  Swift/Rust worker threads bounded to `<= 524,288` bytes (512 KiB) and
+  `<= 262,144` bytes (256 KiB). Added Darwin mock test 11 to
+  `scripts/test/m12-apple-test.sh` covering default `--release`, test-CA
+  isolation, install name, Mach-O arch validation, and error rejections.
+- **Local verification & independent review:** `bash -n`, `m12-apple-test.sh`
+  (11/11), `swift-compat-stack-test.sh` (512 KiB & 256 KiB),
+  `OPENFOOD_COMPAT_PROFILE=release bash scripts/test/compatibility.sh rust`
+  (1/1 passed), `m12-{zip,tools,dotnet,phases,native-platform,jvm-classpath,stage}-test.sh`,
+  `m12-evidence-test.py` (6/6), `release-portability.sh`, `actionlint`,
+  `gitleaks git` + `gitleaks dir scripts`, `git diff --check`, and candidate
+  `77a7600` invariance all passed. An independent read-only `research` subagent
+  (`Independent Compat Diff Reviewer`) audited the diff and returned `PASS`; its
+  non-blocking hardening notes (path normalization, `CARGO_ENCODED_RUSTFLAGS`,
+  constructor caching, `RLIMIT_STACK` cap, test env isolation) were applied and
+  re-verified.
+- **Validation boundary:** Linux reproduction does not certify Apple runtime
+  safety on macOS; actual execution on `macos-15-intel` and Codemagic `mac_mini_m2`
+  remains mandatory.
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, and Windows 11
 ARM64 (`run 48867799941`, with CPython 3.11.9 ARM64) batches have passed.
 Remaining open M12 gates include:
-- **Fix `scripts/test/compatibility.sh` Swift debug stack overflow (before any
-  macOS retry or Codemagic run):** Build `compatibility.sh` libraries with
-  optimization enabled (e.g. `--release` or `CARGO_PROFILE_DEV_OPT_LEVEL=2` on
-  Darwin, plus `-install_name @rpath/libOpenFoodBridge.dylib`) so `compat-swift`
-  stays well within macOS's 512 KiB `libdispatch` worker stack. Recheck
-  GitHub remaining included compute (~USD 3.256 estimated, ~52.5 Intel macOS
-  minutes until reset) before any further `macos-15-intel` dispatch.
+- **Apple hosted validation (zero runs dispatched in this checkpoint):**
+  `scripts/test/compatibility.sh` now defaults to `--release` on Darwin with
+  `@rpath/libOpenFoodBridge.dylib` install-name and Mach-O checks, but actual
+  Apple runtime validation remains open for both Codemagic M2
+  (`m12-macos-arm64`, `m12-ios-simulator`, `m12-safari` — 500 free M2
+  min/month Personal allowance with paid billing disabled) and Intel macOS
+  (`macos-15-intel` outstanding compatibility, benchmarks, package-integrity,
+  and provenance gates; ~USD 3.256 estimated remaining GitHub included compute
+  until reset in 19 days).
 - **Minimum runtimes & support decisions:** CPython 3.10 Windows ARM64 (no
   official `win32-arm64` installer in `actions/python-versions`), Windows OS
   floor and desktop/server policy, Linux `glibc 2.34` wheel execution floor,

@@ -303,10 +303,15 @@ if [[ $native_os == linux && $native_arch == x64 ]]; then
     export LD_LIBRARY_PATH="$root/target/openfood-tools/swift-6.4.3/compat/usr/lib/x86_64-linux-gnu:$root/target/openfood-tools/swift-6.4.3/swift-6.4.3-RELEASE-ubuntu24.04/usr/lib/swift/linux:${LD_LIBRARY_PATH:-}"
 fi
 modulemap="$work/swift/OpenFoodBridgeFFI.modulemap"
+swift_bridge_linker_args=()
+if [[ $native_os == osx ]]; then
+    swift_bridge_linker_args=(-Xlinker -install_name -Xlinker @rpath/libOpenFoodBridge.dylib)
+fi
 "$SWIFTC" -swift-version 6 -parse-as-library -emit-library -emit-module \
     -module-name OpenFoodBridge -emit-module-path "$work/swift/OpenFoodBridge.swiftmodule" \
     -I "$work/swift" -Xcc "-fmodule-map-file=$modulemap" \
     -L "$target/release" -lopenfood_uniffi -Xlinker -rpath -Xlinker "$target/release" \
+    ${swift_bridge_linker_args[@]+"${swift_bridge_linker_args[@]}"} \
     "$work/swift/OpenFoodBridge.swift" -o "$work/swift/libOpenFoodBridge.$lib_suffix"
 "$SWIFTC" -swift-version 6 -parse-as-library -emit-module \
     -module-name OpenFood -emit-module-path "$work/swift/OpenFood.swiftmodule" \

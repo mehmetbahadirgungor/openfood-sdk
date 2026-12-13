@@ -34,8 +34,27 @@ resolve_tool() {
     esac
 }
 
-compat_target="$root/target/compatibility"
+compat_target=$(resolve_tool "${OPENFOOD_COMPAT_TARGET_DIR:-$root/target/compatibility}")
+compat_target=${compat_target%/}
+if [[ -n ${CARGO_TARGET_DIR:-} ]]; then
+    caller_target=$(resolve_tool "$CARGO_TARGET_DIR")
+    caller_target=${caller_target%/}
+    if [[ $compat_target == "$caller_target" ]]; then
+        printf '%s\n' 'Compatibility target directory must remain isolated from CARGO_TARGET_DIR.' >&2
+        exit 2
+    fi
+fi
+unset CARGO_ENCODED_RUSTFLAGS
 compat_rustflags="${RUSTFLAGS:+$RUSTFLAGS }--cfg openfood_internal_test_tls_roots"
+default_profile=debug
+if [[ $native_os == osx ]]; then default_profile=release; fi
+compat_profile=${OPENFOOD_COMPAT_PROFILE:-$default_profile}
+cargo_profile_args=()
+case "$compat_profile" in
+    debug) ;;
+    release) cargo_profile_args=(--release) ;;
+    *) printf 'Unknown compatibility profile: %s\n' "$compat_profile" >&2; exit 2 ;;
+esac
 work=$(mktemp -d)
 server_pid=''
 cleanup() {
@@ -71,7 +90,7 @@ export OPENFOOD_INTERNAL_TEST_CA_DER OPENFOOD_COMPAT_EXPECTED
 
 if [[ " ${targets[*]} " != ' rust ' ]]; then
     CARGO_TARGET_DIR="$compat_target" RUSTFLAGS="$compat_rustflags" \
-        cargo build --locked ${crates[@]+"${crates[@]}"} -p openfood-off-native -p openfood-usda-native
+        cargo build --locked ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} ${crates[@]+"${crates[@]}"} -p openfood-off-native -p openfood-usda-native
 fi
 bindgen=${OPENFOOD_M12_BINDGEN:-$compat_target/debug/openfood-bindgen$exe_suffix}
 if [[ -z ${OPENFOOD_M12_BINDGEN:-} && ( " ${targets[*]} " == *' swift '* || " ${targets[*]} " == *' jvm '* ) ]]; then
@@ -79,14 +98,15 @@ if [[ -z ${OPENFOOD_M12_BINDGEN:-} && ( " ${targets[*]} " == *' swift '* || " ${
         cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
 fi
 
-debug_dir="$compat_target/debug"
-off_lib="$debug_dir/${lib_prefix}openfood_off_native.$lib_suffix"
-usda_lib="$debug_dir/${lib_prefix}openfood_usda_native.$lib_suffix"
-uniffi_lib="$debug_dir/${lib_prefix}openfood_uniffi.$lib_suffix"
+lib_dir="$compat_target/$compat_profile"
+off_lib="$lib_dir/${lib_prefix}openfood_off_native.$lib_suffix"
+usda_lib="$lib_dir/${lib_prefix}openfood_usda_native.$lib_suffix"
+uniffi_lib="$lib_dir/${lib_prefix}openfood_uniffi.$lib_suffix"
 
 run_rust() {
     CARGO_TARGET_DIR="$compat_target" RUSTFLAGS="$compat_rustflags" \
-        cargo test --locked -p openfood-provider-live-checks --test compatibility -- --ignored --nocapture
+        cargo test --locked ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} \
+        -p openfood-provider-live-checks --test compatibility -- --ignored --nocapture
 }
 
 run_dart() {
@@ -116,7 +136,7 @@ YAML
     (
         cd "$consumer"
         "$dart" pub get >/dev/null
-        OPENFOOD_DART_LIBRARY=$(openfood_native_path "$debug_dir/${lib_prefix}openfood_dart_bridge.$lib_suffix") \
+        OPENFOOD_DART_LIBRARY=$(openfood_native_path "$lib_dir/${lib_prefix}openfood_dart_bridge.$lib_suffix") \
         OPENFOOD_OFF_LIBRARY=$(openfood_native_path "$off_lib") \
         OPENFOOD_USDA_LIBRARY=$(openfood_native_path "$usda_lib") \
             "$dart" run run.dart
@@ -132,13 +152,14 @@ run_python() {
     (
         cd "$root/packages/python/openfood"
         CARGO_TARGET_DIR="$compat_target" RUSTFLAGS="$compat_rustflags" \
-            "$maturin" build --locked --interpreter "$python" --out "$py_work/wheels" >/dev/null
+            "$maturin" build --locked ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} \
+            --interpreter "$python" --out "$py_work/wheels" >/dev/null
     )
     "$python" -m zipfile -e "$py_work/wheels/"openfood-*.whl "$py_work/packages"
     for p in off usda; do
         cp -R "$root/packages/python/openfood-$p/openfood_$p" "$py_work/packages/"
         mkdir -p "$py_work/packages/openfood_$p/_native"
-        cp "$debug_dir/${lib_prefix}openfood_${p}_native.$lib_suffix" "$py_work/packages/openfood_$p/_native/"
+        cp "$lib_dir/${lib_prefix}openfood_${p}_native.$lib_suffix" "$py_work/packages/openfood_$p/_native/"
     done
     PYTHONPATH=$(openfood_native_path "$py_work/packages") "$python" "$root/tests/compatibility/python/run.py"
 }
@@ -154,11 +175,11 @@ run_javascript() {
         mkdir -p "$pkg/native/$platform"
         cp "$root/packages/javascript/$name/"{package.json,node.mjs,node.d.mts} "$pkg/"
         if [[ $name == openfood ]]; then
-            cp "$debug_dir/${lib_prefix}openfood_javascript.$lib_suffix" "$pkg/native/$platform/openfood.node"
+            cp "$lib_dir/${lib_prefix}openfood_javascript.$lib_suffix" "$pkg/native/$platform/openfood.node"
             "$tsc" --project "$root/packages/javascript/openfood/tsconfig.json" --outDir "$pkg/dist"
         else
             local prov=${name#openfood-}
-            cp "$debug_dir/${lib_prefix}openfood_${prov}_native.$lib_suffix" "$pkg/native/$platform/"
+            cp "$lib_dir/${lib_prefix}openfood_${prov}_native.$lib_suffix" "$pkg/native/$platform/"
         fi
     done
     cp "$root/tests/compatibility/javascript/run.mjs" "$js_work/run.mjs"
@@ -167,6 +188,7 @@ run_javascript() {
 
 run_swift() {
     local swiftc swift_work generated
+    local bridge_linker_args=()
     swiftc=${SWIFTC:-swiftc}
     swift_work="$work/swift"
     generated="$swift_work/generated"
@@ -174,10 +196,14 @@ run_swift() {
     "$bindgen" generate "$uniffi_lib" \
         --language swift --out-dir "$generated" --no-format
     local modulemap="$generated/OpenFoodBridgeFFI.modulemap"
+    if [[ $native_os == osx ]]; then
+        bridge_linker_args=(-Xlinker -install_name -Xlinker @rpath/libOpenFoodBridge.dylib)
+    fi
     "$swiftc" -swift-version 6 -parse-as-library -emit-library -emit-module \
         -module-name OpenFoodBridge -emit-module-path "$generated/OpenFoodBridge.swiftmodule" \
         -I "$generated" -Xcc "-fmodule-map-file=$modulemap" \
-        -L "$debug_dir" -lopenfood_uniffi -Xlinker -rpath -Xlinker "$debug_dir" \
+        -L "$lib_dir" -lopenfood_uniffi -Xlinker -rpath -Xlinker "$lib_dir" \
+        ${bridge_linker_args[@]+"${bridge_linker_args[@]}"} \
         "$generated/OpenFoodBridge.swift" -o "$generated/libOpenFoodBridge.$lib_suffix"
     "$swiftc" -swift-version 6 -warnings-as-errors -parse-as-library \
         -emit-module -module-name OpenFood -emit-module-path "$generated/OpenFood.swiftmodule" \
@@ -205,11 +231,27 @@ run_swift() {
         -I "$generated/OpenFoodOffNative" -Xcc "-fmodule-map-file=$generated/OpenFoodOffNative/module.modulemap" \
         -I "$generated/OpenFoodUsdaNative" -Xcc "-fmodule-map-file=$generated/OpenFoodUsdaNative/module.modulemap" \
         -Xcc "-fmodule-map-file=$modulemap" \
-        -L "$generated" -L "$debug_dir" \
+        -L "$generated" -L "$lib_dir" \
         -lOpenFoodOff -lOpenFoodUsda -lOpenFood -lOpenFoodBridge \
         -lopenfood_off_native -lopenfood_usda_native -lopenfood_uniffi \
-        -Xlinker -rpath -Xlinker "$generated" -Xlinker -rpath -Xlinker "$debug_dir" \
+        -Xlinker -rpath -Xlinker "$generated" -Xlinker -rpath -Xlinker "$lib_dir" \
         "$root/tests/compatibility/swift/run.swift" -o "$swift_work/compat-swift"
+    if [[ $native_os == osx ]]; then
+        local expected_arch actual_arch install_id binary
+        expected_arch=$(uname -m)
+        install_id=$(xcrun otool -D "$generated/libOpenFoodBridge.$lib_suffix" | tail -n 1 | tr -d '[:space:]')
+        if [[ $install_id != '@rpath/libOpenFoodBridge.dylib' ]]; then
+            printf 'Unexpected libOpenFoodBridge install name: %s\n' "$install_id" >&2
+            exit 1
+        fi
+        for binary in "$uniffi_lib" "$off_lib" "$usda_lib" "$generated/libOpenFoodBridge.$lib_suffix" "$swift_work/compat-swift"; do
+            actual_arch=$(xcrun lipo -archs "$binary" | tr -d '\r')
+            if [[ $actual_arch != "$expected_arch" ]]; then
+                printf 'Expected %s Mach-O binary for %s, found %s\n' "$expected_arch" "$binary" "$actual_arch" >&2
+                exit 1
+            fi
+        done
+    fi
     "$swift_work/compat-swift"
 }
 
@@ -236,7 +278,7 @@ run_jvm() {
         "$root/tests/compatibility/jvm/CompatibilityRunner.kt" \
         -jvm-target 17 -Werror -classpath "$deps" -Xplugin="$(openfood_native_path "$SERIALIZATION_PLUGIN")" \
         -include-runtime -d "$jvm_work/compat.jar"
-    "$java" -Djna.library.path="$(openfood_native_path "$debug_dir")" \
+    "$java" -Djna.library.path="$(openfood_native_path "$lib_dir")" \
         -cp "$(openfood_native_path "$jvm_work/compat.jar")$separator$(openfood_native_path "$jvm_work/res")$separator$deps" CompatibilityRunnerKt
 }
 
@@ -253,8 +295,8 @@ run_dotnet() {
     "$dotnet" build "$root/tests/compatibility/dotnet/Compatibility.csproj" --configuration Release \
         --artifacts-path "$dn_work/artifacts" --output "$dn_work/bin" --verbosity quiet
     mkdir -p "$dn_work/bin/runtimes/$native_rid/native"
-    cp "$debug_dir/${lib_prefix}openfood_csharp.$lib_suffix" "$off_lib" "$usda_lib" "$dn_work/bin/"
-    cp "$debug_dir/${lib_prefix}openfood_csharp.$lib_suffix" "$off_lib" "$usda_lib" "$dn_work/bin/runtimes/$native_rid/native/"
+    cp "$lib_dir/${lib_prefix}openfood_csharp.$lib_suffix" "$off_lib" "$usda_lib" "$dn_work/bin/"
+    cp "$lib_dir/${lib_prefix}openfood_csharp.$lib_suffix" "$off_lib" "$usda_lib" "$dn_work/bin/runtimes/$native_rid/native/"
     "$dotnet" "$dn_work/bin/Compatibility.dll"
 }
 

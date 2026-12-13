@@ -625,4 +625,140 @@ PATH="$dart_mock" DART="$dart_mock/dart" HOST_PYTHON="$(type -P python3)" \
 grep -Fxq 'PASS standalone Dart AOT bundle with prebuilt SDK libraries' "$work/dart-aot.log"
 grep -Fq -- '-o linker-signed -f -s -' "$work/dart-codesign.log"
 
+# 11. Verify compatibility.sh defaults to release profile on Darwin, isolates test-CA builds
+#     from CARGO_TARGET_DIR, sets @rpath/libOpenFoodBridge.dylib install name, and checks Mach-O arch.
+compat_mock="$work/compat-mock-bin"
+mkdir -p "$compat_mock"
+for cmd in bash cat chmod cp dirname grep kill ln mkdir mktemp openssl printf python3 rm sleep tail tr; do
+    ln -s -- "$(type -P -- "$cmd")" "$compat_mock/$cmd"
+done
+cat > "$compat_mock/uname" <<'SH'
+#!/bin/sh
+if [ "$1" = '-s' ]; then printf 'Darwin\n'; else printf 'x86_64\n'; fi
+SH
+cat > "$compat_mock/rustc" <<'SH'
+#!/bin/sh
+if [ "$*" = '--print host-tuple' ]; then printf 'x86_64-apple-darwin\n'; exit 0; fi
+exit 1
+SH
+cat > "$compat_mock/cargo" <<'SH'
+#!/bin/sh
+printf 'CARGO_TARGET_DIR=%s RUSTFLAGS=%s ARGS=%s\n' "${CARGO_TARGET_DIR:-}" "${RUSTFLAGS:-}" "$*" >> "$OPENFOOD_COMPAT_CARGO_LOG"
+profile=debug
+for arg in "$@"; do
+    if [ "$arg" = '--release' ]; then profile=release; fi
+done
+mkdir -p "$CARGO_TARGET_DIR/$profile"
+touch "$CARGO_TARGET_DIR/$profile/libopenfood_uniffi.dylib" \
+    "$CARGO_TARGET_DIR/$profile/libopenfood_off_native.dylib" \
+    "$CARGO_TARGET_DIR/$profile/libopenfood_usda_native.dylib"
+exit 0
+SH
+cat > "$compat_mock/openfood-bindgen" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$OPENFOOD_COMPAT_BINDGEN_LOG"
+out=''
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = '--out-dir' ]; then out=$2; shift 2; continue; fi
+    shift
+done
+mkdir -p "$out"
+touch "$out/OpenFoodBridge.swift" "$out/OpenFoodBridgeFFI.h" "$out/OpenFoodBridgeFFI.modulemap"
+exit 0
+SH
+cat > "$compat_mock/swiftc" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$OPENFOOD_COMPAT_SWIFTC_LOG"
+out=''
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = '-o' ]; then out=$2; shift 2; continue; fi
+    shift
+done
+if [ -n "$out" ]; then
+    printf '#!/bin/sh\nprintf "PASS Swift compatibility runner\\n"\n' > "$out"
+    chmod +x "$out"
+fi
+exit 0
+SH
+cat > "$compat_mock/xcrun" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$OPENFOOD_COMPAT_XCRUN_LOG"
+if [ "$1" = 'otool' ] && [ "$2" = '-D' ]; then
+    printf '%s:\n%s\n' "$3" "${MOCK_OTOOL_ID:-@rpath/libOpenFoodBridge.dylib}"
+    exit 0
+fi
+if [ "$1" = 'lipo' ] && [ "$2" = '-archs' ]; then
+    printf '%s\n' "${MOCK_LIPO_ARCH:-x86_64}"
+    exit 0
+fi
+exit 2
+SH
+chmod +x "$compat_mock/uname" "$compat_mock/rustc" "$compat_mock/cargo" \
+    "$compat_mock/openfood-bindgen" "$compat_mock/swiftc" "$compat_mock/xcrun"
+
+compat_target_dir="$work/compat-isolated-target"
+prod_target_dir="$work/compat-prod-target"
+PATH="$compat_mock" HOST_PYTHON="$compat_mock/python3" SWIFTC="$compat_mock/swiftc" \
+    OPENFOOD_COMPAT_PROFILE= \
+    CARGO_TARGET_DIR="$prod_target_dir" \
+    OPENFOOD_COMPAT_TARGET_DIR="$compat_target_dir" \
+    OPENFOOD_M12_BINDGEN="$compat_mock/openfood-bindgen" \
+    OPENFOOD_COMPAT_CARGO_LOG="$work/compat-cargo.log" \
+    OPENFOOD_COMPAT_BINDGEN_LOG="$work/compat-bindgen.log" \
+    OPENFOOD_COMPAT_SWIFTC_LOG="$work/compat-swiftc.log" \
+    OPENFOOD_COMPAT_XCRUN_LOG="$work/compat-xcrun.log" \
+    bash scripts/test/compatibility.sh swift > "$work/compat-darwin.log" 2>&1 \
+    || { cat "$work/compat-darwin.log" >&2; exit 1; }
+grep -Fxq 'PASS Swift compatibility runner' "$work/compat-darwin.log"
+test ! -e "$prod_target_dir"
+grep -Fq -- "CARGO_TARGET_DIR=$compat_target_dir " "$work/compat-cargo.log"
+grep -Fq -- '--cfg openfood_internal_test_tls_roots' "$work/compat-cargo.log"
+grep -Fq -- 'build --locked --release -p openfood-uniffi -p openfood-off-native -p openfood-usda-native' "$work/compat-cargo.log"
+grep -Fq -- "generate $compat_target_dir/release/libopenfood_uniffi.dylib --language swift" "$work/compat-bindgen.log"
+grep -Fq -- "-L $compat_target_dir/release -lopenfood_uniffi -Xlinker -rpath -Xlinker $compat_target_dir/release -Xlinker -install_name -Xlinker @rpath/libOpenFoodBridge.dylib" "$work/compat-swiftc.log"
+grep -Fq -- 'otool -D ' "$work/compat-xcrun.log"
+test "$(grep -c -- '^lipo -archs ' "$work/compat-xcrun.log")" -eq 5
+
+if PATH="$compat_mock" HOST_PYTHON="$compat_mock/python3" SWIFTC="$compat_mock/swiftc" \
+    OPENFOOD_COMPAT_PROFILE= \
+    CARGO_TARGET_DIR="$prod_target_dir" \
+    OPENFOOD_COMPAT_TARGET_DIR="$compat_target_dir" \
+    OPENFOOD_M12_BINDGEN="$compat_mock/openfood-bindgen" \
+    OPENFOOD_COMPAT_CARGO_LOG="$work/compat-cargo-badid.log" \
+    OPENFOOD_COMPAT_BINDGEN_LOG="$work/compat-bindgen-badid.log" \
+    OPENFOOD_COMPAT_SWIFTC_LOG="$work/compat-swiftc-badid.log" \
+    OPENFOOD_COMPAT_XCRUN_LOG="$work/compat-xcrun-badid.log" \
+    MOCK_OTOOL_ID='libOpenFoodBridge.dylib' \
+    bash scripts/test/compatibility.sh swift > "$work/compat-badid.log" 2>&1; then
+    printf '%s\n' 'compatibility.sh accepted wrong Darwin install name.' >&2; exit 1
+fi
+grep -Fq 'Unexpected libOpenFoodBridge install name: libOpenFoodBridge.dylib' "$work/compat-badid.log"
+
+if PATH="$compat_mock" HOST_PYTHON="$compat_mock/python3" SWIFTC="$compat_mock/swiftc" \
+    OPENFOOD_COMPAT_PROFILE= \
+    CARGO_TARGET_DIR="$prod_target_dir" \
+    OPENFOOD_COMPAT_TARGET_DIR="$compat_target_dir" \
+    OPENFOOD_M12_BINDGEN="$compat_mock/openfood-bindgen" \
+    OPENFOOD_COMPAT_CARGO_LOG="$work/compat-cargo-badarch.log" \
+    OPENFOOD_COMPAT_BINDGEN_LOG="$work/compat-bindgen-badarch.log" \
+    OPENFOOD_COMPAT_SWIFTC_LOG="$work/compat-swiftc-badarch.log" \
+    OPENFOOD_COMPAT_XCRUN_LOG="$work/compat-xcrun-badarch.log" \
+    MOCK_LIPO_ARCH='arm64' \
+    bash scripts/test/compatibility.sh swift > "$work/compat-badarch.log" 2>&1; then
+    printf '%s\n' 'compatibility.sh accepted mismatched Darwin Mach-O architecture.' >&2; exit 1
+fi
+grep -Fq 'Expected x86_64 Mach-O binary' "$work/compat-badarch.log"
+
+status=0
+PATH="$compat_mock" CARGO_TARGET_DIR= OPENFOOD_COMPAT_PROFILE=bogus \
+    bash scripts/test/compatibility.sh swift > "$work/compat-bogus.log" 2>&1 || status=$?
+test "$status" -eq 2
+grep -Fq 'Unknown compatibility profile: bogus' "$work/compat-bogus.log"
+
+status=0
+PATH="$compat_mock" CARGO_TARGET_DIR="$compat_target_dir/" OPENFOOD_COMPAT_TARGET_DIR="$compat_target_dir" \
+    bash scripts/test/compatibility.sh swift > "$work/compat-collide.log" 2>&1 || status=$?
+test "$status" -eq 2
+grep -Fq 'Compatibility target directory must remain isolated from CARGO_TARGET_DIR.' "$work/compat-collide.log"
+
 printf '%s\n' 'M12 Apple validation infrastructure checks passed.'
