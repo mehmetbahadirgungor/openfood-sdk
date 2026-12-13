@@ -1783,25 +1783,85 @@ open; no automatic retry was performed.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49124152564/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Intel macOS external validation, attempt 2
+
+**Failed in `dart` AOT compilation (`dart compile exe` missing `codesign` on isolated `PATH`, exit 254) on December 13, 2026.** The manual
+`binding-poc-native.yml` run used `implementation/mvp`, `suite=swift`,
+`OPENFOOD_APPLE_SWIFT_IOS=0`, and standard `macos-15-intel` (`macOS 15.8.3`
+build `24H241`, `Xcode 16.4` `16F6`, Apple Swift `6.1.2`) with a 90-minute job
+limit (80-minute validation step). The validation revision was
+`9a25428ffa3e8e361aa7f02b7e60c5c220409ba2` and the unchanged production
+candidate was `77a7600cec7d1f25d44202164699ccc48d418bbe`. GitHub skipped the
+`native` job and ran only `intel-macos`. Native Intel macOS validation remains
+open; no automatic retry was performed.
+[GitHub Actions run 49138717192](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49138717192)
+
+- Commit `9a25428` implemented Option B decoupling (`OPENFOOD_APPLE_SWIFT_IOS=0`
+  on `macos-15-intel` desktop, `1` on Codemagic M2 ARM64, plus standalone
+  `swift-ios` batch), generated a deterministic minimal Xcode project and
+  shared scheme in `scripts/test/m12-swift-ios-project.py` +
+  `scripts/test/m12-swift-ios.sh` (locally regression-tested; Xcode runtime
+  execution remains to be verified on macOS), and reused the host macOS
+  release build in `scripts/package/swift.sh` (re-linking only the two
+  provider cdylibs with `-headerpad_max_install_names`). Independent read-only
+  review returned clean approval after resolving 4 findings (`ONLY_ACTIVE_ARCH=YES
+  ARCHS="$host_arch"`, `xcodebuild -list -json` preamble handling, doc table
+  totals, and strict `OPENFOOD_APPLE_SWIFT_IOS` validation).
+- Fourteen consecutive phases passed in 28m 27s total wall time: setup (1m 19s),
+  `cargo` (91s), `rust-msrv` (166s), `notices` (3s), `swift-packaging` (755s /
+  12m 35s — down from 22m 18s via host-slice reuse, preserving all 5 Apple
+  targets and 3 XCFrameworks), `swift` (128s — 4 SwiftPM consumers + 5/5 ABI),
+  `dotnet-packaging` (72s), `dotnet` (35s — exact `.NET 10.0.405`, 7 NuGet
+  guards, 4 Rust-free consumers, 5/5 ABI), `jvm-packaging` (32s), `jvm` (56s —
+  Kotlin/Java clients, 3 Maven provider configs, 5/5 ABI), `python-packaging`
+  (67s), `python` (24s — CPython `3.10.22` `x86_64`, 37/37 tests including
+  `test_installed_wheel_shutdown`, 5/5 ABI), `javascript-packaging` (98s),
+  `javascript` (5s — Node `v22.0.0`, 9/9 installed tests + 3 provider fixtures),
+  and `dart-packaging` (77s — `--web` + `macos_x64`).
+- In `dart` (16s, exit 254), all four installed Dart archive configurations
+  passed (`core`, `openfood_off`, `openfood_usda`, `providers`), then
+  `dart compile exe` in `scripts/test/dart-packages.sh:190` failed with:
+  `ProcessException: No such file or directory — Command: codesign -o linker-signed -f -s - .../bundle/openfood_consumer`.
+  `scripts/test/dart-packages.sh:39-43` only symlinked `chmod` into the
+  isolated Rust-free `$work/tools` `consumer_path` and omitted `/usr/bin/codesign`
+  on macOS (`$native_os == osx`). `compatibility`, `benchmarks`,
+  `package-integrity`, and provenance did not run.
+- Bounded diagnostics artifact `16688390073`
+  (`m12-diagnostics-swift-9a25428ffa3e8e361aa7f02b7e60c5c220409ba2`, 35,319
+  bytes, SHA-256 `d76dc62bef6cc02b572e51fc45d3f96295eb7eac25f23fe297ea4def1456e8e9`)
+  matched the API digest and passed `M12-DIAGNOSTIC-SHA256SUMS`; metadata,
+  full job log, diagnostics ZIP, and sealed `DOWNLOAD-SHA256SUMS` are retained
+  outside Git under `target/m12-macos-intel-attempt2/`.
+  [Failure diagnostics artifact](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49138717192/artifacts/16688390073)
+- Job `151158418583` ran 1,746s (29m 06s; full run 1,753s / 29m 13s). At 30
+  rounded minutes, the run used an estimated USD 1.860 of included compute at
+  the standard `macos-15-intel` rate (`USD 0.062/min`), leaving an estimated
+  ~USD 6.85 of USD 18.00 included compute (resets in 19 days); the timing API
+  reported zero billable duration (`USD 0` actual spend).
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49138717192/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, and Windows 11
 ARM64 (`run 48867799941`, with CPython 3.11.9 ARM64) batches have passed.
 Remaining open M12 gates include:
-- **Intel macOS retry (after authorization):** Fix the SwiftPM iOS Simulator
-  scheme generation in `scripts/test/m12-swift-ios.sh` (and evaluate
-  `swift-packaging` / `swift-ios` time budget on `macos-15-intel`, where those
-  two phases took 30m 34s combined) before any separately authorized Intel
-  macOS retry.
+- **Intel macOS desktop retry (after authorization):** Symlink `codesign` into
+  `$work/tools` on `$native_os == osx` in `scripts/test/dart-packages.sh`
+  (also protects Codemagic M2 ARM64), add a regression check, reconfirm the
+  remaining included compute (~USD 6.85 estimated vs ~38–42 min / USD
+  2.356–2.604 expected actual runtime), and dispatch one authorized retry.
 - **Minimum runtimes & support decisions:** CPython 3.10 Windows ARM64 (no
   official `win32-arm64` installer in `actions/python-versions`), Windows OS
   floor and desktop/server policy, Linux `glibc 2.34` wheel execution floor,
   Linux ARM64 hosted `.NET SDK 10.0.405` check, and Swift Linux ARM64 support
   decision.
 - **Apple & mobile platforms:** Native `macOS x86_64` (`macos-15-intel`,
-  attempt 1 failed in `swift-ios`), Codemagic `macOS ARM64`, `iOS` simulator,
-  desktop `Safari`, macOS 13 / iOS 16 / Swift 6.0 floor evidence, and physical
-  Android ARM64 (plus API 24) and iPhone 15 Pro release execution.
+  attempt 2 passed 14 phases + 4 Dart archive configs before `codesign` in
+  `dart compile exe`), separate `x86_64` iOS simulator gate (`m12-swift-ios.sh`),
+  Codemagic `macOS ARM64` (+ ARM64 `swift-ios` / Flutter `iOS` simulator /
+  desktop `Safari`), macOS 13 / iOS 16 / Swift 6.0 floor evidence, and
+  physical Android ARM64 (plus API 24) and iPhone 15 Pro release execution.
 - **Live browser staging & final release assembly:** Real staging OFF/USDA
   proxy CORS/CSP/COOP/COEP validation, final combined multi-architecture
   archives with clean Rust-free consumer reruns, near-release audit refresh,
