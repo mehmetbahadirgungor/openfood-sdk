@@ -6,6 +6,7 @@ from email.parser import BytesParser
 from hashlib import sha256
 import json
 from pathlib import Path
+import plistlib
 import re
 import tarfile
 from xml.etree import ElementTree
@@ -26,12 +27,16 @@ def field(text, key, delimiter):
     return values[0]
 
 
-def tar_text(archive, entry):
+def tar_bytes(archive, entry):
     with tarfile.open(archive) as package:
         member = package.getmember(entry)
         if not member.isfile():
             raise ValueError(f"{archive.name}: {entry} is not a regular file")
-        return package.extractfile(member).read().decode("utf-8")
+        return package.extractfile(member).read()
+
+
+def tar_text(archive, entry):
+    return tar_bytes(archive, entry).decode("utf-8")
 
 
 def check(artifact, expected_name, expected_version, actual_name, actual_version):
@@ -54,7 +59,7 @@ def verify_notice(artifact, expected):
         raise ValueError(f"{artifact.name}: missing or stale third-party notices")
 
 
-def verify(directory, version, *, native_desktop=False):
+def verify(directory, version, *, native_desktop=False, apple_desktop=False):
     files = []
 
     def expect(relative):
@@ -100,7 +105,34 @@ def verify(directory, version, *, native_desktop=False):
                 headers = BytesParser().parsebytes(package.read("META-INF/MANIFEST.MF"))
             check(archive, maven_name, version, maven_name, headers["Implementation-Version"])
 
-        if not native_desktop:
+        if apple_desktop:
+            archive = expect(f"swift/{name}-swift-{version}.tar.gz")
+            module = {
+                "openfood": "OpenFoodBridgeFFI",
+                "openfood-off": "OpenFoodOffNative",
+                "openfood-usda": "OpenFoodUsdaNative",
+            }[name]
+            manifest = tar_text(archive, f"{name}/Package.swift")
+            if f'name: "{name}"' not in manifest:
+                raise ValueError(f"{archive.name}: Package.swift missing package name {name}")
+            plist = plistlib.loads(tar_bytes(archive, f"{name}/Native/{module}.xcframework/Info.plist"))
+            libraries = plist.get("AvailableLibraries", [])
+            slices = {
+                (
+                    entry.get("SupportedPlatform"),
+                    entry.get("SupportedPlatformVariant", ""),
+                    tuple(sorted(entry.get("SupportedArchitectures", ()))),
+                )
+                for entry in libraries
+            }
+            expected_slices = {
+                ("macos", "", ("arm64", "x86_64")),
+                ("ios", "", ("arm64",)),
+                ("ios", "simulator", ("arm64", "x86_64")),
+            }
+            if slices != expected_slices:
+                raise ValueError(f"{archive.name}: unexpected XCFramework slices: {sorted(slices)}")
+        elif not native_desktop:
             archive = expect(f"swift/{name}-swift-{version}.tar.gz")
             pkgconfig_name = "openfood-swift-" + ("core" if name == "openfood" else name.removeprefix("openfood-"))
             pkgconfig = tar_text(archive, f"{name}/Native/lib/pkgconfig/{pkgconfig_name}.pc")
@@ -130,13 +162,17 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--native-desktop", action="store_true",
-                        help="verify the six ecosystems staged by the Windows and Linux ARM64 batch")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--native-desktop", action="store_true",
+                      help="verify the six ecosystems staged by the Windows and Linux ARM64 batch")
+    mode.add_argument("--apple-desktop", action="store_true",
+                      help="verify all seven ecosystems with Apple XCFramework Swift archives")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?", args.version):
         parser.error("expected a semantic version")
     try:
-        files = verify(args.directory, args.version, native_desktop=args.native_desktop)
+        files = verify(args.directory, args.version, native_desktop=args.native_desktop,
+                       apple_desktop=args.apple_desktop)
         with (args.directory / "SHA256SUMS.txt").open("w", encoding="utf-8", newline="\n") as output:
             for artifact in files:
                 with artifact.open("rb") as stream:

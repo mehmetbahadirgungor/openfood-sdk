@@ -31,6 +31,19 @@ def generate_tls_cert(state_dir: Path) -> tuple[Path, Path, Path]:
     key_pem = state_dir / "key.pem"
     csr_pem = state_dir / "server.csr"
     cert_pem = state_dir / "cert.pem"
+    ca_cfg = state_dir / "ca.cnf"
+    ca_cfg.write_text(
+        "[req]\n"
+        "distinguished_name = dn\n"
+        "x509_extensions = v3_ca\n"
+        "prompt = no\n"
+        "[dn]\n"
+        "CN = OpenFood Compatibility Test CA\n"
+        "[v3_ca]\n"
+        "basicConstraints = critical,CA:TRUE\n"
+        "keyUsage = critical,keyCertSign,cRLSign\n",
+        encoding="ascii",
+    )
     ext_cfg = state_dir / "server-ext.cnf"
     ext_cfg.write_text(
         "basicConstraints=critical,CA:FALSE\n"
@@ -42,9 +55,7 @@ def generate_tls_cert(state_dir: Path) -> tuple[Path, Path, Path]:
     subprocess.run(
         [
             "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-            "-subj", "/CN=OpenFood Compatibility Test CA",
-            "-addext", "basicConstraints=critical,CA:TRUE",
-            "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+            "-config", str(ca_cfg), "-extensions", "v3_ca",
             "-keyout", str(ca_key), "-out", str(ca_pem),
         ],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

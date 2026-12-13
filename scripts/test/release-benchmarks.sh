@@ -57,14 +57,27 @@ echo "=== 1. Building release native and WASM artifacts ==="
 # CARGO_ENCODED_RUSTFLAGS into the separate TLS benchmark build below.
 (
     source scripts/package/remap-rustflags.sh
-    PYO3_PYTHON="$PYTHON" cargo build --locked --release \
-        -p openfood-dart-bridge \
-        -p openfood-python \
-        -p openfood-javascript \
-        -p openfood-uniffi \
-        -p openfood-csharp \
-        -p openfood-off-native \
-        -p openfood-usda-native
+    if [[ $native_os == osx ]]; then
+        cargo build --locked --release \
+            -p openfood-dart-bridge \
+            -p openfood-javascript \
+            -p openfood-uniffi \
+            -p openfood-csharp \
+            -p openfood-off-native \
+            -p openfood-usda-native
+        # PyO3 extension-module cdylibs on Darwin require dynamic_lookup when invoked via cargo directly.
+        PYO3_PYTHON="$PYTHON" cargo rustc --locked --release -p openfood-python \
+            -- -C link-arg=-undefined -C link-arg=dynamic_lookup
+    else
+        PYO3_PYTHON="$PYTHON" cargo build --locked --release \
+            -p openfood-dart-bridge \
+            -p openfood-python \
+            -p openfood-javascript \
+            -p openfood-uniffi \
+            -p openfood-csharp \
+            -p openfood-off-native \
+            -p openfood-usda-native
+    fi
     cargo build --locked --release --target wasm32-unknown-unknown \
         -p openfood-javascript \
         -p openfood-off-web \

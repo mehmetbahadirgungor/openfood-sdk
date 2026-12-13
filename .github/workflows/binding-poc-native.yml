@@ -139,17 +139,45 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify the validation revision and native Intel macOS runner
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = 'macOS:X64:x86_64'
+          test "$(sysctl -in sysctl.proc_translated 2>/dev/null || printf '0')" != '1'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22.0.0'
+          architecture: x64
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.10'
           architecture: x64
       - name: Validate native Intel packages and SwiftPM consumers
         shell: bash
         run: bash scripts/test/m12-apple-runner.sh desktop
       - name: Retain the verified private evidence briefly
+        timeout-minutes: 4
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: m12-macos-intel-${{ github.sha }}
           path: target/m12-evidence/desktop/
           retention-days: 1
           if-no-files-found: error
+      - name: Stage bounded failure diagnostics
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
+      - name: Retain private failure diagnostics briefly
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-diagnostics-${{ inputs.suite }}-${{ github.sha }}
+          path: target/m12-diagnostics/
+          retention-days: 1
+          if-no-files-found: ignore

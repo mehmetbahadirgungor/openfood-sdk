@@ -106,7 +106,7 @@ SWIFT
             exit 1
         fi
         cd -- "$directory/app"
-        "$swift" run "${build_system[@]}" -Xswiftc -warnings-as-errors Fixture "$root/tests/fixtures/common/food.json"
+        "$swift" run ${build_system[@]+"${build_system[@]}"} -Xswiftc -warnings-as-errors Fixture "$root/tests/fixtures/common/food.json"
     )
 }
 

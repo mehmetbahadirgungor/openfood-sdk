@@ -123,6 +123,7 @@ SWIFT
             -destination "platform=iOS Simulator,id=$simulator" -derivedDataPath "$consumer/derived" \
             CODE_SIGNING_ALLOWED=NO
         executable="$consumer/derived/Build/Products/Release-iphonesimulator/OpenFoodSimulatorFixture"
+        xcrun lipo -info "$executable"
         xcrun vtool -show-build "$executable"
         codesign --force --sign - "$executable"
         SIMCTL_CHILD_OPENFOOD_FIXTURE_HTTPS_URL="https://127.0.0.1:$port" \

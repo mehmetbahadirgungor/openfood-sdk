@@ -20,9 +20,12 @@ case "$(uname -s)" in
 esac
 
 cargo build --locked --release -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
-cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
 target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
-"$target/debug/openfood-bindgen" generate "$target/release/libopenfood_uniffi.$suffix" \
+bindgen=${OPENFOOD_M12_BINDGEN:-$target/debug/openfood-bindgen}
+if [[ -z ${OPENFOOD_M12_BINDGEN:-} ]]; then
+    cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
+fi
+"$bindgen" generate "$target/release/libopenfood_uniffi.$suffix" \
     --language swift --out-dir "$work/generated" --no-format
 
 packages=(openfood openfood-off openfood-usda)
@@ -126,6 +129,10 @@ if [[ $suffix == so ]]; then
 else
     export MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0
     openfood_append_rustflags -C link-arg=-Wl,-headerpad_max_install_names
+    slice_root="$target"
+    if [[ ${OPENFOOD_SWIFT_CLEAN_TARGETS:-0} == 1 ]]; then
+        slice_root="$work/slices"
+    fi
     for triplet in aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
         case "$triplet" in
             *darwin) sdk=macosx ;;
@@ -134,13 +141,21 @@ else
         esac
         SDKROOT=$(xcrun --sdk "$sdk" --show-sdk-path) cargo build --locked --release --target "$triplet" \
             -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
+        if [[ ${OPENFOOD_SWIFT_CLEAN_TARGETS:-0} == 1 ]]; then
+            mkdir -p "$slice_root/$triplet/release"
+            cp -- "$target/$triplet/release/libopenfood_uniffi.a" \
+                "$target/$triplet/release/libopenfood_off_native.dylib" \
+                "$target/$triplet/release/libopenfood_usda_native.dylib" \
+                "$slice_root/$triplet/release/"
+            rm -rf -- "$target/$triplet"
+        fi
     done
     mkdir -p "$work/universal"/{macos,sim}
     apple_universal() {
         local file=$1
-        xcrun lipo -create "$target/aarch64-apple-darwin/release/$file" "$target/x86_64-apple-darwin/release/$file" \
+        xcrun lipo -create "$slice_root/aarch64-apple-darwin/release/$file" "$slice_root/x86_64-apple-darwin/release/$file" \
             -output "$work/universal/macos/$file"
-        xcrun lipo -create "$target/aarch64-apple-ios-sim/release/$file" "$target/x86_64-apple-ios/release/$file" \
+        xcrun lipo -create "$slice_root/aarch64-apple-ios-sim/release/$file" "$slice_root/x86_64-apple-ios/release/$file" \
             -output "$work/universal/sim/$file"
     }
 
@@ -149,7 +164,7 @@ else
     mkdir -p "$work/openfood/Native"
     xcodebuild -create-xcframework \
         -library "$work/universal/macos/libopenfood_uniffi.a" -headers "$core_headers" \
-        -library "$target/aarch64-apple-ios/release/libopenfood_uniffi.a" -headers "$core_headers" \
+        -library "$slice_root/aarch64-apple-ios/release/libopenfood_uniffi.a" -headers "$core_headers" \
         -library "$work/universal/sim/libopenfood_uniffi.a" -headers "$core_headers" \
         -output "$work/openfood/Native/OpenFoodBridgeFFI.xcframework"
 
@@ -157,7 +172,7 @@ else
         local package=$1 module=$2 file=$3
         apple_universal "$file"
         apple_framework "$module" macos 13.0 "$work/universal/macos/$file" MacOSX
-        apple_framework "$module" ios 16.0 "$target/aarch64-apple-ios/release/$file" iPhoneOS
+        apple_framework "$module" ios 16.0 "$slice_root/aarch64-apple-ios/release/$file" iPhoneOS
         apple_framework "$module" sim 16.0 "$work/universal/sim/$file" iPhoneSimulator
         mkdir -p "$work/$package/Native"
         xcodebuild -create-xcframework \

@@ -47,7 +47,7 @@ if [[ $platform == android ]]; then
     binding_config=(--config "$root/scripts/package/uniffi-android.toml")
 fi
 "$target/debug/openfood-bindgen$exe_suffix" generate "$target/release/${prefix}openfood_uniffi.$suffix" \
-    --language kotlin --out-dir "$generated" --no-format "${binding_config[@]}"
+    --language kotlin --out-dir "$generated" --no-format ${binding_config[@]+"${binding_config[@]}"}
 
 if [[ $platform == android ]]; then
     : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"

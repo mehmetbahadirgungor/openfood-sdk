@@ -12,21 +12,35 @@ if [[ $# != 1 || $(uname -s) != Darwin ]]; then
 fi
 batch=$1
 case "$batch" in desktop|simulator|safari) ;; *) exit 2 ;; esac
-m12_require_commands git curl tar python3 xcodebuild xcrun sw_vers
+m12_require_commands git curl tar python3 xcodebuild xcrun swiftc sw_vers shasum
 case "$batch" in
-    desktop) m12_require_commands brew node npm openssl unzip gzip readlink realpath shasum codesign ;;
+    desktop) m12_require_commands brew node npm openssl unzip gzip readlink realpath codesign lipo ;;
     simulator) m12_require_commands flutter ;;
     safari) m12_require_commands node npm unzip sudo /usr/bin/safaridriver ;;
 esac
 arch=$(uname -m)
+if [[ $(sysctl -in sysctl.proc_translated 2>/dev/null || printf '0') == 1 ]]; then
+    printf '%s\n' 'Translated Rosetta execution cannot satisfy native macOS validation.' >&2
+    exit 2
+fi
 if [[ $arch == arm64 && -n ${CM_COMMIT:-} ]]; then
     channel=Codemagic
     revision=$CM_COMMIT
     dart_arch=arm64
+    rust_arch=aarch64
+    jna_arch=aarch64
+    wasm_bindgen_release=wasm-bindgen-0.2.130-aarch64-apple-darwin
+    wasm_bindgen_sha=b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444
 elif [[ $arch == x86_64 && $batch == desktop && ${GITHUB_ACTIONS:-} == true && ${RUNNER_ARCH:-} == X64 ]]; then
     channel=GitHub-Actions
     revision=${OPENFOOD_VALIDATION_REVISION:-${GITHUB_SHA:?GitHub checkout SHA is required}}
     dart_arch=x64
+    rust_arch=x86_64
+    jna_arch=x86-64
+    wasm_bindgen_release=wasm-bindgen-0.2.130-x86_64-apple-darwin
+    wasm_bindgen_sha=eb209c115b7cb95832423c1aa3f4d06d6c53f63ef74fc4b6fb79ef0b2eea5f10
+    # Keep debug outputs within the standard macos-15-intel runner disk allowance.
+    export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 else
     printf '%s\n' 'Use Apple Silicon on Codemagic or native Intel on GitHub Actions.' >&2
     exit 2
@@ -38,12 +52,23 @@ if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
     git fetch --no-tags --unshallow origin
 fi
 git merge-base --is-ancestor "$candidate" "$revision"
+if ! git diff --quiet "$candidate" HEAD -- Cargo.toml Cargo.lock rust-toolchain.toml \
+    LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.txt crates bindings \
+    packages ':(exclude,glob)packages/**/tests/**'; then
+    printf '%s\n' 'The SDK sources, dependency lock or licenses differ from the accepted candidate.' >&2
+    exit 1
+fi
 
 stage="$root/target/m12-evidence/$batch"
 openfood_new_output_directory "$stage"
+if [[ $batch == desktop ]]; then
+    mkdir -p "$stage/logs"
+fi
 tools=$(mktemp -d)
 trap 'rm -rf -- "$tools"' EXIT
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+export RUSTUP_TOOLCHAIN=1.96.0
 if ! command -v rustup >/dev/null; then
     curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location https://sh.rustup.rs \
         | sh -s -- -y --no-modify-path --default-toolchain none
@@ -52,48 +77,81 @@ rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt
 sw_vers
 xcodebuild -version
 rustc --version
+df -h "$root" "${RUNNER_TEMP:-/tmp}" || true
 
 if [[ $batch == desktop || $batch == safari ]]; then
     node --version | grep -E '^v22\.'
+    [[ $(node -e 'process.stdout.write(`${process.platform}-${process.arch}`)') == "darwin-$dart_arch" ]]
     curl --proto '=https' --tlsv1.2 -fsSL \
         "https://storage.googleapis.com/dart-archive/channels/stable/release/3.10.0/sdk/dartsdk-macos-$dart_arch-release.zip" \
         -o "$tools/dart.zip"
     unzip -q "$tools/dart.zip" -d "$tools"
+    rm -- "$tools/dart.zip"
     export PATH="$tools/dart-sdk/bin:$PATH"
     export DART="$tools/dart-sdk/bin/dart"
-    dart --version
+    dart_version=$("$DART" --version 2>&1)
+    printf '%s\n' "$dart_version"
+    grep -Fq "on \"macos_$dart_arch\"" <<< "$dart_version"
     npm install --prefix "$tools/npm" --no-save --no-audit --no-fund typescript@5.9.3
     export TSC="$tools/npm/node_modules/.bin/tsc"
     rustup target add wasm32-unknown-unknown
-    cargo install --locked --version 0.2.130 wasm-bindgen-cli --bin wasm-bindgen
-    export WASM_BINDGEN
-    WASM_BINDGEN=$(command -v wasm-bindgen)
+    curl --proto '=https' --tlsv1.2 -fsSL \
+        "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$wasm_bindgen_release.tar.gz" \
+        -o "$tools/$wasm_bindgen_release.tar.gz"
+    (cd -- "$tools" && printf '%s  %s.tar.gz\n' "$wasm_bindgen_sha" "$wasm_bindgen_release" | shasum -a 256 -c)
+    tar -xzf "$tools/$wasm_bindgen_release.tar.gz" -C "$tools" "$wasm_bindgen_release/wasm-bindgen"
+    rm -- "$tools/$wasm_bindgen_release.tar.gz"
+    export WASM_BINDGEN="$tools/$wasm_bindgen_release/wasm-bindgen"
+    [[ $("$WASM_BINDGEN" --version | tr -d '\r') == 'wasm-bindgen 0.2.130' ]]
 fi
 
 if [[ $batch == desktop ]]; then
-    for formula in maven jq uv; do
-        brew list --versions "$formula" >/dev/null || brew install "$formula"
-    done
-    uv python install 3.10
-    "$(uv python find --managed-python 3.10)" -m venv "$tools/python"
+    [[ $(rustc --print host-tuple) == "$rust_arch-apple-darwin" ]]
+    if ! command -v mvn >/dev/null; then
+        brew install maven
+    fi
+    if ! command -v jq >/dev/null; then
+        brew install jq
+    fi
+    if python3 -c 'import platform, sys; raise SystemExit(0 if sys.version_info[:2] == (3, 10) and platform.machine() == sys.argv[1] else 1)' "$arch" 2>/dev/null; then
+        python3 -m venv "$tools/python"
+    else
+        brew list --versions uv >/dev/null || brew install uv
+        uv python install 3.10
+        "$(uv python find --managed-python 3.10)" -m venv "$tools/python"
+    fi
     export PYTHON="$tools/python/bin/python" BUILD_PYTHON="$tools/python/bin/python" MATURIN="$tools/python/bin/maturin"
     "$PYTHON" -m pip install --disable-pip-version-check maturin==1.10.2 setuptools==80.9.0 wheel==0.45.1 PyYAML==6.0.3
     "$PYTHON" --version
+    "$PYTHON" - "$arch" <<'PY'
+import platform
+import sys
+
+if sys.version_info[:2] != (3, 10) or platform.machine() != sys.argv[1]:
+    raise SystemExit(f"Unexpected Python runtime: {platform.python_version()} on {platform.machine()}")
+PY
     export HOST_PYTHON="$PYTHON" PYO3_PYTHON="$PYTHON"
     SWIFT_BIN=$(dirname -- "$(command -v swiftc)")
     export SWIFT_BIN
     rustup toolchain install 1.91.0 --profile minimal
     rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 
-    export JAVA_HOME
-    JAVA_HOME=$(/usr/libexec/java_home -v 17)
+    if [[ $arch == x86_64 && -n ${JAVA_HOME_17_X64:-} && -x $JAVA_HOME_17_X64/bin/java ]]; then
+        export JAVA_HOME="$JAVA_HOME_17_X64"
+    else
+        export JAVA_HOME
+        JAVA_HOME=$(/usr/libexec/java_home -v 17)
+    fi
     export JAVA="$JAVA_HOME/bin/java" JAVAC="$JAVA_HOME/bin/javac" JAR="$JAVA_HOME/bin/jar"
     export PATH="$JAVA_HOME/bin:$PATH"
+    java_properties=$("$JAVA" -XshowSettings:properties -version 2>&1)
     "$JAVA" -version
+    grep -Eq "os.arch = $(if [[ $arch == arm64 ]]; then printf '%s' '(aarch64|arm64)'; else printf '%s' '(amd64|x86_64)'; fi)" <<< "$java_properties"
     curl --proto '=https' --tlsv1.2 -fsSL \
         https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip \
         -o "$tools/kotlin.zip"
     unzip -q "$tools/kotlin.zip" -d "$tools"
+    rm -- "$tools/kotlin.zip"
     export KOTLINC="$tools/kotlinc/bin/kotlinc"
     export KOTLIN_STDLIB="$tools/kotlinc/lib/kotlin-stdlib.jar"
     export SERIALIZATION_PLUGIN="$tools/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar"
@@ -109,6 +167,8 @@ if [[ $batch == desktop ]]; then
     done
 
     m12_install_dotnet "$tools/dotnet" "osx-$dart_arch"
+    dotnet_info=$("$DOTNET" --info)
+    grep -Eq "Architecture:[[:space:]]+$dart_arch[[:space:]]*$" <<< "$dotnet_info"
     m12_require_commands jq mvn "$MATURIN" "$KOTLINC" "$JAVA" "$JAVAC" "$JAR" "$DOTNET" "$SWIFT_BIN/swiftc"
     "$PYTHON" -c 'import ensurepip, venv, wheel, yaml'
 fi
@@ -121,9 +181,12 @@ if [[ $batch == safari ]]; then
     sudo -n /usr/bin/safaridriver --enable
 fi
 
+xcode=$(xcodebuild -version | sed -n '1p')
+swift_version=$(swiftc --version | sed -n '1s/.*Apple Swift version \([0-9.][0-9.]*\).*/Swift \1/p')
 {
     sw_vers
     xcodebuild -version
+    swiftc --version
     rustc --version
     if [[ $batch == simulator ]]; then
         flutter --version
@@ -138,7 +201,28 @@ fi
         "$DOTNET" --version
     fi
 } > "$stage/toolchains.txt"
+
+provenance_toolchains=(--toolchain "$xcode" --toolchain "Rust $(rustc --version | cut -d' ' -f2) $rust_arch-apple-darwin")
+if [[ -n $swift_version ]]; then
+    provenance_toolchains+=(--toolchain "$swift_version")
+fi
+if [[ $batch == desktop ]]; then
+    {
+        printf '%s\n' "$xcode"
+        if [[ -n $swift_version ]]; then printf '%s\n' "$swift_version"; fi
+        printf 'Rust %s %s-apple-darwin\n' "$(rustc --version | cut -d' ' -f2)" "$rust_arch"
+        printf 'Node %s darwin-%s\n' "$(node -e 'process.stdout.write(process.version)')" "$dart_arch"
+        printf 'CPython %s %s\n' "$("$PYTHON" -c 'import platform, sys; sys.stdout.write(platform.python_version())')" "$dart_arch"
+        printf 'Dart %s macos_%s\n' "$(cut -d' ' -f4 <<< "$dart_version")" "$dart_arch"
+        printf 'JVM 17 Kotlin 2.2.21 darwin-%s\n' "$jna_arch"
+        printf 'dotnet %s osx-%s\n' "$("$DOTNET" --version | tr -d '\r')" "$dart_arch"
+    } > "$stage/logs/toolchains.txt"
+    provenance_toolchains=()
+    while IFS= read -r label; do
+        provenance_toolchains+=(--toolchain "$label")
+    done < "$stage/logs/toolchains.txt"
+fi
+
 bash scripts/test/m12-apple.sh "$batch" "$stage" 2>&1 | tee "$stage/validation.log"
-xcode=$(xcodebuild -version | sed -n '1p')
-python3 scripts/test/m12-evidence.py record --stage "$stage" --candidate "$candidate" --revision "$revision" \
-    --channel "$channel" --target "apple-$batch-$arch" --toolchain "$xcode" --toolchain 'Rust 1.96.0'
+"${PYTHON:-python3}" scripts/test/m12-evidence.py record --stage "$stage" --candidate "$candidate" --revision "$revision" \
+    --channel "$channel" --target "apple-$batch-$arch" ${provenance_toolchains[@]+"${provenance_toolchains[@]}"}

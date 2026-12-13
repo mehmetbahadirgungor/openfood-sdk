@@ -9,16 +9,26 @@ from pathlib import Path
 
 
 LOG_LIMIT = 64 * 1024
-ECOSYSTEMS = ("dart", "python", "javascript", "jvm", "dotnet")
-PHASES = ("rust-msrv", "cargo", *ECOSYSTEMS, *(f"{name}-packaging" for name in ECOSYSTEMS),
+ECOSYSTEMS = ("swift", "dart", "python", "javascript", "jvm", "dotnet")
+PHASES = ("rust-msrv", "cargo", "notices", "swift-ios", *ECOSYSTEMS,
+          *(f"{name}-packaging" for name in ECOSYSTEMS),
           "compatibility", "benchmark", "package-integrity", "toolchains")
 
 
 def collect(source, destination):
     destination.mkdir(parents=True)
-    files = ["bootstrap.txt", "native/phase-timings.tsv"]
-    files.extend(f"native/logs/{phase}.txt" for phase in PHASES)
+    files = [
+        "bootstrap.txt",
+        "native/phase-timings.tsv",
+        "desktop/phase-timings.tsv",
+        "desktop/toolchains.txt",
+        "desktop/validation.log",
+        "desktop/platform-benchmark.txt",
+    ]
+    for prefix in ("native", "desktop"):
+        files.extend(f"{prefix}/logs/{phase}.txt" for phase in PHASES)
     retained = []
+    seen = set()
     for name in files:
         path = source / name
         if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(source.resolve()):
@@ -26,7 +36,10 @@ def collect(source, destination):
         with path.open("rb") as stream:
             stream.seek(max(0, path.stat().st_size - LOG_LIMIT))
             payload = stream.read(LOG_LIMIT)
-        relative = name.removeprefix("native/").removeprefix("logs/")
+        relative = name.removeprefix("native/").removeprefix("desktop/").removeprefix("logs/")
+        if relative in seen:
+            continue
+        seen.add(relative)
         target = destination / relative
         target.write_bytes(payload)
         retained.append(target)

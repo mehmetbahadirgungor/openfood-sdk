@@ -188,6 +188,18 @@ def create_device(
     )
 
 
+def active_ios_simulator_sdk_version() -> tuple[int, ...] | None:
+    result = subprocess.run(
+        ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return version_string(result.stdout.strip())
+
+
 def select() -> tuple[str, bool]:
     data = simctl_list()
     runtimes = {
@@ -215,6 +227,17 @@ def select() -> tuple[str, bool]:
                 f"POC_IOS_SIMULATOR_UDID {requested!r} is not an iPhone-compatible simulator."
             )
         return requested, False
+
+    sdk_version = active_ios_simulator_sdk_version()
+    if sdk_version is not None:
+        width = min(2, len(sdk_version))
+        sdk_compatible = {
+            runtime_id: runtime
+            for runtime_id, runtime in runtimes.items()
+            if runtime_version(runtime)[:width] <= sdk_version[:width]
+        }
+        if sdk_compatible:
+            runtimes = sdk_compatible
 
     existing = choose_existing(data, runtimes, device_types)
     if existing is not None:
