@@ -528,4 +528,101 @@ for cross in aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64
     test ! -d "$work/swift-target/$cross"
 done
 
+# 10. Verify dart-packages.sh exposes macOS codesign inside its isolated Rust-free consumer PATH
+#     for standalone AOT compilation (dart compile exe).
+dart_mock="$work/dart-mock-bin"
+dart_archives="$work/dart-archives"
+mkdir -p "$dart_mock" "$dart_archives"
+for cmd in bash cat chmod cp dirname grep gzip ln mkdir mktemp printf python3 rm sleep tar tr; do
+    ln -s -- "$(type -P -- "$cmd")" "$dart_mock/$cmd"
+done
+python3 - "$root" "$dart_archives" <<'PY'
+import io
+from pathlib import Path
+import sys
+import tarfile
+
+root, out = Path(sys.argv[1]), Path(sys.argv[2])
+notices = (root / "THIRD_PARTY_NOTICES.txt").read_bytes()
+for name, lib in (
+    ("openfood", "libopenfood_dart_bridge.dylib"),
+    ("openfood_off", "libopenfood_off_native.dylib"),
+    ("openfood_usda", "libopenfood_usda_native.dylib"),
+):
+    with tarfile.open(out / f"{name}-0.1.0.tar.gz", "w:gz") as tf:
+        for rel, data in (
+            ("./LICENSE", b"MIT\n"),
+            ("./CHANGELOG.md", b"0.1.0\n"),
+            ("./THIRD_PARTY_NOTICES.txt", notices),
+            ("./LICENSE-APACHE", b"Apache-2.0\n"),
+            ("./LICENSE-MIT", b"MIT\n"),
+            ("./pubspec.yaml", f"name: {name}\nversion: 0.1.0\n".encode("utf-8")),
+            (f"./lib/src/native/macos_x64/{lib}", b"stub"),
+        ):
+            info = tarfile.TarInfo(name=rel)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+PY
+cat > "$dart_mock/rustc" <<'SH'
+#!/bin/sh
+if [ "$*" = '--print host-tuple' ]; then printf 'x86_64-apple-darwin\n'; exit 0; fi
+exit 1
+SH
+cat > "$dart_mock/cargo" <<'SH'
+#!/bin/sh
+printf 'openfood-dart-bridge v0.1.0\n'
+exit 0
+SH
+cat > "$dart_mock/codesign" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$OPENFOOD_TEST_CODESIGN_LOG"
+exit 0
+SH
+mkdir_bin=$(type -P mkdir)
+cat > "$dart_mock/dart" <<SH
+#!/bin/sh
+if [ "\$1" = 'pub' ] && [ "\$2" = 'get' ]; then
+    "$mkdir_bin" -p .dart_tool
+    printf '{"configVersion":2,"packages":[{"name":"openfood","rootUri":"../staging/openfood"}]}\n' > .dart_tool/package_config.json
+    if [ -n "\${PUB_HOSTED_URL:-}" ]; then
+        for pkg in openfood openfood_off openfood_usda; do
+            "\$HOST_PYTHON" - "\$PUB_HOSTED_URL/archive/\$pkg" <<'PY' >/dev/null 2>&1 || true
+import sys, urllib.request
+urllib.request.urlopen(sys.argv[1]).read()
+PY
+        done
+    fi
+    exit 0
+fi
+if [ "\$1" = 'pub' ] && [ "\$2" = 'deps' ]; then
+    printf '{"packages":[{"name":"openfood","directDependencies":[]}]}\n'
+    exit 0
+fi
+if [ "\$1" = 'run' ]; then
+    exit 0
+fi
+if [ "\$1" = 'compile' ] && [ "\$2" = 'exe' ]; then
+    for forbidden in cargo rustc rustup; do
+        if command -v "\$forbidden" >/dev/null 2>&1; then
+            printf 'Forbidden Rust tool on AOT PATH: %s\n' "\$forbidden" >&2
+            exit 1
+        fi
+    done
+    out=\$4
+    printf '#!/bin/sh\nexit 0\n' > "\$out"
+    chmod +x "\$out"
+    codesign -o linker-signed -f -s - "\$out"
+    exit 0
+fi
+printf '%s\n' "\$0"
+exit 0
+SH
+chmod +x "$dart_mock/rustc" "$dart_mock/cargo" "$dart_mock/codesign" "$dart_mock/dart"
+PATH="$dart_mock" DART="$dart_mock/dart" HOST_PYTHON="$(type -P python3)" \
+    OPENFOOD_TEST_CODESIGN_LOG="$work/dart-codesign.log" \
+    bash scripts/test/dart-packages.sh --archives "$dart_archives" > "$work/dart-aot.log" 2>&1 \
+    || { cat "$work/dart-aot.log" >&2; exit 1; }
+grep -Fxq 'PASS standalone Dart AOT bundle with prebuilt SDK libraries' "$work/dart-aot.log"
+grep -Fq -- '-o linker-signed -f -s -' "$work/dart-codesign.log"
+
 printf '%s\n' 'M12 Apple validation infrastructure checks passed.'

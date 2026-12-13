@@ -40,6 +40,9 @@ if [[ $native_os == win ]]; then
     consumer_path=/usr/bin
 else
     ln -s "$(command -v chmod)" "$work/tools/chmod"
+    if [[ $native_os == osx ]]; then
+        ln -s "$(command -v codesign)" "$work/tools/codesign"
+    fi
 fi
 cat > "$work/sdk.dart" <<'DART'
 import 'dart:io';
