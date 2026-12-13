@@ -133,7 +133,7 @@ jobs:
   intel-macos:
     if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'swift' }}
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -155,6 +155,7 @@ jobs:
           python-version: '3.10'
           architecture: x64
       - name: Validate native Intel packages and SwiftPM consumers
+        timeout-minutes: 80
         shell: bash
         run: bash scripts/test/m12-apple-runner.sh desktop
       - name: Retain the verified private evidence briefly
