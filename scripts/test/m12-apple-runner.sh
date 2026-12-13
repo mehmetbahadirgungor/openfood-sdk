@@ -11,10 +11,11 @@ if [[ $# != 1 || $(uname -s) != Darwin ]]; then
     exit 2
 fi
 batch=$1
-case "$batch" in desktop|simulator|safari) ;; *) exit 2 ;; esac
+case "$batch" in desktop|swift-ios|simulator|safari) ;; *) exit 2 ;; esac
 m12_require_commands git curl tar python3 xcodebuild xcrun swiftc sw_vers shasum
 case "$batch" in
     desktop) m12_require_commands brew node npm openssl unzip gzip readlink realpath codesign lipo ;;
+    swift-ios) m12_require_commands codesign lipo ;;
     simulator) m12_require_commands flutter ;;
     safari) m12_require_commands node npm unzip sudo /usr/bin/safaridriver ;;
 esac
@@ -31,7 +32,8 @@ if [[ $arch == arm64 && -n ${CM_COMMIT:-} ]]; then
     jna_arch=aarch64
     wasm_bindgen_release=wasm-bindgen-0.2.130-aarch64-apple-darwin
     wasm_bindgen_sha=b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444
-elif [[ $arch == x86_64 && $batch == desktop && ${GITHUB_ACTIONS:-} == true && ${RUNNER_ARCH:-} == X64 ]]; then
+    export OPENFOOD_APPLE_SWIFT_IOS="${OPENFOOD_APPLE_SWIFT_IOS:-1}"
+elif [[ $arch == x86_64 && ( $batch == desktop || $batch == swift-ios ) && ${GITHUB_ACTIONS:-} == true && ${RUNNER_ARCH:-} == X64 ]]; then
     channel=GitHub-Actions
     revision=${OPENFOOD_VALIDATION_REVISION:-${GITHUB_SHA:?GitHub checkout SHA is required}}
     dart_arch=x64
@@ -41,6 +43,10 @@ elif [[ $arch == x86_64 && $batch == desktop && ${GITHUB_ACTIONS:-} == true && $
     wasm_bindgen_sha=eb209c115b7cb95832423c1aa3f4d06d6c53f63ef74fc4b6fb79ef0b2eea5f10
     # Keep debug outputs within the standard macos-15-intel runner disk allowance.
     export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+    # Intel macOS desktop validation is explicitly decoupled from iOS simulator execution.
+    if [[ $batch == desktop ]]; then
+        export OPENFOOD_APPLE_SWIFT_IOS="${OPENFOOD_APPLE_SWIFT_IOS:-0}"
+    fi
 else
     printf '%s\n' 'Use Apple Silicon on Codemagic or native Intel on GitHub Actions.' >&2
     exit 2
@@ -61,7 +67,7 @@ fi
 
 stage="$root/target/m12-evidence/$batch"
 openfood_new_output_directory "$stage"
-if [[ $batch == desktop ]]; then
+if [[ $batch == desktop || $batch == swift-ios ]]; then
     mkdir -p "$stage/logs"
 fi
 tools=$(mktemp -d)
@@ -173,6 +179,12 @@ PY
     "$PYTHON" -c 'import ensurepip, venv, wheel, yaml'
 fi
 
+if [[ $batch == swift-ios ]]; then
+    [[ $(rustc --print host-tuple) == "$rust_arch-apple-darwin" ]]
+    if [[ -z ${OPENFOOD_SWIFT_ARCHIVES:-} ]]; then
+        rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+    fi
+fi
 if [[ $batch == simulator ]]; then
     flutter --version
     flutter precache --ios
@@ -190,7 +202,7 @@ swift_version=$(swiftc --version | sed -n '1s/.*Apple Swift version \([0-9.][0-9
     rustc --version
     if [[ $batch == simulator ]]; then
         flutter --version
-    else
+    elif [[ $batch != swift-ios ]]; then
         node --version
         dart --version
         "$WASM_BINDGEN" --version

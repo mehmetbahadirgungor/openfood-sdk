@@ -265,4 +265,267 @@ test "$status" -eq 74
 ! grep -Fq -- '-p openfood-python' <(head -n 1 "$work/osx-cargo.log")
 grep -Fq -- 'rustc --locked --release -p openfood-python -- -C link-arg=-undefined -C link-arg=dynamic_lookup' "$work/osx-cargo.log"
 
+# 7. Verify m12-swift-ios-project.py generates deterministic minimal Xcode projects and shared schemes
+#    for all four simulator consumer configurations (core, off, usda, both).
+python3 - "$root" "$work/xcodegen" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+from xml.etree import ElementTree as ET
+
+root, out_root = Path(sys.argv[1]), Path(sys.argv[2])
+expected_packages = {
+    "core": [("../openfood", "OpenFood")],
+    "off": [("../openfood", "OpenFood"), ("../openfood-off", "OpenFoodOff")],
+    "usda": [("../openfood", "OpenFood"), ("../openfood-usda", "OpenFoodUsda")],
+    "both": [("../openfood", "OpenFood"), ("../openfood-off", "OpenFoodOff"), ("../openfood-usda", "OpenFoodUsda")],
+}
+for mode, pairs in expected_packages.items():
+    consumer = out_root / mode
+    consumer.mkdir(parents=True)
+    proc = subprocess.run(
+        [sys.executable, str(root / "scripts/test/m12-swift-ios-project.py"), str(consumer), mode],
+        capture_output=True, text=True, check=True,
+    )
+    xcodeproj = Path(proc.stdout.strip())
+    pbx = (xcodeproj / "project.pbxproj").read_text(encoding="utf-8")
+    scheme_path = xcodeproj / "xcshareddata" / "xcschemes" / "OpenFoodSimulatorFixture.xcscheme"
+    scheme = ET.fromstring(scheme_path.read_text(encoding="utf-8"))
+    for rel, prod in pairs:
+        assert f'relativePath = "{rel}";' in pbx, f"{mode}: missing {rel}"
+        assert f"productName = {prod};" in pbx, f"{mode}: missing {prod}"
+    for absent in (("../openfood-off", "OpenFoodOff"), ("../openfood-usda", "OpenFoodUsda")):
+        if absent not in pairs:
+            assert f'relativePath = "{absent[0]}";' not in pbx, f"{mode}: unexpected {absent[0]}"
+    assert "IPHONEOS_DEPLOYMENT_TARGET = 16.0;" in pbx
+    assert "SWIFT_VERSION = 6.0;" in pbx
+    assert "CODE_SIGNING_ALLOWED = NO;" in pbx
+    assert '"-parse-as-library"' in pbx
+    assert 'productType = "com.apple.product-type.tool";' in pbx
+    refs = scheme.findall(".//BuildableReference")
+    assert len(refs) >= 3
+    for ref in refs:
+        assert ref.attrib["BlueprintIdentifier"] == "0F0000010000000000000010"
+        assert ref.attrib["BuildableName"] == "OpenFoodSimulatorFixture"
+        assert ref.attrib["BlueprintName"] == "OpenFoodSimulatorFixture"
+        assert ref.attrib["ReferencedContainer"] == "container:OpenFoodSimulatorConsumer.xcodeproj"
+PY
+
+# 8. Verify m12-swift-ios.sh end-to-end with mocked Xcode/simctl (local Linux verification;
+#    actual Xcode build/simctl execution remains verified on macOS).
+sim_archives="$work/sim-archives"
+mkdir -p "$sim_archives"
+python3 - "$sim_archives" <<'PY'
+import io
+from pathlib import Path
+import plistlib
+import sys
+import tarfile
+
+out = Path(sys.argv[1])
+for name, module in (("openfood", "OpenFoodBridgeFFI"), ("openfood-off", "OpenFoodOffNative"), ("openfood-usda", "OpenFoodUsdaNative")):
+    plist = plistlib.dumps({
+        "AvailableLibraries": [{
+            "LibraryIdentifier": "ios-arm64_x86_64-simulator",
+            "LibraryPath": f"{module}.framework",
+            "SupportedArchitectures": ["arm64", "x86_64"],
+            "SupportedPlatform": "ios",
+            "SupportedPlatformVariant": "simulator",
+        }]
+    })
+    with tarfile.open(out / f"{name}-swift-0.1.0.tar.gz", "w:gz") as tf:
+        for rel, data in (
+            (f"{name}/Package.swift", b"// swift-tools-version: 6.0\n"),
+            (f"{name}/Native/{module}.xcframework/Info.plist", plist),
+            (f"{name}/Native/{module}.xcframework/ios-arm64_x86_64-simulator/{module}.framework/{module}", b"stub"),
+        ):
+            info = tarfile.TarInfo(name=rel)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+PY
+
+mock_xcode_bin="$work/mock-xcode-bin"
+mkdir -p "$mock_xcode_bin"
+for cmd in basename bash cat chmod cp dirname grep gzip mkdir mktemp python3 rm sleep tar tee touch tr; do
+    ln -s -- "$(type -P -- "$cmd")" "$mock_xcode_bin/$cmd"
+done
+cat > "$mock_xcode_bin/uname" <<'SH'
+#!/bin/sh
+if [ "$1" = '-s' ]; then printf 'Darwin\n'; else printf 'x86_64\n'; fi
+SH
+cat > "$mock_xcode_bin/codesign" <<'SH'
+#!/bin/sh
+exit 0
+SH
+cat > "$mock_xcode_bin/xcodebuild" <<'SH'
+#!/bin/sh
+if [ "$3" = '-list' ]; then
+    printf 'Resolve Package Graph\nResolved source packages:\n  openfood: ../openfood\n'
+    if [ "${MOCK_MISSING_SCHEME:-0}" = '1' ]; then
+        printf '{"project":{"schemes":["WrongScheme"]}}\n'
+    else
+        printf '{"project":{"schemes":["OpenFoodSimulatorFixture"]}}\n'
+    fi
+    exit 0
+fi
+derived=''
+has_only_active=0
+has_archs=0
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -derivedDataPath) derived=$2; shift 2; continue ;;
+        ONLY_ACTIVE_ARCH=YES) has_only_active=1 ;;
+        ARCHS=x86_64) has_archs=1 ;;
+    esac
+    shift
+done
+if [ "$has_only_active" != 1 ] || [ "$has_archs" != 1 ]; then
+    printf 'Missing ONLY_ACTIVE_ARCH=YES ARCHS=x86_64\n' >&2
+    exit 3
+fi
+mkdir -p "$derived/Build/Products/Release-iphonesimulator"
+exe="$derived/Build/Products/Release-iphonesimulator/OpenFoodSimulatorFixture"
+printf '#!/bin/sh\nexit 0\n' > "$exe"
+chmod +x "$exe"
+exit 0
+SH
+cat > "$mock_xcode_bin/xcrun" <<'SH'
+#!/bin/sh
+if [ "$1" = '--sdk' ]; then printf '18.5\n'; exit 0; fi
+if [ "$1" = 'lipo' ] && [ "$2" = '-archs' ]; then
+    printf '%s\n' "${MOCK_LIPO_ARCH:-x86_64}"
+    exit 0
+fi
+if [ "$1" = 'vtool' ] && [ "$2" = '-show-build' ]; then
+    printf '      cmd LC_BUILD_VERSION\n platform %s\n    minos %s\n' "${MOCK_VTOOL_PLATFORM:-IOSSIMULATOR}" "${MOCK_VTOOL_MINOS:-16.0}"
+    exit 0
+fi
+if [ "$1" = 'simctl' ] && [ "$2" = 'list' ]; then
+    cat <<'JSON'
+{
+  "runtimes": [{"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-5", "name": "iOS 18.5", "version": "18.5", "isAvailable": true}],
+  "devicetypes": [{"identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-16", "productFamily": "iPhone"}],
+  "devices": {"com.apple.CoreSimulator.SimRuntime.iOS-18-5": [{"udid": "UDID-IOS-18-5", "name": "iPhone 16", "state": "Booted", "isAvailable": true, "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-16"}]}
+}
+JSON
+    exit 0
+fi
+if [ "$1" = 'simctl' ] && [ "$2" = 'bootstatus' ]; then exit 0; fi
+if [ "$1" = 'simctl' ] && [ "$2" = 'spawn' ]; then
+    mode=$(basename -- "$(dirname -- "$(dirname -- "$(dirname -- "$(dirname -- "$(dirname -- "$4")")")")")")
+    case "$mode" in
+        core) printf 'PASS OpenFood typed Swift client and custom provider\n' ;;
+        off) printf 'PASS SwiftPM installed providers off\n' ;;
+        usda) printf 'PASS SwiftPM installed providers usda\n' ;;
+        both) printf 'PASS SwiftPM installed providers off,usda\n' ;;
+        *) exit 2 ;;
+    esac
+    exit 0
+fi
+exit 2
+SH
+chmod +x "$mock_xcode_bin/uname" "$mock_xcode_bin/codesign" "$mock_xcode_bin/xcodebuild" "$mock_xcode_bin/xcrun"
+
+PATH="$mock_xcode_bin" OPENFOOD_SIMULATOR_CONSUMER_PATH="$mock_xcode_bin" \
+    bash scripts/test/m12-swift-ios.sh "$sim_archives" > "$work/sim-pass.log" 2>&1
+grep -Fxq 'PASS OpenFood typed Swift client and custom provider' "$work/sim-pass.log"
+grep -Fxq 'PASS SwiftPM installed providers off' "$work/sim-pass.log"
+grep -Fxq 'PASS SwiftPM installed providers usda' "$work/sim-pass.log"
+grep -Fxq 'PASS SwiftPM installed providers off,usda' "$work/sim-pass.log"
+
+if PATH="$mock_xcode_bin" OPENFOOD_SIMULATOR_CONSUMER_PATH="$mock_xcode_bin" MOCK_MISSING_SCHEME=1 \
+    bash scripts/test/m12-swift-ios.sh "$sim_archives" > "$work/sim-noscheme.log" 2>&1; then
+    printf '%s\n' 'm12-swift-ios.sh accepted a missing scheme.' >&2; exit 1
+fi
+grep -Fq 'Expected shared scheme OpenFoodSimulatorFixture' "$work/sim-noscheme.log"
+
+if PATH="$mock_xcode_bin" OPENFOOD_SIMULATOR_CONSUMER_PATH="$mock_xcode_bin" MOCK_LIPO_ARCH=arm64 \
+    bash scripts/test/m12-swift-ios.sh "$sim_archives" > "$work/sim-badarch.log" 2>&1; then
+    printf '%s\n' 'm12-swift-ios.sh accepted wrong binary architecture.' >&2; exit 1
+fi
+grep -Fq 'Expected x86_64 simulator binary, found arm64' "$work/sim-badarch.log"
+
+if PATH="$mock_xcode_bin" OPENFOOD_SIMULATOR_CONSUMER_PATH="$mock_xcode_bin" MOCK_VTOOL_MINOS=17.0 \
+    bash scripts/test/m12-swift-ios.sh "$sim_archives" > "$work/sim-badminos.log" 2>&1; then
+    printf '%s\n' 'm12-swift-ios.sh accepted wrong minos version.' >&2; exit 1
+fi
+grep -Fq 'minimum iOS deployment target 16.0' "$work/sim-badminos.log"
+
+# 9. Verify scripts/package/swift.sh reuses host macOS release build instead of cross-compiling host triplet twice.
+swift_mock="$work/swift-mock-bin"
+mkdir -p "$swift_mock" "$work/swift-target/release" "$work/swift-target/debug"
+for cmd in bash cat cp dirname mkdir mktemp printf rm tar touch tr; do
+    ln -s -- "$(type -P -- "$cmd")" "$swift_mock/$cmd"
+done
+cat > "$swift_mock/uname" <<'SH'
+#!/bin/sh
+printf 'Darwin\n'
+SH
+cat > "$swift_mock/rustc" <<'SH'
+#!/bin/sh
+if [ "$*" = '--print host-tuple' ]; then printf 'x86_64-apple-darwin\n'; exit 0; fi
+if [ "$*" = '--print sysroot' ]; then printf '/rustc-sysroot\n'; exit 0; fi
+exit 1
+SH
+cat > "$swift_mock/cargo" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$OPENFOOD_SWIFT_CARGO_LOG"
+target="${CARGO_TARGET_DIR:?}"
+mkdir -p "$target/release" "$target/debug"
+touch "$target/release/libopenfood_uniffi.dylib" "$target/release/libopenfood_uniffi.a" \
+    "$target/release/libopenfood_off_native.dylib" "$target/release/libopenfood_usda_native.dylib"
+prev=''
+for arg in "$@"; do
+    if [ "$prev" = '--target' ]; then
+        mkdir -p "$target/$arg/release"
+        touch "$target/$arg/release/libopenfood_uniffi.a" \
+            "$target/$arg/release/libopenfood_off_native.dylib" \
+            "$target/$arg/release/libopenfood_usda_native.dylib"
+    fi
+    prev=$arg
+done
+exit 0
+SH
+cat > "$swift_mock/openfood-bindgen" <<'SH'
+#!/bin/sh
+out=''
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = '--out-dir' ]; then out=$2; shift 2; continue; fi
+    shift
+done
+mkdir -p "$out"
+touch "$out/OpenFoodBridge.swift" "$out/OpenFoodBridgeFFI.h" "$out/OpenFoodBridgeFFI.modulemap"
+exit 0
+SH
+cat > "$swift_mock/xcrun" <<'SH'
+#!/bin/sh
+if [ "$1" = '--sdk' ]; then printf '/mock-sdk\n'; exit 0; fi
+if [ "$1" = 'lipo' ]; then
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = '-output' ]; then touch "$2"; exit 0; fi
+        shift
+    done
+fi
+exit 0
+SH
+cat > "$swift_mock/xcodebuild" <<'SH'
+#!/bin/sh
+exit 78
+SH
+chmod +x "$swift_mock/uname" "$swift_mock/rustc" "$swift_mock/cargo" "$swift_mock/openfood-bindgen" "$swift_mock/xcrun" "$swift_mock/xcodebuild"
+status=0
+PATH="$swift_mock" CARGO_TARGET_DIR="$work/swift-target" \
+    OPENFOOD_M12_BINDGEN="$swift_mock/openfood-bindgen" \
+    OPENFOOD_SWIFT_CLEAN_TARGETS=1 \
+    OPENFOOD_SWIFT_CARGO_LOG="$work/swift-cargo.log" \
+    bash scripts/package/swift.sh "$work/swift-out" >/dev/null 2>&1 || status=$?
+test "$status" -eq 78
+grep -Fq -- 'rustc --locked --release -p openfood-off-native -- -C link-arg=-Wl,-headerpad_max_install_names' "$work/swift-cargo.log"
+grep -Fq -- 'rustc --locked --release -p openfood-usda-native -- -C link-arg=-Wl,-headerpad_max_install_names' "$work/swift-cargo.log"
+! grep -Fq -- '--target x86_64-apple-darwin' "$work/swift-cargo.log"
+for cross in aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+    grep -Fq -- "--target $cross" "$work/swift-cargo.log"
+    test ! -d "$work/swift-target/$cross"
+done
+
 printf '%s\n' 'M12 Apple validation infrastructure checks passed.'

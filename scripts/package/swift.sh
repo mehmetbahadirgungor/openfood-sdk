@@ -15,7 +15,10 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 case "$(uname -s)" in
     Linux) suffix=so ;;
-    Darwin) suffix=dylib ;;
+    Darwin)
+        suffix=dylib
+        export MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0
+        ;;
     *) printf '%s\n' 'SwiftPM packaging requires Linux or macOS.' >&2; exit 1 ;;
 esac
 
@@ -127,13 +130,23 @@ if [[ $suffix == so ]]; then
     linux_package openfood-off OpenFoodOffNative openfood_off_native openfood-swift-off
     linux_package openfood-usda OpenFoodUsdaNative openfood_usda_native openfood-swift-usda
 else
-    export MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0
+    host_triplet=$(rustc --print host-tuple)
+    host_triplet=${host_triplet%$'\r'}
+    slice_root="$work/slices"
+    # Reuse the host release build above for the matching macOS slice (re-linking only the two
+    # provider cdylibs with -headerpad_max_install_names so dependencies are never recompiled).
+    mkdir -p "$slice_root/$host_triplet/release"
+    cp -- "$target/release/libopenfood_uniffi.a" "$slice_root/$host_triplet/release/"
+    for provider_pkg in openfood-off-native openfood-usda-native; do
+        cargo rustc --locked --release -p "$provider_pkg" -- -C link-arg=-Wl,-headerpad_max_install_names
+        provider_lib="lib${provider_pkg//-/_}.dylib"
+        cp -- "$target/release/$provider_lib" "$slice_root/$host_triplet/release/"
+    done
     openfood_append_rustflags -C link-arg=-Wl,-headerpad_max_install_names
-    slice_root="$target"
-    if [[ ${OPENFOOD_SWIFT_CLEAN_TARGETS:-0} == 1 ]]; then
-        slice_root="$work/slices"
-    fi
     for triplet in aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+        if [[ $triplet == "$host_triplet" ]]; then
+            continue
+        fi
         case "$triplet" in
             *darwin) sdk=macosx ;;
             aarch64-apple-ios) sdk=iphoneos ;;
@@ -141,12 +154,12 @@ else
         esac
         SDKROOT=$(xcrun --sdk "$sdk" --show-sdk-path) cargo build --locked --release --target "$triplet" \
             -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
+        mkdir -p "$slice_root/$triplet/release"
+        cp -- "$target/$triplet/release/libopenfood_uniffi.a" \
+            "$target/$triplet/release/libopenfood_off_native.dylib" \
+            "$target/$triplet/release/libopenfood_usda_native.dylib" \
+            "$slice_root/$triplet/release/"
         if [[ ${OPENFOOD_SWIFT_CLEAN_TARGETS:-0} == 1 ]]; then
-            mkdir -p "$slice_root/$triplet/release"
-            cp -- "$target/$triplet/release/libopenfood_uniffi.a" \
-                "$target/$triplet/release/libopenfood_off_native.dylib" \
-                "$target/$triplet/release/libopenfood_usda_native.dylib" \
-                "$slice_root/$triplet/release/"
             rm -rf -- "$target/$triplet"
         fi
     done

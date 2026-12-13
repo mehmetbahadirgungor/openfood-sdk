@@ -5,7 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/test/m12-phases.sh
 if [[ $# != 2 || $(uname -s) != Darwin ]]; then
-    printf '%s\n' 'Usage on macOS: bash scripts/test/m12-apple.sh <desktop|simulator|safari> <existing-evidence-directory>' >&2
+    printf '%s\n' 'Usage on macOS: bash scripts/test/m12-apple.sh <desktop|swift-ios|simulator|safari> <existing-evidence-directory>' >&2
     exit 2
 fi
 batch=$1
@@ -41,7 +41,14 @@ case "$batch" in
         export OPENFOOD_M12_BINDGEN="$(cd -- "$CARGO_TARGET_DIR" && pwd)/debug/openfood-bindgen"
         test -x "$OPENFOOD_M12_BINDGEN"
         m12_phase swift "$stage/logs/swift.txt" bash scripts/test/swift-packages.sh "$packages/swift"
-        m12_phase swift-ios "$stage/logs/swift-ios.txt" bash scripts/test/m12-swift-ios.sh "$packages/swift"
+        case "${OPENFOOD_APPLE_SWIFT_IOS:-1}" in
+            1) m12_phase swift-ios "$stage/logs/swift-ios.txt" bash scripts/test/m12-swift-ios.sh "$packages/swift" ;;
+            0) printf '%s\n' '[M12] Skipping swift-ios in desktop batch (tracked as a separate iOS simulator runtime gate).' >&2 ;;
+            *)
+                printf 'Invalid OPENFOOD_APPLE_SWIFT_IOS value (expected 0 or 1): %s\n' "${OPENFOOD_APPLE_SWIFT_IOS}" >&2
+                exit 2
+                ;;
+        esac
 
         m12_phase dotnet-packaging "$stage/logs/dotnet-packaging.txt" bash scripts/package/dotnet.sh "$packages/dotnet"
         m12_phase dotnet "$stage/logs/dotnet.txt" bash scripts/test/dotnet-packages.sh "$packages/dotnet"
@@ -161,6 +168,20 @@ PY
             return "$status"
         }
         m12_phase package-integrity "$stage/logs/package-integrity.txt" verify_apple_packages
+        ;;
+    swift-ios)
+        mkdir -p "$stage/logs" "$stage/packages"
+        export M12_PHASE_TIMINGS="$stage/phase-timings.tsv"
+        printf 'phase\tevent\tutc\tduration_seconds\texit_code\n' > "$M12_PHASE_TIMINGS"
+        export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/m12-apple}"
+        if [[ -n ${OPENFOOD_SWIFT_ARCHIVES:-} ]]; then
+            swift_archives=$(cd -- "$OPENFOOD_SWIFT_ARCHIVES" && pwd)
+        else
+            swift_archives="$stage/packages/swift"
+            OPENFOOD_SWIFT_CLEAN_TARGETS=1 \
+                m12_phase swift-packaging "$stage/logs/swift-packaging.txt" bash scripts/package/swift.sh "$swift_archives"
+        fi
+        m12_phase swift-ios "$stage/logs/swift-ios.txt" bash scripts/test/m12-swift-ios.sh "$swift_archives"
         ;;
     simulator)
         bash scripts/test/m12-flutter-ios.sh simulator "$stage"

@@ -157,6 +157,8 @@ jobs:
       - name: Validate native Intel packages and SwiftPM consumers
         timeout-minutes: 80
         shell: bash
+        env:
+          OPENFOOD_APPLE_SWIFT_IOS: '0'
         run: bash scripts/test/m12-apple-runner.sh desktop
       - name: Retain the verified private evidence briefly
         timeout-minutes: 4

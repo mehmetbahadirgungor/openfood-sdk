@@ -79,18 +79,9 @@ for _ in {1..100}; do
 done
 read -r port < "$work/port"
 
+host_arch=$(uname -m)
 for mode in core off usda both; do
     consumer="$work/$mode"
-    dependencies='.package(path: "../openfood"),'
-    products='.product(name: "OpenFood", package: "openfood"),'
-    if [[ $mode == off || $mode == both ]]; then
-        dependencies+='.package(path: "../openfood-off"),'
-        products+='.product(name: "OpenFoodOff", package: "openfood-off"),'
-    fi
-    if [[ $mode == usda || $mode == both ]]; then
-        dependencies+='.package(path: "../openfood-usda"),'
-        products+='.product(name: "OpenFoodUsda", package: "openfood-usda"),'
-    fi
     mkdir -p "$consumer/Sources/OpenFoodSimulatorFixture"
     if [[ $mode == core ]]; then
         fixture="$root/packages/swift/openfood/Tests/client_consumer.swift"
@@ -101,30 +92,50 @@ for mode in core off usda both; do
         if [[ $mode == both ]]; then expected='PASS SwiftPM installed providers off,usda'; fi
     fi
     cp -- "$fixture" "$consumer/Sources/OpenFoodSimulatorFixture/Fixture.swift"
-    cat > "$consumer/Package.swift" <<SWIFT
-// swift-tools-version: 6.0
-import PackageDescription
-
-let package = Package(
-    name: "OpenFoodSimulatorConsumer",
-    platforms: [.iOS(.v16)],
-    products: [.executable(name: "OpenFoodSimulatorFixture", targets: ["OpenFoodSimulatorFixture"])],
-    dependencies: [$dependencies],
-    targets: [.executableTarget(name: "OpenFoodSimulatorFixture", dependencies: [$products])]
-)
-SWIFT
+    project=$(python3 "$root/scripts/test/m12-swift-ios-project.py" "$consumer" "$mode")
     (
         cd -- "$consumer"
-        export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+        export PATH="${OPENFOOD_SIMULATOR_CONSUMER_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}"
         for tool in cargo rustc rustup; do
-            if command -v "$tool" >/dev/null; then exit 1; fi
+            if command -v "$tool" >/dev/null; then
+                printf 'Unexpected Rust tool on SwiftPM simulator consumer PATH: %s\n' "$tool" >&2
+                exit 1
+            fi
         done
-        xcodebuild build -scheme OpenFoodSimulatorFixture -configuration Release \
+        schemes_json=$(xcodebuild -project "$project" -list -json)
+        python3 - "$schemes_json" <<'PY'
+import json
+import sys
+
+raw = sys.argv[1]
+start = raw.find("{")
+if start == -1:
+    raise SystemExit(f"Expected JSON output from xcodebuild -list -json, got: {raw!r}")
+listing, _ = json.JSONDecoder().raw_decode(raw, start)
+schemes = listing.get("project", {}).get("schemes", [])
+if "OpenFoodSimulatorFixture" not in schemes:
+    raise SystemExit(f"Expected shared scheme OpenFoodSimulatorFixture, found: {schemes}")
+PY
+        xcodebuild -project "$project" -scheme OpenFoodSimulatorFixture -configuration Release \
             -destination "platform=iOS Simulator,id=$simulator" -derivedDataPath "$consumer/derived" \
-            CODE_SIGNING_ALLOWED=NO
+            ONLY_ACTIVE_ARCH=YES ARCHS="$host_arch" CODE_SIGNING_ALLOWED=NO build
         executable="$consumer/derived/Build/Products/Release-iphonesimulator/OpenFoodSimulatorFixture"
-        xcrun lipo -info "$executable"
-        xcrun vtool -show-build "$executable"
+        test -x "$executable"
+        actual_arch=$(xcrun lipo -archs "$executable" | tr -d '\r')
+        if [[ $actual_arch != "$host_arch" ]]; then
+            printf 'Expected %s simulator binary, found %s\n' "$host_arch" "$actual_arch" >&2
+            exit 1
+        fi
+        vtool_output=$(xcrun vtool -show-build "$executable")
+        printf '%s\n' "$vtool_output"
+        if ! grep -Eqi 'platform[[:space:]]+(IOSSIMULATOR|IOS_SIMULATOR|7)([[:space:]]|$)' <<< "$vtool_output"; then
+            printf '%s\n' 'Simulator executable did not record the iOS Simulator build platform.' >&2
+            exit 1
+        fi
+        if ! grep -Eq 'minos[[:space:]]+16\.0([[:space:]]|$)' <<< "$vtool_output"; then
+            printf '%s\n' 'Simulator executable did not record minimum iOS deployment target 16.0.' >&2
+            exit 1
+        fi
         codesign --force --sign - "$executable"
         SIMCTL_CHILD_OPENFOOD_FIXTURE_HTTPS_URL="https://127.0.0.1:$port" \
         SIMCTL_CHILD_DYLD_FRAMEWORK_PATH="$runtime" \
