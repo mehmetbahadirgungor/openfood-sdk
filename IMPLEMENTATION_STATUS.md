@@ -1718,20 +1718,90 @@ OS floor, and the desktop/server support decision remain open.
   [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48867799941/usage) ·
   [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### M12 Intel macOS external validation, attempt 1
+
+**Failed in `swift-ios` (`xcodebuild` exit 65) on December 13, 2026.** The
+manual `binding-poc-native.yml` run used `implementation/mvp`, `suite=swift`,
+and standard `macos-15-intel` (macOS `15.8.3` build `24H241`, image
+`macos-15` `20261207.0896.2`, `Xcode 16.4` `16F6`, Apple Swift `6.1.2`,
+`102` GiB free on `/System/Volumes/Data`) with an authorized 90-minute job
+limit (80-minute validation step). The validation revision was
+`bff0c2ba04e08123039b5bed01f008f205601312` and the unchanged production
+candidate was `77a7600cec7d1f25d44202164699ccc48d418bbe`. GitHub skipped the
+`native` job and ran only `intel-macos`. Native Intel macOS validation remains
+open; no automatic retry was performed.
+[GitHub Actions run 49124152564](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49124152564)
+
+- Commit `06761ec` fixed macOS Bash 3.2 empty-array crashes (`swift-packages.sh`,
+  `jvm.sh`), LibreSSL `-addext` compatibility (`tests/compatibility/server.py`),
+  Darwin PyO3 benchmark linking (`release-benchmarks.sh`), SDK-bounded iOS
+  simulator selection (`experiments/ios-simulator/discover.py`), SHA-256-verified
+  prebuilt macOS `wasm-bindgen 0.2.130`, cached Python `3.10`, Rosetta
+  rejection, cross-target disk cleanup (`OPENFOOD_SWIFT_CLEAN_TARGETS=1`),
+  `COPYFILE_DISABLE=1`, `--apple-desktop` 33-artifact verification, Mach-O
+  `lipo` checks, phase timings, and bounded failure diagnostics, passing
+  independent read-only review and all local regressions (`m12-apple-test.sh`).
+  Commit `bff0c2b` raised the `intel-macos` job limit to 90 minutes (80-minute
+  validation step) after maintainer confirmation.
+- Native Intel setup (`macOS:X64:x86_64`, `proc_translated != 1`) completed in
+  2m 36s with verified toolchains: `Rust 1.96.0` (+ `1.91.0`), `Xcode 16.4` /
+  `Apple Swift 6.1.2` (`x86_64-apple-macosx15.0`), `Node v22.0.0`, `Dart 3.10.0`
+  (`macos_x64`), `wasm-bindgen 0.2.130`, `Python 3.10.22`, `Temurin JDK
+  17.0.21.1+2`, and exact `.NET SDK 10.0.405`.
+- Five phases passed before `swift-ios`: `cargo` (157s), `rust-msrv` (215s),
+  `notices` (4s), `swift-packaging` (1,338s / 22m 18s — all 5 Apple release
+  slices and 3 XCFramework tarballs), and `swift` (328s / 5m 28s — all four
+  Rust-free native Intel SwiftPM consumers `core`, `off`, `usda`, `both` plus
+  5/5 native provider ABI tests passed).
+- In `swift-ios` (496s / 8m 16s, exit 65), `discover.py` cleanly selected and
+  booted `iPhone 16e / com.apple.CoreSimulator.SimRuntime.iOS-18-5` (4m 25s
+  boot), then `scripts/test/m12-swift-ios.sh:122` failed in Xcode 16.4 with:
+  `xcodebuild: error: The workspace named "core" does not contain a scheme named "OpenFoodSimulatorFixture".`
+  Because `m12-swift-ios.sh` runs `xcodebuild -scheme OpenFoodSimulatorFixture`
+  directly in a bare generated SwiftPM directory (`core/`) without a shared
+  `.swiftpm/xcode/xcshareddata/xcschemes/*.xcscheme` or Xcode project wrapper,
+  Xcode 16.4 did not expose a scheme named `OpenFoodSimulatorFixture` for the
+  iOS Simulator destination. `dotnet`, `jvm`, `python`, `javascript`, `dart`,
+  `compatibility`, `benchmarks`, `package-integrity`, and provenance did not
+  run.
+- Bounded diagnostics artifact `16682770542`
+  (`m12-diagnostics-swift-bff0c2ba04e08123039b5bed01f008f205601312`, 24,301
+  bytes, SHA-256 `c359935d3876cc3716bec0812e58276baebfa462c1055914d155353f02c77e36`)
+  matched the API digest and passed `M12-DIAGNOSTIC-SHA256SUMS` verification;
+  metadata, full job log (`460` KB), diagnostics ZIP, and sealed
+  `DOWNLOAD-SHA256SUMS` are retained outside Git under
+  `target/m12-macos-intel-attempt1/`.
+  [Failure diagnostics artifact](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49124152564/artifacts/16682770542)
+- Before dispatch, GitHub showed USD 6.25 used / USD 11.75 remaining of USD
+  18.00 included compute (resets in 19 days), 0.1 GB / 2 GB artifact storage,
+  USD 0.00 billable usage, and USD 0.00 paid Actions budget with usage blocking
+  enabled. Job `151111974563` ran 2,905s (48m 25s; full run 2,914s / 48m 34s).
+  At 49 rounded minutes, the run used an estimated USD 3.038 of included
+  compute at the standard `macos-15-intel` rate (`USD 0.062/min`), leaving an
+  estimated ~USD 8.71 included compute; the timing API reported zero billable
+  duration.
+  [Run usage](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49124152564/usage) ·
+  [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, and Windows 11
 ARM64 (`run 48867799941`, with CPython 3.11.9 ARM64) batches have passed.
 Remaining open M12 gates include:
+- **Intel macOS retry (after authorization):** Fix the SwiftPM iOS Simulator
+  scheme generation in `scripts/test/m12-swift-ios.sh` (and evaluate
+  `swift-packaging` / `swift-ios` time budget on `macos-15-intel`, where those
+  two phases took 30m 34s combined) before any separately authorized Intel
+  macOS retry.
 - **Minimum runtimes & support decisions:** CPython 3.10 Windows ARM64 (no
   official `win32-arm64` installer in `actions/python-versions`), Windows OS
   floor and desktop/server policy, Linux `glibc 2.34` wheel execution floor,
   Linux ARM64 hosted `.NET SDK 10.0.405` check, and Swift Linux ARM64 support
   decision.
-- **Apple & mobile platforms:** Native `macOS x86_64` (`macos-15-intel`),
-  Codemagic `macOS ARM64`, `iOS` simulator, desktop `Safari`, macOS 13 / iOS
-  16 / Swift 6.0 floor evidence, and physical Android ARM64 (plus API 24) and
-  iPhone 15 Pro release execution.
+- **Apple & mobile platforms:** Native `macOS x86_64` (`macos-15-intel`,
+  attempt 1 failed in `swift-ios`), Codemagic `macOS ARM64`, `iOS` simulator,
+  desktop `Safari`, macOS 13 / iOS 16 / Swift 6.0 floor evidence, and physical
+  Android ARM64 (plus API 24) and iPhone 15 Pro release execution.
 - **Live browser staging & final release assembly:** Real staging OFF/USDA
   proxy CORS/CSP/COOP/COEP validation, final combined multi-architecture
   archives with clean Rust-free consumer reruns, near-release audit refresh,
@@ -1743,7 +1813,7 @@ M12 remains open and maintainer readiness approval is required before M13.
 ## Hosted validation and recovery
 
 Local preparation consumed zero hosted CI minutes. External Linux ARM64,
-Windows x64, and Windows ARM64 runner usage is recorded above. The bounded
-native provider checks are recorded under M04. Recheck hosted allowances
-immediately before any dispatch. Resume by inspecting Git status and
-history and reading `AGENTS.md` and this ledger.
+Windows x64, Windows ARM64, and Intel macOS runner usage is recorded above.
+The bounded native provider checks are recorded under M04. Recheck hosted
+allowances immediately before any dispatch. Resume by inspecting Git status
+and history and reading `AGENTS.md` and this ledger.
