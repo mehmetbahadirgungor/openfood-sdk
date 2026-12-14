@@ -11,10 +11,10 @@ if [[ $# != 1 || $(uname -s) != Darwin ]]; then
     exit 2
 fi
 batch=$1
-case "$batch" in desktop|swift-ios|simulator|safari) ;; *) exit 2 ;; esac
+case "$batch" in desktop|desktop-continuation|swift-ios|simulator|safari) ;; *) exit 2 ;; esac
 m12_require_commands git curl tar python3 xcodebuild xcrun swiftc sw_vers shasum
 case "$batch" in
-    desktop) m12_require_commands brew node npm openssl unzip gzip readlink realpath codesign lipo ;;
+    desktop|desktop-continuation) m12_require_commands brew node npm openssl unzip gzip readlink realpath codesign lipo ;;
     swift-ios) m12_require_commands codesign lipo ;;
     simulator) m12_require_commands flutter ;;
     safari) m12_require_commands node npm unzip sudo /usr/bin/safaridriver ;;
@@ -33,7 +33,7 @@ if [[ $arch == arm64 && -n ${CM_COMMIT:-} ]]; then
     wasm_bindgen_release=wasm-bindgen-0.2.130-aarch64-apple-darwin
     wasm_bindgen_sha=b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444
     export OPENFOOD_APPLE_SWIFT_IOS="${OPENFOOD_APPLE_SWIFT_IOS:-1}"
-elif [[ $arch == x86_64 && ( $batch == desktop || $batch == swift-ios ) && ${GITHUB_ACTIONS:-} == true && ${RUNNER_ARCH:-} == X64 ]]; then
+elif [[ $arch == x86_64 && ( $batch == desktop || $batch == desktop-continuation || $batch == swift-ios ) && ${GITHUB_ACTIONS:-} == true && ${RUNNER_ARCH:-} == X64 ]]; then
     channel=GitHub-Actions
     revision=${OPENFOOD_VALIDATION_REVISION:-${GITHUB_SHA:?GitHub checkout SHA is required}}
     dart_arch=x64
@@ -67,7 +67,7 @@ fi
 
 stage="$root/target/m12-evidence/$batch"
 openfood_new_output_directory "$stage"
-if [[ $batch == desktop || $batch == swift-ios ]]; then
+if [[ $batch == desktop || $batch == desktop-continuation || $batch == swift-ios ]]; then
     mkdir -p "$stage/logs"
 fi
 tools=$(mktemp -d)
@@ -139,7 +139,7 @@ fi
 rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt
 rustc --version
 
-if [[ $batch == desktop || $batch == safari ]]; then
+if [[ $batch == desktop || $batch == desktop-continuation || $batch == safari ]]; then
     node --version | grep -E '^v22\.'
     [[ $(node -e 'process.stdout.write(`${process.platform}-${process.arch}`)') == "darwin-$dart_arch" ]]
     curl --proto '=https' --tlsv1.2 -fsSL \
@@ -165,7 +165,7 @@ if [[ $batch == desktop || $batch == safari ]]; then
     [[ $("$WASM_BINDGEN" --version | tr -d '\r') == 'wasm-bindgen 0.2.130' ]]
 fi
 
-if [[ $batch == desktop ]]; then
+if [[ $batch == desktop || $batch == desktop-continuation ]]; then
     [[ $(rustc --print host-tuple) == "$rust_arch-apple-darwin" ]]
     if ! command -v mvn >/dev/null; then
         brew install maven
@@ -193,8 +193,10 @@ PY
     export HOST_PYTHON="$PYTHON" PYO3_PYTHON="$PYTHON"
     SWIFT_BIN=$(dirname -- "$(command -v swiftc)")
     export SWIFT_BIN
-    rustup toolchain install 1.91.0 --profile minimal
-    rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+    if [[ $batch == desktop ]]; then
+        rustup toolchain install 1.91.0 --profile minimal
+        rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+    fi
 
     if [[ $arch == x86_64 && -n ${JAVA_HOME_17_X64:-} && -x $JAVA_HOME_17_X64/bin/java ]]; then
         export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -258,7 +260,7 @@ swift_version=$(swiftc --version | sed -n '1s/.*Apple Swift version \([0-9.][0-9
         dart --version
         "$WASM_BINDGEN" --version
     fi
-    if [[ $batch == desktop ]]; then
+    if [[ $batch == desktop || $batch == desktop-continuation ]]; then
         "$PYTHON" --version
         "$JAVA" -version 2>&1
         "$DOTNET" --version
@@ -269,7 +271,7 @@ provenance_toolchains=(--toolchain "$xcode" --toolchain "Rust $(rustc --version 
 if [[ -n $swift_version ]]; then
     provenance_toolchains+=(--toolchain "$swift_version")
 fi
-if [[ $batch == desktop ]]; then
+if [[ $batch == desktop || $batch == desktop-continuation ]]; then
     {
         printf '%s\n' "$xcode"
         if [[ -n $swift_version ]]; then printf '%s\n' "$swift_version"; fi

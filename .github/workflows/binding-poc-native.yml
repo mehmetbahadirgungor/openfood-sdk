@@ -9,7 +9,10 @@ on:
         description: Select one standard runner batch on implementation/mvp
         type: choice
         required: true
-        options: [select-one, dart, windows-jvm, windows-arm, swift]
+        # Registered main-branch choices reused on implementation/mvp:
+        # - flutter-ios: targeted Linux ARM64 exact .NET SDK 10.0.405 parity batch (max USD 0.105)
+        # - rust-ios: bounded Intel macOS continuation batch (max USD 2.852)
+        options: [select-one, dart, windows-jvm, windows-arm, swift, flutter-ios, rust-ios]
         default: select-one
 
 permissions:
@@ -181,6 +184,114 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: m12-diagnostics-${{ inputs.suite }}-${{ github.sha }}
+          path: target/m12-diagnostics/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  linux-arm64-dotnet:
+    # Uses the registered main-branch `flutter-ios` choice for targeted Linux ARM64 .NET SDK 10.0.405 parity.
+    if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'flutter-ios' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the validation revision and native Linux ARM64 runner
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = 'Linux:ARM64:aarch64'
+      - name: Install and select the isolated native .NET SDK 10.0.405
+        shell: bash
+        run: bash scripts/test/m12-github-dotnet.sh
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version
+      - name: Validate Linux ARM64 .NET SDK 10.0.405 packages, consumers and compatibility
+        timeout-minutes: 15
+        shell: bash
+        run: bash scripts/test/m12-linux-arm64-dotnet.sh target/m12-evidence/linux-arm64-dotnet "$M12_CANDIDATE"
+      - name: Retain the verified private evidence briefly
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-linux-arm64-dotnet-${{ github.sha }}
+          path: target/m12-evidence/linux-arm64-dotnet/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage bounded failure diagnostics
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
+      - name: Retain private failure diagnostics briefly
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-diagnostics-linux-arm64-dotnet-${{ github.sha }}
+          path: target/m12-diagnostics/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  intel-macos-continuation:
+    # Option B bounded Intel macOS continuation batch using registered main-branch `rust-ios` choice.
+    # 45-minute timeout + 1-minute cleanup ceiling = 46 min * USD 0.062 = USD 2.852 max included compute.
+    if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'rust-ios' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the validation revision and native Intel macOS runner
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = 'macOS:X64:x86_64'
+          test "$(sysctl -in sysctl.proc_translated 2>/dev/null || printf '0')" != '1'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.0.0'
+          architecture: x64
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.10'
+          architecture: x64
+      - name: Run bounded Intel macOS 7-SDK compatibility, benchmarks, integrity and provenance
+        timeout-minutes: 38
+        shell: bash
+        run: bash scripts/test/m12-apple-runner.sh desktop-continuation
+      - name: Retain the verified private evidence briefly
+        timeout-minutes: 4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-macos-intel-continuation-${{ github.sha }}
+          path: target/m12-evidence/desktop-continuation/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage bounded failure diagnostics
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
+      - name: Retain private failure diagnostics briefly
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-diagnostics-intel-continuation-${{ github.sha }}
           path: target/m12-diagnostics/
           retention-days: 1
           if-no-files-found: ignore

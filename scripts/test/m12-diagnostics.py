@@ -24,8 +24,13 @@ def collect(source, destination):
         "desktop/toolchains.txt",
         "desktop/validation.log",
         "desktop/platform-benchmark.txt",
+        "desktop-continuation/phase-timings.tsv",
+        "desktop-continuation/toolchains.txt",
+        "desktop-continuation/validation.log",
+        "desktop-continuation/platform-benchmark.txt",
+        "linux-arm64-dotnet/phase-timings.tsv",
     ]
-    for prefix in ("native", "desktop"):
+    for prefix in ("native", "desktop", "desktop-continuation", "linux-arm64-dotnet"):
         files.extend(f"{prefix}/logs/{phase}.txt" for phase in PHASES)
     retained = []
     seen = set()
@@ -36,7 +41,12 @@ def collect(source, destination):
         with path.open("rb") as stream:
             stream.seek(max(0, path.stat().st_size - LOG_LIMIT))
             payload = stream.read(LOG_LIMIT)
-        relative = name.removeprefix("native/").removeprefix("desktop/").removeprefix("logs/")
+        relative = name
+        for prefix in ("native/", "desktop-continuation/", "desktop/", "linux-arm64-dotnet/"):
+            if relative.startswith(prefix):
+                relative = relative.removeprefix(prefix)
+                break
+        relative = relative.removeprefix("logs/")
         if relative in seen:
             continue
         seen.add(relative)

@@ -22,15 +22,15 @@ from newer runners.
 
 | Target | SDKs and required evidence | Minimum or validation boundary | Venue and remaining work |
 | --- | --- | --- | --- |
-| Linux x86_64 GNU | All seven SDKs, including Swift on Linux. Native consumers, packaged providers, shared fixtures, benchmarks and integrity. | Rust 1.91, Dart 3.10, CPython 3.10, Node 22, Swift tools 6.0, Java 17, .NET 10. Python wheel tags declare glibc 2.34. Other native library OS/ABI floors need confirmation. | Reuse accepted Linux results. Test outstanding minimum runtimes in a matching local rootfs. A manylinux tag check does not establish runtime execution at that glibc version. |
-| Linux ARM64 GNU | Rust, Dart, Python, Node, JVM and .NET native ARM64 consumers passed. Swift Linux ARM64 needs a final support decision. | Same offered SDK floors. PyPI Linux ARM64 wheel policy is manylinux_2_34_aarch64. The language processes and libraries were verified as ARM64. The `net10.0` consumers used SDK 11.0.100 on the runner. | The standard Ubuntu 24.04 ARM64 batch passed. A glibc 2.34 floor check and evidence from hosted .NET SDK 10.0.405 are pending. |
-| Windows x64 MSVC | All six applicable SDK paths, installed providers, compatibility, benchmarks, and retrieved package evidence passed in [run 48762596841](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48762596841). | Exact .NET SDK 10.0.405 passed across packaging, consumers, compatibility and benchmarks. The oldest supported Windows build and desktop/server policy are open. | Standard Windows Server 2025 build 26100 was verified. Add matching consumer OS and floor evidence once the supported floor is approved. |
-| Windows ARM64 MSVC | All six applicable SDK paths, installed providers, compatibility, benchmarks, and retrieved native PE32+ ARM64 (`0xAA64`) package evidence passed in [run 48867799941](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48867799941). | Exact .NET SDK 10.0.405, Node 22.0.0, Dart 3.10.0, Microsoft JDK 17 + JNA 5.17.0, and CPython 3.11.9 ARM64 passed. An official native Windows ARM64 3.10.11 installer was unavailable at the checked URL, so 3.10 ARM64 and the Windows OS floor stay open. | Standard Windows 11 Enterprise ARM64 (`windows-11-vs2026-arm64`) verified (attempt 1 [run 48865034175](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48865034175) failed on missing `unzip`; resolved via portable Python ZIP helper). Translated x64 runs count toward x64 diagnostics. |
-| macOS ARM64 | All seven native SDK paths, 5-slice SwiftPM XCFramework, ARM64 SwiftPM iOS Simulator consumers, release-profile compatibility, benchmarks, and retrieved 58-file/33-artifact native ARM64 package evidence passed on Codemagic M2 (build `6b1f0a6fdbc5e1154479e793`, 24m 50s). | Verified on macOS 26.5.1, Xcode 26.6 (Swift 6.3.3), CPython 3.10.20 arm64, Node 22.22.2, Dart 3.10.0, Zulu JDK 17.0.19, and exact .NET 10.0.405. macOS 13 and Swift 6.0 minimum-runtime floors remain open. | Codemagic M2 `m12-macos-arm64` passed (`15/15` native `arm64` Mach-O libs + `9/9` XCFramework slices verified). Separate macOS 13 / Swift 6.0 runtime requires a matching host. |
-| macOS x86_64 | Native Intel clean consumers across all seven SDKs, 5-slice XCFramework assembly, native providers, compatibility, benchmarks, package integrity, and provenance. | macOS 13 for SwiftPM. Check language and linked native floors. `swift-ios` is explicitly decoupled (`OPENFOOD_APPLE_SWIFT_IOS=0`) and tracked under the separate iOS simulator gate below. | Attempt 3 ([run 49143686385](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49143686385)) passed all 15 packaging and installed-consumer phases across all seven SDKs (including Dart AOT `codesign`) plus Rust/Dart/Python/JS compatibility, then failed in `compat-swift` (`Bus error: 10`, exit 138) due to unoptimized `dev`-profile Rust stack frames overflowing macOS's 512 KiB `libdispatch` worker stack. Fixed in `39cd058` (`--release` on Darwin, verified on real macOS ARM64 in Codemagic build `6b1f0a6fdbc5e1154479e793`); Intel compatibility, benchmarks, integrity, and provenance remain open (~USD 3.256 remaining included compute until reset). Rosetta is a diagnostic. |
-| Android ARM64 and x86_64 | Rust platform runtime, installed Kotlin/Java AARs, production Flutter app and physical ARM64 execution. Record core-only, OFF-only, USDA-only and combined Maven consumers. | AAR and NDK API 24. Test API 24 and a current runtime, ZIP and native ELF alignment, and actual 16 KiB page sizes where applicable. | Local Linux builds, x86_64 emulator and a USB ARM64 device. Existing translated emulator evidence is historical. Physical execution, minimum API and independent Dart mobile providers remain open. |
-| iOS ARM64 physical and ARM64/x86_64 simulator slices | Swift installed package (`core`, `off`, `usda`, `both` via minimal Xcode project + shared scheme) and packaged Flutter app, owned signing, native ARM64 physical installation and separate ARM64 and x86_64 simulator execution. | iOS 16 for SwiftPM. Flutter example requires Flutter 3.47 and Dart 3.13. Confirm the Flutter Runner's effective deployment target. XCFramework compilation does not satisfy simulator runtime execution. | ARM64 SwiftPM Release simulator consumers (`core`, `off`, `usda`, `both`) passed on `iPhone 17 Pro Max / iOS 26.5` (`minos 16.0`, `arm64`) in Codemagic build `6b1f0a6fdbc5e1154479e793`, and the installed Flutter ARM64 iOS simulator consumer (`Flutter 3.47.9`, `Dart 3.13.7`, `--simulator --debug`, `minos 16.0`, `arm64`) passed on `iPhone 17 Pro Max / iOS 26.5` in Codemagic build `6b1fac0ebddbd5451f9e4d1b` (`15m 31s`). `x86_64` SwiftPM simulator execution (`scripts/test/m12-swift-ios.sh` / `swift-ios` batch), iOS 16 floor, and physical iPhone 15 Pro signed Release execution remain open. |
-| Browser WASM | JavaScript/TypeScript and Dart/Flutter. Installed core and provider modules, callbacks, cancellation, isolated context, CORS, CSP, MIME and live staging. | Use the released module, WebAssembly and worker capabilities under the required headers. Numerical browser minimums remain to be decided. | Reuse Chromium and Firefox offline evidence. Genuine desktop Safari 26.5 (`Included with Safari 26.5 (21624.2.5.11.4)`) passed both installed JS and Dart Web WASM archive suites on Codemagic M2 (build `6b1fb76b5b127f6f8cbb204e`, `3m 16s`, `8/8` sealed files verified; attempt 1 `6b1fb2b15b127f6f8cbb1e3a` timed out at 20s before preflight/90s cold-start remediation). Live staging on Chromium/Firefox/Safari, iOS Safari on physical iPhone, and browser floor confirmation remain open. |
+| Linux x86_64 GNU | All seven SDKs, including Swift on Linux. Native consumers, packaged providers, shared fixtures, benchmarks and integrity. | Rust 1.91, Dart 3.10, CPython 3.10, Node 22, Swift tools 6.0, Java 17, .NET 10. Verified `glibc 2.34` floor in digest-pinned `manylinux_2_34_x86_64` (CPython 3.10.22, 4 venvs, 37/37 tests, 0 skips). | Accepted Linux results + native Docker `glibc 2.34` wheel floor passed (`scripts/test/m12-manylinux-floor.sh`). Non-Python OS floor policy awaits maintainer sign-off (uniform `<= GLIBC_2.34` confirmed across all binaries). |
+| Linux ARM64 GNU | Rust, Dart, Python, Node, JVM and .NET native ARM64 consumers passed. Swift Linux ARM64 needs a final support decision. | Same offered SDK floors. Verified `glibc 2.34` wheel floor via `qemu-aarch64` against digest-pinned `manylinux_2_34_aarch64` (`glibc 2.34`, CPython 3.10.22, 4 venvs, 37/37 tests, 0 skips). Original `.NET` run used runner SDK 11.0.100. | Standard Ubuntu 24.04 ARM64 batch passed. Targeted exact `.NET SDK 10.0.405` batch (`scripts/test/m12-linux-arm64-dotnet.sh`, `suite=flutter-ios`, max USD 0.105) is prepared and awaiting dispatch authorization. |
+| Windows x64 MSVC | All six applicable SDK paths, installed providers, compatibility, benchmarks, and retrieved package evidence passed in [run 48762596841](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48762596841). | Exact .NET SDK 10.0.405 passed across packaging, consumers, compatibility and benchmarks. All 15 native PE binaries dynamically import `VCRUNTIME140.dll`. Windows OS floor awaits maintainer sign-off. | Standard Windows Server 2025 build 26100 was verified. Add matching consumer OS and floor evidence once the supported floor is approved. |
+| Windows ARM64 MSVC | All six applicable SDK paths, installed providers, compatibility, benchmarks, and retrieved native PE32+ ARM64 (`0xAA64`) package evidence passed in [run 48867799941](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48867799941). | Exact .NET SDK 10.0.405, Node 22.0.0, Dart 3.10.0, Microsoft JDK 17 + JNA 5.17.0, and CPython 3.11.9 ARM64 passed. No official python.org Windows ARM64 3.10 installer exists (3.10 EOL Oct 2026); all 15 native PE binaries import `VCRUNTIME140.dll`. | Standard Windows 11 Enterprise ARM64 (`windows-11-vs2026-arm64`) verified. Policy decision on `win_arm64` CPython `>=3.11` floor and Windows OS floor awaits maintainer sign-off. |
+| macOS ARM64 | All seven native SDK paths, 5-slice SwiftPM XCFramework, ARM64 SwiftPM iOS Simulator consumers, release-profile compatibility, benchmarks, and retrieved 58-file/33-artifact native ARM64 package evidence passed on Codemagic M2 (build `6b1f0a6fdbc5e1154479e793`, 24m 50s). | Verified on macOS 26.5.1, Xcode 26.6 (Swift 6.3.3), CPython 3.10.20 arm64, Node 22.22.2, Dart 3.10.0, Zulu JDK 17.0.19, and exact .NET 10.0.405. `minos 13.0` verified in Mach-O headers; macOS 13 / Swift 6.0 runtime floors await maintainer policy decision. | Codemagic M2 `m12-macos-arm64` passed (`15/15` native `arm64` Mach-O libs + `9/9` XCFramework slices verified). Separate macOS 13 / Swift 6.0 runtime requires a matching host. |
+| macOS x86_64 | Native Intel clean consumers across all seven SDKs, 5-slice XCFramework assembly, native providers, compatibility, benchmarks, package integrity, and provenance. | macOS 13 for SwiftPM. `swift-ios` is explicitly decoupled (`OPENFOOD_APPLE_SWIFT_IOS=0`) and tracked under the separate iOS simulator gate below. | Attempt 3 ([run 49143686385](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49143686385)) passed all 15 packaging and installed-consumer phases across all seven SDKs before the now-remediated `compat-swift` debug stack overflow (`39cd058`). Option B bounded continuation batch (`desktop-continuation`, `suite=rust-ios`, 45m cap, max USD 2.852 included compute) is prepared to close 7-SDK compatibility, benchmarks, host integrity, and provenance once authorized. |
+| Android ARM64 and x86_64 | Rust platform runtime, installed Kotlin/Java AARs, production Flutter app and physical ARM64 execution. Record core-only, OFF-only, USDA-only and combined Maven consumers. | AAR and NDK API 24. **BLOCKER (candidate `77a7600`):** On Android 7.0 (API 24) `x86_64` emulator, `jvm-core` passed, but `jvm-off` crashed on worker thread exit (`SIGSEGV`/`SEGV_MAPERR` in Bionic `pthread_key_clean_all()`) after `bindings/provider-native/src/host.rs` called `dlclose()` on `libopenfood_off_native.so` (which lacks `DF_1_NODELETE` while importing `pthread_key_create@LIBC`). | Fresh candidate `77a7600` Android stage built and verified (3 AARs, 4 JVM APKs, Flutter ARM64 release APK, 53 ELF 16 KiB LOAD checks) + 3/3 Flutter Pantry widget tests passed. Physical ARM64 helper (`scripts/test/m12-physical-android.sh`) is ready. API 24 `dlclose`/TLS crash requires maintainer remediation decision (superseding candidate `77a7600`) before API 24 can pass; physical ARM64 hardware execution remains open. |
+| iOS ARM64 physical and ARM64/x86_64 simulator slices | Swift installed package (`core`, `off`, `usda`, `both` via minimal Xcode project + shared scheme) and packaged Flutter app, owned signing, native ARM64 physical installation and separate ARM64 and x86_64 simulator execution. | iOS 16 for SwiftPM (`minos 16.0` verified). Flutter example requires Flutter 3.47 and Dart 3.13. XCFramework compilation does not satisfy simulator runtime execution. | ARM64 SwiftPM Release simulator consumers (`core`, `off`, `usda`, `both`) passed in Codemagic build `6b1f0a6fdbc5e1154479e793`, and Flutter ARM64 iOS simulator passed in build `6b1fac0ebddbd5451f9e4d1b`. Physical iPhone verification helper (`scripts/test/m12-physical-ios-verify.sh`) is ready. `x86_64` simulator, iOS 16 floor policy, and physical iPhone signed Release execution remain open. |
+| Browser WASM | JavaScript/TypeScript and Dart/Flutter. Installed core and provider modules, callbacks, cancellation, isolated context, CORS, CSP, MIME and live staging. | `AbortSignal.any` pins exact numerical browser floor to Chrome/Edge `>= 116`, Firefox `>= 124`, Safari / iOS Safari `>= 17.4` (awaiting policy sign-off); WASM is single-threaded (COOP/COEP optional/compatible). | Chromium, Firefox, and genuine desktop Safari 26.5 (`build 6b1fb76b5b127f6f8cbb204e`) offline suites passed. Local HTTPS staging (`scripts/test/m12-browser-staging-local.py`) passed on Chromium 159 & Firefox 162 (`crossOriginIsolated: true`, strict CSP/COOP/COEP/CORP, exact-origin relays, 17 excluded-origin 403 refusals, 0 secret leaks). Public HTTPS live staging (Chromium/Firefox/Safari + physical iOS Safari) and browser floor sign-off remain open. |
 
 Keep minimum consumer versions separate from pinned build tools. The Rust
 builder is 1.96 and MSRV is 1.91. Xcode 26.6 provides Swift 6.3 and is not a
@@ -99,22 +99,12 @@ longer upload.
 
 ### Linux ARM64 follow-up
 
-- For exact .NET SDK evidence, use an ARM64 host with the isolated 10.0.405
-  SDK. Run `scripts/package/dotnet.sh`, then `scripts/test/dotnet-packages.sh`
-  against both the new feed and the verified NuGet feed from run 48701195878.
-  Retain the selected SDK output, the seven rejection cases, four Rust-free
-  installations, five native provider ABI results, and package checksums.
-  Run `scripts/test/compatibility.sh dotnet` for the shared fixture. The
-  other five ecosystem suites and the completed platform benchmarks can
-  reuse the existing ARM64 evidence.
-- For the glibc floor, use an ARM64 root filesystem with glibc 2.34, such
-  as a digest-pinned `manylinux_2_34_aarch64` image. Record `uname -m`,
-  `getconf GNU_LIBC_VERSION`, and CPython 3.10. Verify the existing artifact
-  manifest and install those exact three wheels into clean environments
-  with `pip --no-index`. Run the core-only Pantry example, the OFF-only,
-  USDA-only and combined provider fixtures, and the installed-wheel
-  shutdown test. Record loaded wheel tags and results. This checks wheel
-  execution on the floor and requires no rebuild of the other ecosystems.
+- **Targeted exact `.NET SDK 10.0.405` batch (`scripts/test/m12-linux-arm64-dotnet.sh`):** Wired to `.github/workflows/binding-poc-native.yml` via the registered main-branch choice `suite=flutter-ios` on `ubuntu-24.04-arm` (`timeout-minutes: 20`, max 21 rounded min = **USD 0.105** included compute, zero auto triggers). Verifies native `Linux:ARM64:aarch64`, candidate `77a7600` invariance, isolated `.NET SDK 10.0.405` (`m12_verify_dotnet`), `scripts/package/dotnet.sh`, `scripts/test/dotnet-packages.sh`, `scripts/test/compatibility.sh dotnet`, `EM_AARCH64` + `<= GLIBC_2.34` NuGet native `.so` inspection, `SHA256SUMS.txt`, and sealed provenance (`target: linux-arm64-dotnet-10.0.405`).
+- **`glibc 2.34` wheel floor (`scripts/test/m12-manylinux-floor.sh`):** Verifies the exact retrieved candidate `77a7600` Python wheels against digest-pinned PyPA `manylinux_2_34_x86_64` (`sha256:022042a7...`) and `manylinux_2_34_aarch64` (`sha256:e23618cb...`) root filesystems (`glibc 2.34`, CPython `3.10.22`), installing `core`, `off`, `usda`, and `both` with `--no-index` and executing the Pantry example, all provider fixtures, and all 37 Python unit tests including `test_installed_wheel_shutdown` and `test_diagnostics`. Local `x86_64` runs natively in Docker; local `aarch64` runs under `qemu-aarch64` user-mode emulation against the exact `aarch64` rootfs (and can optionally be confirmed natively on an ARM64 Docker host).
+
+### Bounded Intel macOS continuation batch (Option B)
+
+- **`scripts/test/m12-apple-runner.sh desktop-continuation`:** Wired to `.github/workflows/binding-poc-native.yml` via the registered main-branch choice `suite=rust-ios` on `macos-15-intel` (`timeout-minutes: 45`, step `38m`, upload `4m`, diagnostics `3m`; max 46 rounded min with cleanup = **USD 2.852** included compute, strictly within remaining allowance). Preserves all four Intel macOS gates that remained after attempt 3 (`run 49143686385` passed all 15 consumer/packaging phases): all 7-SDK release-profile `compatibility.sh` (including Swift `@rpath/libOpenFoodBridge.dylib` + `otool -D`/`lipo`), all 7-SDK `release-benchmarks.sh`, 30-artifact `--native-desktop` integrity + 15 native `x86_64` Mach-O `lipo -archs` verification, and sealed `M12-PROVENANCE.json` (`target: apple-desktop-continuation-x86_64`). Skips repeating the 21.7-minute 5-target XCFramework rebuild and 5 already-passed consumer suites.
 
 1. Build from a clean checkout of the approved validation SHA with the accepted
    baseline in Git history. Keep intermediates, credentials and device signing
@@ -172,22 +162,24 @@ local and use the same identity for reinstalling a staged fixture.
 [Android page sizes](https://developer.android.com/guide/practices/page-sizes)
 
 No device was listed by ADB during preparation. Connect an authorized
-physical ARM64 device over USB. Record model, OS/build, API, primary ABI,
-kernel architecture and adb shell getconf PAGE_SIZE. Keep the serial out
-of shared evidence. Verify the retained stage before installing.
+physical ARM64 device over USB and run the end-to-end physical hardware
+verification helper:
 
 ~~~sh
-export ANDROID_TEST_ABIS=arm64-v8a
-for provider in core off usda both; do
-  OPENFOOD_ANDROID_PROVIDERS=$provider bash scripts/test/jvm-android.sh \
-    --run-only "$stage/consumers/jvm-$provider.apk"
-done
+ANDROID_HOME=/path/to/Android/Sdk \
+  bash scripts/test/m12-physical-android.sh "$stage" "$physical_evidence_dir"
 ~~~
 
-Use x86_64 on a native x86_64 emulator and record that separately. Install
-the staged Pantry APK and search for oats, confirm Rolled oats and Steel-cut
-oats on the next page, retrieve PAN-001 and cancel a pending request. Save the
-installed APK digest and each result. Repeat the ABI/runtime gate at API 24.
+The helper refuses emulated devices (`emulator-*`, `ro.kernel.qemu=1`,
+`ranchu`/`goldfish`), requires `ro.product.cpu.abi=arm64-v8a`, verifies the
+retained stage (`--verify`), records sanitized device model/OS/API/ABI/kernel
+and `getconf PAGE_SIZE` with the serial redacted, runs all four staged JVM
+consumer APKs (`core`, `off`, `usda`, `both`), installs and launches the staged
+`openfood-pantry-android-arm64.apk`, records the Pantry interactive & offline
+relaunch results, and seals `M12-PROVENANCE.json` + `M12-SHA256SUMS`.
+
+Use `ANDROID_TEST_ABIS=x86_64` on native `x86_64` emulators (API 24 minimum
+floor and API 36 current runtime) and record those separately.
 [Pantry installation and interaction procedure](../examples/flutter/README.md)
 
 For iOS, confirm access to a Mac with compatible Xcode, the USB-paired
@@ -243,6 +235,30 @@ from the allowlist, and require browser refusal and absent permissive CORS.
 Keep sanitized statuses, policy headers and result markers. Do not retain
 a raw HAR. Record iOS Safari separately and repeat at the approved floors.
 
+Local pre-deployment verification of the unmodified staging site, CSP hash,
+COOP/COEP/CORP headers, `application/wasm` MIME type, exact-origin OFF/USDA
+relays, secret non-disclosure, and second-origin CORS refusal is automated via
+`python3 scripts/test/m12-browser-staging-local.py <dart-archives> <js-archives>`
+(verified against Chromium and Firefox over ephemeral local HTTPS). Public
+HTTPS live staging against real OFF staging and a consumer-operated USDA proxy
+remains a separate maintainer-authorized gate.
+
+## 📋 Pending minimum-runtime and platform-support policy decisions
+
+The empirical audit below summarizes each unresolved minimum-runtime or
+platform-support commitment without unilaterally reducing any declared floor.
+Explicit maintainer sign-off is required before M12 closes:
+
+| # | Policy area | Empirical evidence from candidate `77a7600` | Recommended policy option | Alternative requiring extra validation |
+| --- | --- | --- | --- | --- |
+| 1 | Swift on Linux ARM64 | `Package.swift` declares `swift-tools-version: 6.0`; official Swift.org Ubuntu 24.04 `aarch64` toolchains exist (`6.0`–`6.3.3`). | **1A (Recommended if shipping Linux ARM64 Swift):** Validate Swift on `ubuntu-24.04-arm` (~USD 0.05–0.075 included compute; also tests Linux Swift 6.0 floor). | **1B:** Explicitly scope prebuilt Swift support to Apple + Linux `x86_64` with maintainer approval. |
+| 2 | CPython 3.10 on Windows ARM64 | Official python.org Windows ARM64 installers started in **3.11.0** (no official 3.10 ARM64 installer exists), and CPython 3.10 reached upstream EOL on Oct 1, 2026 (PEP 619). | **2A (Recommended):** Keep `requires-python = ">=3.10"` (zero candidate change; preserves verified 3.10 on Linux/macOS/Win x64) and explicitly document `win_arm64` floor as CPython `>=3.11`. | **2B:** Source-build CPython 3.10 ARM64 locally solely to validate an EOL unsupported build. |
+| 3 | Linux `glibc` / OS floor | `readelf -V` across all 6 local `x86_64` `.so` and all 15 retrieved `ARM64` `.so`/`.node` binaries confirms uniform ceiling **`GLIBC_2.34` + `GCC_4.2.0`** (GNU-only; no musl/Alpine). Verified in digest-pinned `manylinux_2_34` (`glibc 2.34`). | **3A (Recommended):** Declare Linux desktop floor as **`glibc >= 2.34` GNU** (Ubuntu 22.04+, Debian 12+, RHEL 9 / Rocky 9+); document musl/Alpine as out-of-scope for MVP. | **3B:** Lower floor below `glibc 2.34` (requires rebuilding all Linux artifacts in an older toolchain). |
+| 4 | Windows OS floor & MSVC runtime | PE import inspection of all 30 retrieved Windows binaries (`win-x64` & `win-arm64`) shows every native DLL/`.node`/`.pyd` dynamically imports OS UCRT and **`VCRUNTIME140.dll`** (Microsoft VC++ v14 Redistributable — not preinstalled on bare Windows). Windows 10 free support ended Oct 14, 2025. | **4A (Recommended):** Declare `x64` floor as Windows 11 (24H2+) & Server 2022/2025; `ARM64` as Windows 11 ARM64 (Desktop); explicitly document the Microsoft VC++ v14 Redistributable prerequisite. | **4B:** Add a `windows-2022` sealed-package smoke check (~USD 0.08 included compute) to certify Server 2022 directly. |
+| 5 | macOS 13 / iOS 16 / Swift 6.0 & Flutter floor | Mach-O `LC_BUILD_VERSION` verified `minos 13.0` (macOS) and `minos 16.0` (iOS XCFrameworks & Flutter Simulator `Runner`). macOS 13 reached EOL late 2025; iPhone 15 Pro shipped with iOS 17. Dart SDK floor is `>=3.10.0`; Flutter example floor is `Flutter >=3.47.0` / `Dart >=3.13.0`. | **5A (Recommended):** Distinguish **binary deployment target (`minos` 13.0 / 16.0, Swift tools 6.0)** from **runtime-certified Apple OSes (macOS 15+, iOS 17+/26, Xcode 16.4 / Swift 6.1+)** and document the Dart SDK vs Flutter example split explicitly. | **5B:** Obtain maintainer-owned macOS 13 / iOS 16 hosts/simulators to runtime-certify the lower deployment target. |
+| 6 | Numerical Browser WASM floor & COOP/COEP | `packages/javascript/openfood/src/client.ts:450` calls `AbortSignal.any([signal])`, pinning the exact API floor to **Chrome/Edge `>= 116`, Firefox `>= 124` (`128 ESR`), Safari / iOS Safari `>= 17.4`**. Production WASM compiles single-threaded (`wasm32-unknown-unknown`, no `+atomics`/`SharedArrayBuffer`), so COOP/COEP is **not required** by OpenFood WASM while remaining fully compatible when enabled. | **6A (Recommended):** Declare numerical browser minimums **Chrome/Edge `>= 116`, Firefox `>= 124` (`128 ESR`), Safari / iOS Safari `>= 17.4`** and document COOP/COEP as optional/compatible rather than mandatory. | **6B:** Polyfill/replace `AbortSignal.any` (would modify candidate `77a7600`) to lower browser floors further. |
+| 7 | Linux ARM64 `.NET SDK 10.0.405` parity | Initial ARM64 `run 48701195878` used preinstalled `.NET 11.0.100` before `m12-dotnet.sh` isolated `10.0.405`. | **7A (Recommended):** Dispatch the prepared targeted `linux-arm64-dotnet` batch (`suite=flutter-ios`, `ubuntu-24.04-arm`, USD 0.105 max included compute) once authorized to close `.NET 10.0.405` parity cleanly. | **7B:** Reuse the `11.0.100` `net10.0` evidence (leaves exact `10.0.405` unverified on Linux ARM64). |
+
 ## 💰 Zero-spend batches
 
 Pricing and image availability checked December 9, 2026. The GitHub repo is
@@ -267,7 +283,9 @@ dispatch. Preserve headroom for other workloads. [Official runner labels](https:
 | GitHub suite windows-jvm | windows-2025, Windows x64 | 46–65 min / USD 0.460–0.650 included | 90 min / USD 0.900 | 180 min / USD 1.800 |
 | GitHub suite windows-arm | windows-11-arm | 52–75 min / USD 0.520–0.750 included | 90 min / USD 0.900 | 180 min / USD 1.800 |
 | GitHub suite swift | macos-15-intel (desktop 7 SDKs; `swift-ios` decoupled) | 55–72 min / USD 3.410–4.464 included | 90 min / USD 5.580 (USD 5.642 w/ cleanup) | 180 min / USD 11.160 |
-| GitHub total | Four single-target jobs | 175–244 min / USD 4.500–6.024 included | 305 min / USD 7.555 | 610 min / USD 15.110 |
+| GitHub suite flutter-ios | ubuntu-24.04-arm (targeted `.NET SDK 10.0.405` parity) | 8–14 min / USD 0.040–0.070 included | 20 min / USD 0.100 (USD 0.105 w/ cleanup) | 40 min / USD 0.210 |
+| GitHub suite rust-ios | macos-15-intel (Option B bounded continuation: 7-SDK compat/bench/integrity/provenance) | 25–32 min / USD 1.550–1.984 included | 45 min / USD 2.790 (USD 2.852 w/ cleanup) | 90 min / USD 5.704 |
+| GitHub total (original four single-target jobs) | Four single-target jobs | 175–244 min / USD 4.500–6.024 included | 305 min / USD 7.555 | 610 min / USD 15.110 |
 | Codemagic m12-macos-arm64 | Personal mac_mini_m2 | 45–75 min | 100 min | 200 min |
 | Codemagic m12-ios-simulator | Personal mac_mini_m2 | 40–65 min | 95 min | 190 min |
 | Codemagic m12-safari | Personal mac_mini_m2 | 15–30 min | 45 min | 90 min |

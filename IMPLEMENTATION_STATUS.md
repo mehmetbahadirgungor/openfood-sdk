@@ -2187,37 +2187,63 @@ from unchanged production candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
   (OFF/USDA proxy CORS/CSP/COOP/COEP across Chromium, Firefox, Safari), iOS
   Safari on physical iPhone, and minimum browser floor confirmation remain open.
 
+## M12 local zero-cost validation, Android API 24 defect discovery, and remaining batch preparation
+
+**Executed locally on December 14, 2026 UTC (USD 0 spend, zero hosted dispatches)** against unchanged production candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`. Covers M12-T01 (NFR-008–034) across all seven authorized local workstreams:
+
+1. **`glibc 2.34` `manylinux_2_34` wheel floor validation (`scripts/test/m12-manylinux-floor.sh`) — PASSED (with execution-mode distinction):**
+   - **Linux `x86_64` (native Docker):** Verified candidate `77a7600` stage (`target/m12-arm64-nuget-preflight/preflight-retrieved-test`, 40 files) inside digest-pinned `quay.io/pypa/manylinux_2_34_x86_64@sha256:022042a7dbcc4050204697f37ca473b7196606c57946e32d88b04011afec4e8d` (`glibc 2.34`, `x86_64`, CPython `3.10.22`). Installed exact wheels (`cp310-cp310-manylinux_2_34_x86_64`, `py3-none-manylinux_2_34_x86_64`) with `--no-index` into four isolated venvs (`core` Pantry `Rolled oats (pantry)`, `off`, `usda`, `both`) and ran **`37/37` unit tests with 0 skips** (including `test_installed_wheel_shutdown` and `test_diagnostics`). Evidence retained at `target/m12-glibc234-validation/linux-x86_64.log`.
+   - **Linux `aarch64` (`qemu-aarch64` user-mode rootfs):** Verified exact retrieved candidate `77a7600` ARM64 stage (`run 48701195878`, `target/m12-arm64-nuget-preflight/hosted-evidence/stage`, 40 files) against digest-pinned `quay.io/pypa/manylinux_2_34_aarch64@sha256:e23618cb8640de1f505de4f7db58c2b0dd6eb5268340c51190d17d33a46d3254` (`glibc 2.34`, `aarch64`, CPython `3.10.22`). All four isolated consumer environments (`core`, `off`, `usda`, `both`) and **`37/37` unit tests passed with 0 skips** (including `test_installed_wheel_shutdown` and `test_diagnostics`). Retained at `target/m12-glibc234-validation/linux-aarch64.log`. Recorded honestly as `qemu-aarch64` user-mode rootfs execution (not native ARM64 hardware).
+2. **Android staging, API 36, Flutter widget tests, and Android API 24 floor — PARTIAL PASS / REAL API 24 CANDIDATE DEFECT FOUND:**
+   - **Fresh candidate `77a7600` Android stage (`target/m12-android-77a7600`):** `bash scripts/test/m12-android-stage.sh target/m12-android-77a7600` **PASSED** (NDK `28.2.13676358`, Build-Tools `36.0.0`, Gradle `9.5.0`, Kotlin `2.2.21`, OpenJDK `17`, Flutter `3.50.0-0.3.pre` / Dart `3.15.0`): staged 3 AARs + 3 POMs, 4 Rust-free JVM consumer APKs (`core`, `off`, `usda`, `both`), and `openfood-pantry-android-arm64.apk` (`23.2 MB`), passing `zipalign -c -P 16 4`, `apksigner verify`, third-party notice equality, and 16 KiB LOAD segment alignment across all **53** packaged ELF libraries.
+   - **Android 16 (API 36) `x86_64` emulator (`page_size=4096`):** All **4/4** fresh candidate `77a7600` staged JVM APKs (`core`, `off`, `usda`, `both`) **PASSED** (`target/m12-android-77a7600-logs/api36-consumers.log`).
+   - **Flutter Pantry widget tests (`examples/flutter/test/pantry_app_test.dart`):** All **3/3 PASSED** with 0 skips against `target/release/libopenfood_dart_bridge.so`.
+   - **Android 7.0 (API 24) `x86_64` emulator (minimum API floor) — FAILED (REAL CANDIDATE `77a7600` DEFECT):**
+     - `jvm-core.apk`: **PASSED** (`PASS Kotlin, Java and independent Android AARs (primaryCpuAbi=x86_64, core)`).
+     - `jvm-off.apk`: Logged `PASS` at `13:00:38.770`, then **1 ms later (`13:00:38.771`) crashed the entire Android process with `SIGSEGV` (`SEGV_MAPERR`, fault addr `0x767891e12df0`)** on thread `OpenFood SDK verification` (`tid 2836`) inside `/system/lib64/libc.so (_Z21pthread_key_clean_allv+143)` called from `pthread_exit+92`.
+     - **Root cause verified via tombstone (`target/m12-android-77a7600-logs/api24-tombstone-off.txt`) and `llvm-readelf -d`/`--dyn-syms`:** All three Android `.so` libraries (`libopenfood_uniffi.so`, `libopenfood_off_native.so`, `libopenfood_usda_native.so`) have `FLAGS_1: NOW` (**no `NODELETE`**) while importing `pthread_key_create@LIBC` / `pthread_key_delete@LIBC`. When `client.closeAsync()` drops `NativeProvider` -> `Loaded`, `bindings/provider-native/src/host.rs:110` drops `libloading::Library` -> calls `dlclose()`, which on Android API 24 Bionic immediately unmaps `libopenfood_off_native.so` while the calling thread still holds a registered Rust TLS `pthread_key` destructor pointing into the unmapped `.so`. When the thread exits, `pthread_key_clean_all()` jumps to unmapped memory -> `SIGSEGV`. Candidate `77a7600` was **NOT** modified; maintainer remediation decision is required before Android API 24 can pass.
+3. **Local HTTPS browser staging validation (`scripts/test/m12-browser-staging-local.py`) — PASSED:**
+   - Verified `tests/integration/browser-staging/settings.test.mjs` (`2/2 pass`), assembled unmodified static site from candidate `77a7600` Safari-verified Dart + npm archives via `m12-browser-staging.sh` (CSP import-map hash `'sha256-ccsAzoAIKyv8XFZ3ZIiCXtN7QSGvjkEJHX3rL6kyB8U='`), served over local ephemeral-TLS HTTPS with `Content-Type: application/wasm`, `COOP: same-origin`, `COEP: require-corp`, `CORP: same-origin`, strict `CSP`, and strict exact-origin OFF/USDA relays (Origin A allowed, Origin B HTTP `403` with absent `Access-Control-Allow-Origin` and `Vary: Origin`).
+   - **`Chrome/159.0.8154.58` & `firefox/162.0`:** Both achieved `crossOriginIsolated: true`, `cspViolations: []`, `PASS JavaScript staging lookup and search` + `PASS Dart staging lookup and search` on Origin A, and browser refusal (`FAIL` JS + Dart) on excluded Origin B. Relay audit: `16` allowed `200`, `17` excluded `403`, `0` secret leaks. Report saved to `target/m12-browser-staging-local/report.json`. Public HTTPS live staging (Chromium, Firefox, desktop Safari, physical iOS Safari) remains a separate maintainer-authorized gate.
+4. **Minimum-runtime & platform-support policy research:** Empirical binary & spec audit completed across all 7 unresolved policy areas (Swift Linux ARM64, CPython 3.10 Windows ARM64 EOL/missing official installer, Linux uniform `<= GLIBC_2.34` GNU floor, Windows PE `VCRUNTIME140.dll` dependency + OS floor, macOS 13 / iOS 16 / Swift 6.0 `minos` vs runtime certification + Dart/Flutter split, exact `AbortSignal.any` browser floor Chrome 116 / Firefox 124 / Safari 17.4 + single-threaded WASM COOP/COEP optionality, and Linux ARM64 `.NET 10.0.405` parity). Documented in `docs/m12-platform-validation.md` without reducing any declared commitment.
+5. **Targeted Linux ARM64 exact `.NET SDK 10.0.405` batch (prepared, NOT dispatched):** Added `scripts/test/m12-linux-arm64-dotnet.sh` and wired `.github/workflows/binding-poc-native.yml` job `linux-arm64-dotnet` to registered main-branch choice `suite=flutter-ios` on `ubuntu-24.04-arm` (`timeout-minutes: 20`, max 21 rounded min = **USD 0.105** included compute, zero automatic triggers).
+6. **Option B bounded Intel macOS continuation batch (prepared, NOT dispatched):** Extended `scripts/test/m12-apple-runner.sh` and `scripts/test/m12-apple.sh` with `desktop-continuation` and wired `.github/workflows/binding-poc-native.yml` job `intel-macos-continuation` to registered main-branch choice `suite=rust-ios` on `macos-15-intel` (`timeout-minutes: 45`, step `38m`, upload `4m`, diag `3m`; max 46 rounded min w/ cleanup = **USD 2.852** included compute). Preserves full 7-SDK release-profile `compatibility.sh`, 7-SDK `release-benchmarks.sh`, 30-artifact `--native-desktop` integrity + 15 native `x86_64` Mach-O `lipo -archs` checks, and sealed provenance (`apple-desktop-continuation-x86_64`).
+7. **Physical Android ARM64 & iPhone procedures/helpers (prepared):** Added `scripts/test/m12-physical-android.sh` (refuses emulators, requires `arm64-v8a`, verifies stage, runs all 4 JVM APKs, installs staged Pantry APK, records sanitized hardware/page-size/checklist evidence without serials, seals provenance) and `scripts/test/m12-physical-ios-verify.sh` (verifies `codesign --verify --deep --strict`, `lipo -archs arm64`, `vtool -show-build` `platform IOS`, redacts UDIDs/signing identities, seals provenance), documented in `docs/m12-platform-validation.md` and `docs/m12-apple-validation.md`.
+- **Local verification & hygiene:** `m12-apple-test.sh` (expanded with checks #15–#18), `test_safari_runner.py` (7/7), `m12-{zip,tools,dotnet,phases,native-platform,jvm-classpath,stage}-test.sh`, `m12-evidence-test.py` (6/6), `bash -n`, `actionlint` (0 errors beyond known `actionlint` 1.7.7 `macos-15-intel` label notice), `git diff --check`, candidate `77a7600` invariance check, and `gitleaks dir --redact` all passed. Independent read-only diff review completed prior to commit.
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, Windows 11 ARM64
 (`run 48867799941`, with CPython 3.11.9 ARM64), Codemagic macOS ARM64 (`build
 6b1f0a6fdbc5e1154479e793`, all 7 native SDKs + ARM64 SwiftPM iOS Simulator
 Release consumers), Codemagic Flutter iOS ARM64 simulator (`build
-6b1fac0ebddbd5451f9e4d1b`), and Codemagic desktop Safari 26.5 (`build
-6b1fb76b5b127f6f8cbb204e`, JS + Dart Web WASM SDKs) batches have all passed on
-their tested environments. Remaining open M12 gates include:
-- **Native Intel macOS (`macos-15-intel`) & `x86_64` iOS simulator:**
-  Attempt 3 (`run 49143686385`) passed all 15 packaging & installed-consumer
-  phases + Rust/Dart/Python/JS compatibility before the now-remediated
-  `compat-swift` debug stack overflow (`39cd058`, verified on real macOS ARM64
-  in Codemagic build `6b1f0a6fdbc5e1154479e793`). Outstanding Intel macOS
-  `compatibility`, `benchmarks`, `package-integrity`, and sealed provenance
-  (~USD 3.256 estimated remaining GitHub included compute until reset in ~18
-  days) plus the separate `x86_64` iOS simulator gate (`m12-swift-ios.sh`)
-  remain open.
-- **Minimum runtimes & support decisions:** macOS 13 / iOS 16 / Swift 6.0
-  floors (Codemagic M2 tested macOS `26.5.1` / iOS Simulator `26.5` / Swift
-  `6.3.3`), CPython 3.10 Windows ARM64 (no official `win32-arm64` installer in
-  `actions/python-versions`), Windows OS floor and desktop/server policy, Linux
-  `glibc 2.34` wheel execution floor, Linux ARM64 hosted `.NET SDK 10.0.405`
-  check, and Swift Linux ARM64 support decision.
-- **Physical devices, live browser staging & final release assembly:** Physical
-  Android ARM64 (plus API 24) and iPhone 15 Pro signed Release execution, real
-  staging OFF/USDA proxy CORS/CSP/COOP/COEP validation, final combined
-  multi-architecture archives with clean Rust-free consumer reruns, near-release
-  audit refresh, independent final release review, and explicit maintainer
-  readiness approval before M13. Further hosted batches require separate
-  authorization.
+6b1fac0ebddbd5451f9e4d1b`), Codemagic desktop Safari 26.5 (`build
+6b1fb76b5b127f6f8cbb204e`, JS + Dart Web WASM SDKs), local Linux `x86_64` &
+`aarch64` `glibc 2.34` `manylinux_2_34` wheel floor checks, local Android API 36
+candidate `77a7600` JVM consumers + 3/3 Flutter widget tests, and local HTTPS
+browser staging (Chromium 159 + Firefox 162) have passed on their tested
+environments. Remaining open M12 gates and blockers:
+- **CRITICAL BLOCKER — Android API 24 native provider `dlclose`/TLS crash (`SIGSEGV`):**
+  Candidate `77a7600` crashes on Android 7.0 (API 24) in `pthread_key_clean_all()`
+  after `bindings/provider-native/src/host.rs` unloads `libopenfood_off_native.so`
+  via `dlclose()`. Requires explicit maintainer decision on remediating
+  `host.rs` / linker flags (which supersedes candidate `77a7600`) vs updating
+  the Android API floor.
+- **Prepared hosted GitHub batches (awaiting billing confirmation & dispatch authorization):**
+  - Targeted Linux ARM64 `.NET SDK 10.0.405` parity (`suite=flutter-ios`, `ubuntu-24.04-arm`, 20m cap, max **USD 0.105** included compute).
+  - Option B bounded Intel macOS continuation (`suite=rust-ios`, `macos-15-intel`, 45m cap, max **USD 2.852** included compute) to close Intel 7-SDK compatibility, benchmarks, host integrity, and provenance (total max for both: **USD 2.957** vs ~USD 3.256 estimated remaining compute).
+- **Policy sign-offs (`docs/m12-platform-validation.md`):** Explicit maintainer
+  decisions on all 7 researched minimum-runtime/platform policies (Swift Linux
+  ARM64, CPython 3.10 Windows ARM64, Linux `glibc 2.34` GNU floor, Windows OS +
+  `VCRUNTIME140.dll`, Apple `minos` vs runtime certification, browser
+  `AbortSignal.any` numerical floor, and Linux ARM64 `.NET 10.0.405`).
+- **Hardware, live staging, `x86_64` iOS simulator & final combined assembly:**
+  Physical Android ARM64 USB execution (`m12-physical-android.sh`), physical
+  iPhone signed Release execution (`m12-physical-ios-verify.sh`), `x86_64` iOS
+  simulator (`m12-swift-ios.sh`), public HTTPS live browser staging (Chromium,
+  Firefox, desktop Safari, physical iOS Safari), final combined multi-platform
+  packages with clean Rust-free consumer reruns, near-release audit refresh,
+  independent final review, and explicit maintainer readiness approval before M13.
 [Targeted Linux ARM64 follow-up](docs/m12-platform-validation.md#linux-arm64-follow-up)
 M12 remains open and maintainer readiness approval is required before M13.
 

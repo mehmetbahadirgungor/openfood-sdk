@@ -5,7 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 source scripts/test/m12-phases.sh
 if [[ $# != 2 || $(uname -s) != Darwin ]]; then
-    printf '%s\n' 'Usage on macOS: bash scripts/test/m12-apple.sh <desktop|swift-ios|simulator|safari> <existing-evidence-directory>' >&2
+    printf '%s\n' 'Usage on macOS: bash scripts/test/m12-apple.sh <desktop|desktop-continuation|swift-ios|simulator|safari> <existing-evidence-directory>' >&2
     exit 2
 fi
 batch=$1
@@ -168,6 +168,108 @@ PY
             return "$status"
         }
         m12_phase package-integrity "$stage/logs/package-integrity.txt" verify_apple_packages
+        ;;
+    desktop-continuation)
+        # Bounded Intel macOS continuation batch: preserves all 7-SDK release-profile
+        # compatibility tests, 7-SDK release benchmarks, 30 host archive integrity &
+        # 15 native Mach-O checks, and sealed provenance without repeating the 5-target
+        # XCFramework rebuild or installed consumers already passed in attempt 3.
+        packages="$stage/packages"
+        mkdir -p "$stage/logs" "$packages"
+        export M12_PHASE_TIMINGS="$stage/phase-timings.tsv"
+        printf 'phase\tevent\tutc\tduration_seconds\texit_code\n' > "$M12_PHASE_TIMINGS"
+        export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/m12-apple}"
+        python=${PYTHON:-python3}
+        host_arch=$(uname -m)
+
+        OPENFOOD_VERIFIED_ARCHIVES="$packages/cargo" \
+            m12_phase cargo "$stage/logs/cargo.txt" bash scripts/test/rust-packages.sh
+        m12_phase notices "$stage/logs/notices.txt" "$python" scripts/package/third-party-notices.py --check
+        m12_phase dotnet-packaging "$stage/logs/dotnet-packaging.txt" bash scripts/package/dotnet.sh "$packages/dotnet"
+        m12_phase jvm-packaging "$stage/logs/jvm-packaging.txt" bash scripts/package/jvm.sh "$packages/jvm"
+        m12_phase python-packaging "$stage/logs/python-packaging.txt" bash scripts/package/python.sh "$packages/python"
+        m12_phase javascript-packaging "$stage/logs/javascript-packaging.txt" bash scripts/package/javascript.sh "$packages/javascript"
+        m12_phase dart-packaging "$stage/logs/dart-packaging.txt" bash scripts/package/dart.sh --web "$packages/dart"
+
+        cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
+        export OPENFOOD_M12_BINDGEN="$(cd -- "$CARGO_TARGET_DIR" && pwd)/debug/openfood-bindgen"
+        test -x "$OPENFOOD_M12_BINDGEN"
+
+        df -h "$root" "${RUNNER_TEMP:-/tmp}" >&2 || true
+        m12_phase compatibility "$stage/logs/compatibility.txt" bash scripts/test/compatibility.sh
+        rm -rf -- "$root/target/compatibility"
+        df -h "$root" "${RUNNER_TEMP:-/tmp}" >&2 || true
+
+        m12_phase benchmarks "$stage/logs/benchmark.txt" bash scripts/test/release-benchmarks.sh
+        cp -- "$stage/logs/benchmark.txt" "$stage/platform-benchmark.txt"
+        rm -rf -- "$CARGO_TARGET_DIR/bench-tls"
+        df -h "$root" "${RUNNER_TEMP:-/tmp}" >&2 || true
+
+        verify_continuation_packages() {
+            "$python" scripts/package/verify-release-candidate.py 0.1.0 "$packages" --native-desktop
+            (cd -- "$packages" && shasum -a 256 -c SHA256SUMS.txt)
+            local inspect_dir status=0
+            inspect_dir=$(mktemp -d)
+            "$python" - "$packages" "$inspect_dir" "$host_arch" <<'PY' || status=$?
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+from zipfile import ZipFile
+
+packages = Path(sys.argv[1])
+inspect = Path(sys.argv[2])
+host_arch = sys.argv[3]
+native_counts = {}
+
+def check_lipo(path: Path, expected_archs: set[str], label: str) -> None:
+    out = subprocess.check_output(["xcrun", "lipo", "-archs", str(path)], text=True).strip()
+    actual = set(out.split())
+    if actual != expected_archs:
+        raise SystemExit(f"{label}: expected Mach-O archs {sorted(expected_archs)}, found {sorted(actual)}")
+
+def extract_and_check(ecosystem: str, archive: Path, suffix: str) -> None:
+    count = 0
+    if archive.suffix in (".gz", ".tgz"):
+        with tarfile.open(archive) as tf:
+            for m in tf.getmembers():
+                if m.isfile() and m.name.endswith(suffix):
+                    out = inspect / f"{ecosystem}-{archive.stem}-{count}-{Path(m.name).name}"
+                    out.write_bytes(tf.extractfile(m).read())
+                    check_lipo(out, {host_arch}, f"{archive.name}:{m.name}")
+                    count += 1
+    else:
+        with ZipFile(archive) as zf:
+            for name in zf.namelist():
+                if name.endswith(suffix):
+                    out = inspect / f"{ecosystem}-{archive.stem}-{count}-{Path(name).name}"
+                    out.write_bytes(zf.read(name))
+                    check_lipo(out, {host_arch}, f"{archive.name}:{name}")
+                    count += 1
+    native_counts[ecosystem] = native_counts.get(ecosystem, 0) + count
+
+for tar_path in sorted((packages / "dart").glob("*.tar.gz")):
+    extract_and_check("dart", tar_path, ".dylib")
+for whl in sorted((packages / "python").glob("*.whl")):
+    extract_and_check("python", whl, ".so")
+    extract_and_check("python", whl, ".dylib")
+for tgz in sorted((packages / "javascript").glob("*.tgz")):
+    extract_and_check("javascript", tgz, ".node")
+    extract_and_check("javascript", tgz, ".dylib")
+for jar in sorted((packages / "jvm").glob("*-0.1.0.jar")):
+    extract_and_check("jvm", jar, ".dylib")
+for nupkg in sorted((packages / "dotnet").glob("*.nupkg")):
+    extract_and_check("dotnet", nupkg, ".dylib")
+
+expected_counts = {"dart": 3, "python": 3, "javascript": 3, "jvm": 3, "dotnet": 3}
+if native_counts != expected_counts:
+    raise SystemExit(f"Unexpected native Mach-O counts: {native_counts}")
+print(f"Verified 15 native {host_arch} Mach-O libraries across 30 host archives.")
+PY
+            rm -rf -- "$inspect_dir"
+            return "$status"
+        }
+        m12_phase package-integrity "$stage/logs/package-integrity.txt" verify_continuation_packages
         ;;
     swift-ios)
         mkdir -p "$stage/logs" "$stage/packages"

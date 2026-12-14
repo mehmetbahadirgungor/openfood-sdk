@@ -970,4 +970,122 @@ test ! -e "$safari_fail_stage/dart"
 grep -Fq 'GUI session unavailable' "$safari_fail_diag/safaridriver-output.log"
 grep -Fq 'Safari WebDriver failure' "$safari_fail_diag/safari-webdriver-failure.txt"
 
+# 15. Verify desktop-continuation rejects Rosetta & non-x86_64, and diagnostics collect new batch dirs.
+if PATH="$rosetta_bin" GITHUB_ACTIONS=true RUNNER_ARCH=X64 GITHUB_SHA="$(git rev-parse HEAD)" \
+    bash scripts/test/m12-apple-runner.sh desktop-continuation > "$work/rosetta-cont.log" 2>&1; then
+    printf '%s\n' 'm12-apple-runner.sh desktop-continuation accepted Rosetta translation.' >&2
+    exit 1
+fi
+grep -Fq 'Translated Rosetta execution cannot satisfy native macOS validation.' "$work/rosetta-cont.log"
+
+mkdir -p "$work/diag-cont/desktop-continuation/logs" "$work/diag-cont/linux-arm64-dotnet/logs"
+printf 'phase\tevent\n' > "$work/diag-cont/desktop-continuation/phase-timings.tsv"
+printf 'compat ok\n' > "$work/diag-cont/desktop-continuation/logs/compatibility.txt"
+printf 'dotnet arm64 ok\n' > "$work/diag-cont/linux-arm64-dotnet/logs/dotnet.txt"
+python3 scripts/test/m12-diagnostics.py "$work/diag-cont" "$work/diag-cont-out"
+for expected in phase-timings.tsv compatibility.txt dotnet.txt M12-DIAGNOSTICS.json M12-DIAGNOSTIC-SHA256SUMS; do
+    test -f "$work/diag-cont-out/$expected"
+done
+
+# 16. Verify workflow budget ceilings & batch invariants for linux-arm64-dotnet and intel-macos-continuation.
+python3 - "$root/.github/workflows/binding-poc-native.yml" <<'PY'
+from pathlib import Path
+import sys
+import yaml
+
+wf = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))
+triggers = wf.get("on", wf.get(True))
+assert list(triggers.keys()) == ["workflow_dispatch"], f"Unexpected triggers: {triggers}"
+assert wf["permissions"] == {"contents": "read"}
+jobs = wf["jobs"]
+arm_dotnet = jobs["linux-arm64-dotnet"]
+assert arm_dotnet["runs-on"] == "ubuntu-24.04-arm"
+assert arm_dotnet["timeout-minutes"] <= 20
+assert "inputs.suite == 'flutter-ios'" in arm_dotnet["if"]
+intel_cont = jobs["intel-macos-continuation"]
+assert intel_cont["runs-on"] == "macos-15-intel"
+assert intel_cont["timeout-minutes"] <= 45  # (45 + 1) * $0.062 = $2.852 ceiling
+assert "inputs.suite == 'rust-ios'" in intel_cont["if"]
+PY
+
+# 17. Verify m12-linux-arm64-dotnet.sh rejects non-aarch64 hosts immediately.
+if [[ $(uname -m) != aarch64 ]]; then
+    if bash scripts/test/m12-linux-arm64-dotnet.sh "$work/arm64-dotnet-reject" > "$work/arm64-dotnet-reject.log" 2>&1; then
+        printf '%s\n' 'm12-linux-arm64-dotnet.sh accepted non-aarch64 host.' >&2
+        exit 1
+    fi
+    grep -Fq 'This batch requires native Linux aarch64' "$work/arm64-dotnet-reject.log"
+fi
+
+# 18. Verify m12-physical-android.sh actually refuses emulator serials and ro.kernel.qemu=1,
+#     and m12-physical-ios-verify.sh supports static-linked Runner symbols & rejects non-PASS verdicts.
+mkdir -p "$work/fake-android/platform-tools" "$work/fake-stage" "$work/fake-phys-bin"
+for cmd in bash awk tr dirname python3 sha256sum grep; do
+    ln -s -- "$(type -P -- "$cmd")" "$work/fake-phys-bin/$cmd"
+done
+cat > "$work/fake-phys-bin/git" <<SH
+#!/bin/sh
+if [ "\$1" = 'status' ]; then exit 0; fi
+exec "$(type -P git)" "\$@"
+SH
+cat > "$work/fake-android/platform-tools/adb" <<'SH'
+#!/bin/sh
+if [ "$1" = '-s' ] && [ "$3" = 'shell' ] && [ "$4" = 'getprop' ] && [ "$5" = 'ro.kernel.qemu' ]; then
+    printf '1\n'
+    exit 0
+fi
+exit 0
+SH
+chmod +x "$work/fake-phys-bin/git" "$work/fake-android/platform-tools/adb"
+if PATH="$work/fake-phys-bin" ANDROID_HOME="$work/fake-android" ANDROID_SERIAL=emulator-5554 \
+    bash scripts/test/m12-physical-android.sh "$work/fake-stage" "$work/fake-phys-out" > "$work/emu-serial.log" 2>&1; then
+    printf '%s\n' 'm12-physical-android.sh accepted emulator-5554 serial.' >&2; exit 1
+fi
+grep -Fq 'Refusing to record emulator (emulator-5554)' "$work/emu-serial.log"
+if PATH="$work/fake-phys-bin" ANDROID_HOME="$work/fake-android" ANDROID_SERIAL=FAKE12345 \
+    bash scripts/test/m12-physical-android.sh "$work/fake-stage" "$work/fake-phys-out" > "$work/emu-qemu.log" 2>&1; then
+    printf '%s\n' 'm12-physical-android.sh accepted ro.kernel.qemu=1.' >&2; exit 1
+fi
+grep -Fq 'Refusing emulated Android device (ro.kernel.qemu=1' "$work/emu-qemu.log"
+
+# Verify m12-physical-ios-verify.sh static-linked symbol check & non-PASS rejection on mocked Darwin.
+mkdir -p "$work/fake-ios-bin" "$work/fake-runner.app"
+printf 'runner-bin\n' > "$work/fake-runner.app/Runner"
+for cmd in bash awk grep dirname python3; do
+    ln -s -- "$(type -P -- "$cmd")" "$work/fake-ios-bin/$cmd"
+done
+cp -- "$work/fake-phys-bin/git" "$work/fake-ios-bin/git"
+cat > "$work/fake-ios-bin/uname" <<'SH'
+#!/bin/sh
+printf 'Darwin\n'
+SH
+cat > "$work/fake-ios-bin/codesign" <<'SH'
+#!/bin/sh
+exit 0
+SH
+cat > "$work/fake-ios-bin/xcodebuild" <<'SH'
+#!/bin/sh
+printf 'Xcode 26.6\nBuild version 17F113\n'
+SH
+cat > "$work/fake-ios-bin/shasum" <<'SH'
+#!/bin/sh
+printf '0000000000000000000000000000000000000000000000000000000000000000  %s\n' "$3"
+SH
+cat > "$work/fake-ios-bin/xcrun" <<'SH'
+#!/bin/sh
+case "$1" in
+    lipo) printf 'arm64\n' ;;
+    vtool) printf 'platform IOS\nminos 16.0\n' ;;
+    nm) printf '0000000000001000 T _frbgen_openfood_wire__crate__init\n' ;;
+    *) exit 2 ;;
+esac
+SH
+chmod +x "$work/fake-ios-bin/"{uname,codesign,xcodebuild,shasum,xcrun}
+if PATH="$work/fake-ios-bin" OPENFOOD_PHYSICAL_NONINTERACTIVE=1 OPENFOOD_IOS_DEVICE_MODEL='iPhone 15 Pro' \
+    OPENFOOD_IOS_VERSION='26.5' OPENFOOD_IOS_PANTRY_VERDICT=FAIL \
+    bash scripts/test/m12-physical-ios-verify.sh "$work/fake-runner.app" "$work/fake-ios-out" > "$work/ios-fail.log" 2>&1; then
+    printf '%s\n' 'm12-physical-ios-verify.sh accepted non-PASS verdict.' >&2; exit 1
+fi
+grep -Fq 'Physical iPhone Pantry check not confirmed (FAIL)' "$work/ios-fail.log"
+
 printf '%s\n' 'M12 Apple validation infrastructure checks passed.'
