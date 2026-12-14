@@ -63,10 +63,15 @@ if [[ $platform == android ]]; then
     export AR_aarch64_linux_android="$ndk_bin/llvm-ar"
     export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$CC_x86_64_linux_android"
     export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
-    for triplet in x86_64-linux-android aarch64-linux-android; do
-        cargo build --locked --release --target "$triplet" \
-            -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
-    done
+    (
+        # Prevent Bionic API 24+ dlclose() from unmapping Rust cdylibs while
+        # live threads retain pthread_key TLS destructors.
+        openfood_append_rustflags -C link-arg=-Wl,-z,nodelete
+        for triplet in x86_64-linux-android aarch64-linux-android; do
+            cargo build --locked --release --target "$triplet" \
+                -p openfood-uniffi -p openfood-off-native -p openfood-usda-native
+        done
+    )
 fi
 
 write_pom() {
@@ -116,7 +121,7 @@ POM
 
 android_archive() {
     local name=$1 rust_library=$2 destination=$3 artifact=$4
-    local abi triplet library alignments alignment manifest_package=org.openfood.sdk permission=''
+    local abi triplet library alignments alignment dynamic manifest_package=org.openfood.sdk permission=''
     for abi in x86_64 arm64-v8a; do
         case "$abi" in x86_64) triplet=x86_64-linux-android ;; arm64-v8a) triplet=aarch64-linux-android ;; esac
         library="$target/$triplet/release/lib$rust_library.so"
@@ -125,6 +130,11 @@ android_archive() {
         while IFS= read -r alignment; do
             if (( alignment < 16384 )); then printf 'Unsupported ELF alignment in %s\n' "$library" >&2; return 1; fi
         done <<< "$alignments"
+        dynamic=$("$ndk_bin/llvm-readelf" -d "$library")
+        if ! grep -Eq '\(FLAGS_1\).*NODELETE' <<< "$dynamic"; then
+            printf 'Missing DF_1_NODELETE in %s\n' "$library" >&2
+            return 1
+        fi
         mkdir -p "$destination/archive/jni/$abi"
         cp -- "$library" "$destination/archive/jni/$abi/"
     done

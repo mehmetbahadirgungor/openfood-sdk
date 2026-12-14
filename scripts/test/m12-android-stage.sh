@@ -80,6 +80,10 @@ with tempfile.TemporaryDirectory() as work:
                 segments = [int(line.split()[-1], 16) for line in headers.splitlines() if line.lstrip().startswith('LOAD ')]
                 if not segments or min(segments) < 16384:
                     raise SystemExit(f'Invalid 16 KiB load alignment: {bundle.name}/{member}')
+                if Path(member).name.startswith('libopenfood_'):
+                    dynamic = subprocess.check_output([readelf, '-d', library_path], text=True)
+                    if not any('(FLAGS_1)' in line and 'NODELETE' in line for line in dynamic.splitlines()):
+                        raise SystemExit(f'Missing DF_1_NODELETE: {bundle.name}/{member}')
                 checked += 1
-print(f'Verified Android artifact versions, notice contents and alignment of {checked} packaged ELF libraries.')
+print(f'Verified Android artifact versions, notice contents, DF_1_NODELETE and alignment of {checked} packaged ELF libraries.')
 PY

@@ -93,6 +93,30 @@ struct OpenedHandle {
     handle: NonZeroU64,
 }
 
+/// Open a trusted native provider library with platform-appropriate loader flags.
+///
+/// # Safety
+/// The caller must ensure `path` points to a trusted native library whose
+/// initializers are safe to run in this process.
+unsafe fn open_library(path: &Path) -> Result<Library, libloading::Error> {
+    #[cfg(target_os = "android")]
+    {
+        // Android Bionic (API 24+) does not pin a DSO across dlclose() when Rust std
+        // registers pthread_key_create TLS destructors; unmapping the library causes
+        // SIGSEGV inside pthread_key_clean_all() on subsequent thread exit.
+        // RTLD_NODELETE keeps the mapping resident while dlclose() still releases this
+        // handle reference cleanly, protecting both official and custom providers.
+        let flags = libc::RTLD_LAZY | libc::RTLD_LOCAL | libc::RTLD_NODELETE;
+        // SAFETY: caller upholds trusted-library contract; flags match libloading::Library::new plus RTLD_NODELETE.
+        unsafe { libloading::os::unix::Library::open(Some(path), flags) }.map(Library::from)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        // SAFETY: caller upholds trusted-library contract.
+        unsafe { Library::new(path) }
+    }
+}
+
 /// Open an independently built provider by absolute path and verify its declared identity.
 ///
 /// # Safety
@@ -108,7 +132,7 @@ pub unsafe fn load_provider(
     }
     // SAFETY: the caller is responsible for choosing a trusted provider library.
     let library =
-        unsafe { Library::new(path) }.map_err(|_| SdkError::new(ErrorCode::ProviderUnavailable))?;
+        unsafe { open_library(path) }.map_err(|_| SdkError::new(ErrorCode::ProviderUnavailable))?;
     let incompatible = |_| SdkError::new(ErrorCode::UnsupportedOperation);
     // SAFETY: the trusted ABI library exports these versioned signatures on supported targets.
     let call =

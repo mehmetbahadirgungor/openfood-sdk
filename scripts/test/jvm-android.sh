@@ -25,24 +25,41 @@ build_tools="$ANDROID_HOME/build-tools/36.0.0"
 m12_require_commands "$build_tools/apksigner"
 
 run_apk() {
-    local requested=$1 run primary logs
+    local requested=$1 run primary logs crash_logs
     local args=()
     if [[ -n $requested ]]; then args=(--abi "$requested"); fi
     "$adb" -s "$ANDROID_SERIAL" install -r "${args[@]}" "$apk"
+    "$adb" -s "$ANDROID_SERIAL" logcat -c || true
     run="$(date +%s)-$$-$requested"
-    "$adb" -s "$ANDROID_SERIAL" shell am start -W -n org.openfood.sdk.fixture/.MainActivity --es run "$run"
+    "$adb" -s "$ANDROID_SERIAL" shell am start -n org.openfood.sdk.fixture/.MainActivity --es run "$run"
     for attempt in {1..45}; do
         logs=$("$adb" -s "$ANDROID_SERIAL" logcat -d -s OpenFoodM10)
+        crash_logs=$("$adb" -s "$ANDROID_SERIAL" logcat -d -s libc DEBUG)
+        if [[ $crash_logs == *"org.openfood.sdk.fixture"* && $crash_logs == *"Fatal signal"* ]]; then
+            printf '%s\n' 'Android AAR consumer crashed with native fatal signal.' "$crash_logs" "$logs" >&2
+            return 1
+        fi
         if [[ $logs == *"PASS Kotlin, Java and independent Android AARs $run "* ]]; then
+            [[ $logs == *"SURVIVED post-close thread termination $run "* ]] || {
+                printf '%s\n' 'Missing post-close thread termination survival check.' >&2
+                return 1
+            }
             [[ $logs == *"PASS Kotlin, Java and independent Android AARs $run $provider_set"* ]] || {
                 printf '%s\n' 'The staged APK has the wrong provider set.' >&2
                 return 1
             }
+            sleep 1
+            crash_logs=$("$adb" -s "$ANDROID_SERIAL" logcat -d -s libc DEBUG)
+            if [[ $crash_logs == *"org.openfood.sdk.fixture"* && $crash_logs == *"Fatal signal"* ]]; then
+                printf '%s\n' 'Android AAR consumer crashed after PASS.' "$crash_logs" "$logs" >&2
+                return 1
+            fi
             primary=$("$adb" -s "$ANDROID_SERIAL" shell dumpsys package org.openfood.sdk.fixture | grep -Eo 'primaryCpuAbi=[^[:space:]]+')
             if [[ -n $requested && $primary != "primaryCpuAbi=$requested" ]]; then
                 printf 'Unexpected Android fixture CPU ABI %s\n' "$primary" >&2
                 return 1
             fi
+            printf '%s\n' "$logs" | grep -F "SURVIVED post-close thread termination $run " || true
             printf 'PASS Kotlin, Java and independent Android AARs (%s, %s)\n' "$primary" "$provider_set"
             return 0
         fi

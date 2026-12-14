@@ -289,3 +289,116 @@ fn cancellation_releases_a_pending_library_operation_after_provider_removal() {
         assert_eq!(result.unwrap_err().code(), ErrorCode::Cancelled);
     });
 }
+
+#[cfg(target_os = "linux")]
+fn read_vm_rss_kib() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            return rest.split_whitespace().next()?.parse().ok();
+        }
+    }
+    None
+}
+
+#[test]
+#[ignore = "requires the independently compiled OFF and USDA libraries"]
+fn repeated_load_close_failures_concurrency_and_thread_exit_preserve_memory_and_state() {
+    let off = library("OPENFOOD_OFF_LIBRARY");
+    let usda = library("OPENFOOD_USDA_LIBRARY");
+
+    // 1. Exceed Plugin MAX_PROVIDERS (1024) sequentially to prove Command::Close
+    //    destroys every provider handle without leaking registry entries.
+    for _ in 0..1050 {
+        // SAFETY: workspace-built official provider fixture.
+        let provider = unsafe { load_provider(&off, "off", OFF_CONFIG) }.unwrap();
+        assert_eq!(provider.id(), "off");
+        drop(provider);
+    }
+
+    #[cfg(target_os = "linux")]
+    let rss_before = read_vm_rss_kib();
+
+    // 2. Exercise identity mismatch, config init failure, concurrent sessions,
+    //    and normal dispatch/close on short-lived worker threads that terminate
+    //    and are joined before the test succeeds (provider removal + cancellation
+    //    is covered by cancellation_releases_a_pending_library_operation_after_provider_removal).
+    for cycle in 0..64 {
+        let off_path = off.clone();
+        let usda_path = usda.clone();
+        std::thread::Builder::new()
+            .name(format!("provider-lifecycle-{cycle}"))
+            .spawn(move || {
+                // Identity mismatch and initialization failure must clean up and let thread exit.
+                // SAFETY: workspace-built official provider fixtures.
+                let wrong = unsafe { load_provider(&usda_path, "off", USDA_CONFIG) }
+                    .err()
+                    .unwrap();
+                assert_eq!(wrong.code(), ErrorCode::InvalidRequest);
+                let bad_cfg = unsafe { load_provider(&off_path, "off", b"{}") }
+                    .err()
+                    .unwrap();
+                assert_eq!(bad_cfg.code(), ErrorCode::InvalidRequest);
+
+                block_on(async {
+                    let transport = Arc::new(Fixtures::default());
+                    let providers = unsafe {
+                        [
+                            load_provider(&off_path, "off", OFF_CONFIG).unwrap(),
+                            load_provider(&usda_path, "usda", USDA_CONFIG).unwrap(),
+                        ]
+                    };
+                    let client = OpenFoodClient::with_providers(
+                        ClientConfig {
+                            transport: Some(transport),
+                            ..ClientConfig::default()
+                        },
+                        providers,
+                    )
+                    .unwrap();
+                    let cancel = CancellationToken::new();
+                    let (r1, r2) = join!(
+                        client.get_by_barcode(
+                            BarcodeRequest {
+                                gtin: Gtin::parse("0036000291452").unwrap(),
+                                options: QueryOptions {
+                                    providers: Some(vec!["off".into()]),
+                                    ..QueryOptions::default()
+                                },
+                            },
+                            &cancel,
+                        ),
+                        client.get_by_id(
+                            IdRequest {
+                                provider_id: "usda".into(),
+                                external_id: "90001".into(),
+                                options: QueryOptions::default(),
+                            },
+                            &cancel,
+                        ),
+                    );
+                    assert_eq!(r1.unwrap().items()[0].primary().name(), "Fixture oat drink");
+                    assert_eq!(
+                        r2.unwrap().items()[0].primary().name(),
+                        "Synthetic foundation oats"
+                    );
+                    client.close().await;
+                });
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    if let (Some(before), Some(after)) = (rss_before, read_vm_rss_kib()) {
+        let delta_kib = after.saturating_sub(before);
+        eprintln!(
+            "provider-native repeated load/close RSS: before={before} KiB after={after} KiB delta={delta_kib} KiB"
+        );
+        assert!(
+            delta_kib < 32 * 1024,
+            "Unexpected unbounded RSS growth across 64 load/close thread cycles: {delta_kib} KiB"
+        );
+    }
+}
