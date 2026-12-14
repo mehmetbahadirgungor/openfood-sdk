@@ -271,7 +271,7 @@ jobs:
           python-version: '3.10'
           architecture: x64
       - name: Run bounded Intel macOS 7-SDK compatibility, benchmarks, integrity and provenance
-        timeout-minutes: 38
+        timeout-minutes: 40
         shell: bash
         run: bash scripts/test/m12-apple-runner.sh desktop-continuation
       - name: Retain the verified private evidence briefly

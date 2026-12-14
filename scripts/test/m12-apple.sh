@@ -191,8 +191,12 @@ PY
         m12_phase javascript-packaging "$stage/logs/javascript-packaging.txt" bash scripts/package/javascript.sh "$packages/javascript"
         m12_phase dart-packaging "$stage/logs/dart-packaging.txt" bash scripts/package/dart.sh --web "$packages/dart"
 
-        cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
+        # jvm-packaging already builds openfood-bindgen into $CARGO_TARGET_DIR/debug/openfood-bindgen
+        # with remap-rustflags.sh; avoid a redundant ~3m un-remapped rebuild if it is already present.
         export OPENFOOD_M12_BINDGEN="$(cd -- "$CARGO_TARGET_DIR" && pwd)/debug/openfood-bindgen"
+        if [[ ! -x $OPENFOOD_M12_BINDGEN ]]; then
+            cargo build --locked -p openfood-uniffi --features bindgen --bin openfood-bindgen
+        fi
         test -x "$OPENFOOD_M12_BINDGEN"
 
         df -h "$root" "${RUNNER_TEMP:-/tmp}" >&2 || true
