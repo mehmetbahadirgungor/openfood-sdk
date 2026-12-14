@@ -2077,6 +2077,59 @@ candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
   signed Release execution, iOS 16 minimum-runtime floor, and `x86_64` iOS
   simulator SwiftPM execution remain open.
 
+### M12 desktop Safari external validation (`m12-safari`, attempt 1) & infrastructure remediation
+
+**Attempt 1 failed before browser SDK assertions on December 14, 2026 on
+Codemagic Personal `mac_mini_m2` (USD 0 actual spend).** Build
+`6b1fb2b15b127f6f8cbb1e3a` ran workflow `m12-safari` (`M12 desktop Safari
+installed Web SDKs`, 45-minute cap) on `implementation/mvp` at revision
+`e014a37f067b31b9bb47af2db77e0bfe2751c78e`, descended from unchanged production
+candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
+
+- **Failure & allowance:** Build ran `4m 50s` (~5 min used; ~454 free monthly
+  M2 minutes remaining, paid subscription disabled, USD 0 spend). Rust release
+  WASM/native compilation and `safaridriver --enable` / `/status` readiness
+  succeeded, then `tests/integration/dart-packages/browser.py:69` (`POST
+  /session` with hardcoded `urllib timeout=20`) timed out (`TimeoutError: timed
+  out`) before browser SDK assertions could execute. No failure diagnostic
+  archive was captured on Codemagic.
+- **Root-cause analysis & infrastructure remediation (genuine Safari preserved;
+  no Playwright WebKit substitution):**
+  - `tests/integration/dart-packages/browser.py`: Replaced the shared 20s HTTP
+    timeout with validated, separated, bounded timeouts
+    (`SAFARI_STATUS_TIMEOUT_SECONDS=20`, `SAFARI_SESSION_TIMEOUT_SECONDS=90`
+    for cold-start Safari `POST /session`, `SAFARI_REQUEST_TIMEOUT_SECONDS=20`,
+    `SAFARI_RESULT_TIMEOUT_SECONDS=45`, hard-capped at `300s`), added
+    `--preflight <safaridriver>` verifying genuine Safari session creation,
+    loopback navigation + `/verification` callback, and `DELETE /session`
+    teardown, and captured `safaridriver` output + structured failure summaries
+    (`safari-webdriver-failure.txt`, `safaridriver-output.log`) instead of
+    discarding to `DEVNULL`.
+  - `scripts/test/m12-safari-preflight.sh` (new) & `scripts/test/m12-apple-runner.sh`
+    & `scripts/test/m12-safari.sh`: Runs environment diagnostics (`sw_vers`,
+    Safari version, `safaridriver --version`, `launchctl managername`, console
+    owner, active `WindowServer`/`Safari`/`safaridriver`/`WebKit` processes),
+    stale `safaridriver` cleanup, `sudo -n /usr/bin/safaridriver --enable`,
+    best-effort non-fatal first-run preferences, and `browser.py --preflight`
+    **before** `rustup`/Dart/npm/`wasm-bindgen` setup and JS/Dart WASM
+    compilation so any GUI/Aqua or Remote Automation blocker fails fast (< 2
+    min). Preserves all existing JS and Dart Web SDK assertions unchanged.
+  - `codemagic.yaml` & `scripts/test/m12-apple-runner.sh`: On `m12-safari`
+    failure, packages strictly separated bounded failure diagnostics
+    (`target/m12-diagnostics/m12-diagnostics-safari-<arch>-<revision>.tar.gz`
+    + `.sha256`, containing `M12-DIAGNOSTICS.json`, `M12-DIAGNOSTIC-SHA256SUMS`,
+    and log tails — zero packages or release provenance). Documented Codemagic
+    manual **Enable SSH/VNC access** interactive debugging and supervised local
+    Mac fallback in `docs/m12-apple-validation.md`.
+- **Local verification & validation boundary:** Expanded
+  `tests/integration/apple/test_safari_runner.py` (7 deterministic tests
+  covering happy path, unexpected marker cleanup, `--preflight`, separated cold
+  start timeout, `POST /session` timeout diagnostics + driver termination,
+  early driver crash fail-fast, and invalid timeout rejection) and added Test
+  13 to `scripts/test/m12-apple-test.sh` (mocked macOS preflight + fail-fast
+  before packaging). Local mocks do **not** establish real Safari execution;
+  actual macOS Safari validation remains open (no build dispatched).
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, Windows 11 ARM64
@@ -2085,10 +2138,11 @@ The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, Windows 11 ARM64
 Release consumers), and Codemagic Flutter iOS ARM64 simulator (`build
 6b1fac0ebddbd5451f9e4d1b`) batches have passed on their tested environments.
 Remaining open M12 gates include:
-- **Remaining Codemagic M2 batch (~459–460 free M2 min remaining, USD 0
-  spend):** `m12-safari` (desktop Safari JS + Dart Web SDKs, 45m cap, using
-  the single sealed `.tar.gz` + `.sha256` archive — or supervised local Mac if
-  hosted `safaridriver` GUI session is unavailable).
+- **Remaining Codemagic M2 batch (~454 free M2 min remaining, USD 0 spend):**
+  `m12-safari` (desktop Safari JS + Dart Web SDKs, 45m cap; attempt 1
+  `6b1fb2b15b127f6f8cbb1e3a` timed out at 20s in `POST /session`; now remediated
+  with pre-build Safari preflight, 90s cold-start session timeout, bounded
+  failure diagnostics, and Codemagic SSH/VNC or supervised local Mac fallback).
 - **Native Intel macOS (`macos-15-intel`) & `x86_64` iOS simulator:**
   Attempt 3 (`run 49143686385`) passed all 15 packaging & installed-consumer
   phases + Rust/Dart/Python/JS compatibility before the now-remediated

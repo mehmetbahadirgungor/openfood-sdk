@@ -9,7 +9,19 @@ if [[ $# != 1 || $(uname -s) != Darwin ]]; then
 fi
 stage=$(cd -- "$1" && pwd)
 driver=${SAFARIDRIVER:-/usr/bin/safaridriver}
-"$driver" --version
+host_python=${HOST_PYTHON:-python3}
+diag_dir=${OPENFOOD_SAFARI_DIAGNOSTICS_DIR:-}
+if [[ ${OPENFOOD_SAFARI_PREFLIGHT_DONE:-0} != 1 ]]; then
+    if [[ -n $diag_dir ]]; then
+        OPENFOOD_SAFARI_SKIP_ENABLE="${OPENFOOD_SAFARI_SKIP_ENABLE:-1}" \
+            bash "$root/scripts/test/m12-safari-preflight.sh" "$diag_dir"
+    else
+        OPENFOOD_SAFARI_SKIP_ENABLE="${OPENFOOD_SAFARI_SKIP_ENABLE:-1}" \
+            bash "$root/scripts/test/m12-safari-preflight.sh"
+    fi
+else
+    "$driver" --version
+fi
 dart=$(command -v -- "${DART:-dart}")
 node=$(command -v -- node)
 npm=$(command -v -- npm)
@@ -39,7 +51,7 @@ done
     "$npm" install --offline --no-audit --no-fund --ignore-scripts "$stage/javascript/"*.tgz
 )
 runner="$root/tests/integration/dart-packages/browser.py"
-python3 "$runner" "$work/javascript" "$driver" 'PASS OpenFood JavaScript browser SDK' safari
+"$host_python" "$runner" "$work/javascript" "$driver" 'PASS OpenFood JavaScript browser SDK' safari
 
 for name in openfood openfood_off openfood_usda; do
     package="$work/dart/$name"
@@ -74,4 +86,4 @@ cp -- "$root/tests/integration/dart-packages/web_start.mjs" "$work/dart/site/sta
     "$dart" pub get
     "$dart" compile js -O0 -o site/main.dart.js main.dart
 )
-python3 "$runner" "$work/dart/site" "$driver" 'PASS independent OFF and USDA Dart Web archives' safari
+"$host_python" "$runner" "$work/dart/site" "$driver" 'PASS independent OFF and USDA Dart Web archives' safari

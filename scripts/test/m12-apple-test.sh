@@ -800,6 +800,11 @@ for wf_id, (batch, duration) in expected.items():
         f"target/m12-evidence/m12-apple-{batch}-*.tar.gz",
         f"target/m12-evidence/m12-apple-{batch}-*.tar.gz.sha256",
     ]
+    if batch == "safari":
+        want_artifacts.extend([
+            "target/m12-diagnostics/m12-diagnostics-safari-*.tar.gz",
+            "target/m12-diagnostics/m12-diagnostics-safari-*.tar.gz.sha256",
+        ])
     if artifacts != want_artifacts:
         raise SystemExit(f"{wf_id}: expected single sealed archive artifacts {want_artifacts}, found {artifacts}")
 
@@ -856,5 +861,113 @@ verify_args = Namespace(
 with contextlib.redirect_stdout(io.StringIO()):
     evidence.verify(verify_args)
 PY
+
+# 13. Verify Safari WebDriver preflight captures macOS environment diagnostics, runs
+#     genuine safaridriver --preflight, and fails fast before JS/Dart SDK compilation.
+safari_mock="$work/safari-mock-bin"
+safari_diag="$work/safari-diag"
+mkdir -p "$safari_mock" "$safari_diag"
+for cmd in bash cat chmod dirname grep id mkdir mktemp printf python3 rm sleep tee tr; do
+    ln -s -- "$(type -P -- "$cmd")" "$safari_mock/$cmd"
+done
+cat > "$safari_mock/uname" <<'SH'
+#!/bin/sh
+if [ "$1" = '-s' ]; then printf 'Darwin\n'; else printf 'arm64\n'; fi
+SH
+cat > "$safari_mock/sw_vers" <<'SH'
+#!/bin/sh
+printf 'ProductName:\tmacOS\nProductVersion:\t26.5.1\n'
+SH
+cat > "$safari_mock/launchctl" <<'SH'
+#!/bin/sh
+printf 'Aqua\n'
+SH
+cat > "$safari_mock/stat" <<'SH'
+#!/bin/sh
+printf 'builder\n'
+SH
+cat > "$safari_mock/ps" <<'SH'
+#!/bin/sh
+printf '  100 _windowserver /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n'
+SH
+cat > "$safari_mock/pkill" <<'SH'
+#!/bin/sh
+exit 0
+SH
+cat > "$safari_mock/sudo" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$OPENFOOD_TEST_SAFARI_SUDO_LOG"
+exit 0
+SH
+cat > "$safari_mock/defaults" <<'SH'
+#!/bin/sh
+exit 0
+SH
+cat > "$safari_mock/safaridriver" <<'PY'
+#!/usr/bin/env python3
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+import sys
+from urllib.request import Request, urlopen
+
+if len(sys.argv) >= 2 and sys.argv[1] == '--version':
+    print('Included with Safari 26.5 (21626.1.1)')
+    raise SystemExit(0)
+if os.environ.get('MOCK_SAFARI_PREFLIGHT_FAIL') == '1':
+    sys.stderr.write('mock safaridriver: GUI session unavailable\n')
+    sys.stderr.flush()
+    raise SystemExit(1)
+
+class Driver(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+    def respond(self, value):
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(json.dumps({'value': value}).encode())
+    def do_GET(self):
+        self.respond({'ready': True})
+    def do_POST(self):
+        data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path == '/session':
+            self.respond({'sessionId': 'preflight', 'capabilities': {'browserVersion': '26.5'}})
+        elif self.path == '/session/preflight/url':
+            req = Request(data['url'] + 'verification', data=b'PASS Safari WebDriver preflight')
+            with urlopen(req) as resp:
+                assert resp.status == 204
+            self.respond(None)
+    def do_DELETE(self):
+        self.respond(None)
+
+HTTPServer(('127.0.0.1', int(sys.argv[2])), Driver).serve_forever()
+PY
+chmod +x "$safari_mock/uname" "$safari_mock/sw_vers" "$safari_mock/launchctl" "$safari_mock/stat" \
+    "$safari_mock/ps" "$safari_mock/pkill" "$safari_mock/sudo" "$safari_mock/defaults" "$safari_mock/safaridriver"
+
+PATH="$safari_mock" HOST_PYTHON="$safari_mock/python3" SAFARIDRIVER="$safari_mock/safaridriver" \
+    OPENFOOD_TEST_SAFARI_SUDO_LOG="$work/safari-sudo.log" \
+    bash scripts/test/m12-safari-preflight.sh "$safari_diag" > "$work/safari-preflight-pass.log" 2>&1 \
+    || { cat "$work/safari-preflight-pass.log" >&2; exit 1; }
+grep -Fq 'launchctl_manager=Aqua' "$safari_diag/safari-preflight.log"
+grep -Fq 'Safari 26.5' "$safari_diag/safari-preflight.log"
+grep -Fq 'PASS Safari WebDriver preflight' "$safari_diag/safari-preflight.log"
+grep -Fq -- "-n $safari_mock/safaridriver --enable" "$work/safari-sudo.log"
+
+# Verify m12-safari.sh fails fast in preflight before touching dart/node/cargo packaging.
+safari_fail_stage="$work/safari-fail-stage"
+safari_fail_diag="$work/safari-fail-diag"
+mkdir -p "$safari_fail_stage" "$safari_fail_diag"
+if PATH="$safari_mock" HOST_PYTHON="$safari_mock/python3" SAFARIDRIVER="$safari_mock/safaridriver" \
+    OPENFOOD_SAFARI_DIAGNOSTICS_DIR="$safari_fail_diag" \
+    MOCK_SAFARI_PREFLIGHT_FAIL=1 \
+    bash scripts/test/m12-safari.sh "$safari_fail_stage" > "$work/safari-fail.log" 2>&1; then
+    printf '%s\n' 'm12-safari.sh succeeded despite failing Safari preflight.' >&2; exit 1
+fi
+test ! -e "$safari_fail_stage/javascript"
+test ! -e "$safari_fail_stage/dart"
+grep -Fq 'GUI session unavailable' "$safari_fail_diag/safaridriver-output.log"
+grep -Fq 'Safari WebDriver failure' "$safari_fail_diag/safari-webdriver-failure.txt"
 
 printf '%s\n' 'M12 Apple validation infrastructure checks passed.'

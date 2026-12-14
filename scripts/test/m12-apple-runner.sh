@@ -71,19 +71,73 @@ if [[ $batch == desktop || $batch == swift-ios ]]; then
     mkdir -p "$stage/logs"
 fi
 tools=$(mktemp -d)
-trap 'rm -rf -- "$tools"' EXIT
+diag_root="$root/target/m12-diagnostics"
+safari_diag_dir="$diag_root/safari"
+cleanup_runner() {
+    local rc=$?
+    if [[ $rc -ne 0 && $channel == Codemagic && $batch == safari ]]; then
+        mkdir -p "$safari_diag_dir"
+        if [[ -f $stage/toolchains.txt ]]; then
+            cp -- "$stage/toolchains.txt" "$safari_diag_dir/toolchains.txt" || true
+        fi
+        if [[ -f $stage/validation.log ]]; then
+            tail -c 65536 "$stage/validation.log" > "$safari_diag_dir/validation.log" || true
+        fi
+        "${PYTHON:-python3}" - "$safari_diag_dir" "$revision" "$batch" "$arch" <<'PY' || true
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+diag_dir = Path(sys.argv[1])
+revision, batch, arch = sys.argv[2], sys.argv[3], sys.argv[4]
+files = sorted(
+    p for p in diag_dir.iterdir()
+    if p.is_file() and not p.is_symlink() and p.name not in ("M12-DIAGNOSTICS.json", "M12-DIAGNOSTIC-SHA256SUMS")
+)
+meta = diag_dir / "M12-DIAGNOSTICS.json"
+meta.write_text(json.dumps({
+    "classification": "failed-run diagnostics only",
+    "channel": "Codemagic",
+    "target": f"apple-{batch}-{arch}",
+    "validation_revision": revision,
+    "logs": [p.name for p in files],
+}, indent=2) + "\n", encoding="utf-8")
+all_files = sorted([*files, meta], key=lambda p: p.name)
+sums = diag_dir / "M12-DIAGNOSTIC-SHA256SUMS"
+sums.write_text(
+    "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in all_files),
+    encoding="utf-8",
+)
+PY
+        local diag_bundle="m12-diagnostics-$batch-$arch-$revision.tar.gz"
+        COPYFILE_DISABLE=1 tar -czf "$diag_root/$diag_bundle" -C "$diag_root" "$batch" || true
+        (cd -- "$diag_root" && shasum -a 256 "$diag_bundle" > "$diag_bundle.sha256" && shasum -a 256 -c "$diag_bundle.sha256") || true
+    fi
+    rm -rf -- "$tools"
+    return "$rc"
+}
+trap cleanup_runner EXIT
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 export RUSTUP_TOOLCHAIN=1.96.0
+sw_vers
+xcodebuild -version
+df -h "$root" "${RUNNER_TEMP:-/tmp}" || true
+
+if [[ $batch == safari ]]; then
+    mkdir -p "$safari_diag_dir"
+    export OPENFOOD_SAFARI_DIAGNOSTICS_DIR="$safari_diag_dir"
+    bash scripts/test/m12-safari-preflight.sh "$safari_diag_dir"
+    export OPENFOOD_SAFARI_PREFLIGHT_DONE=1
+fi
+
 if ! command -v rustup >/dev/null; then
     curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location https://sh.rustup.rs \
         | sh -s -- -y --no-modify-path --default-toolchain none
 fi
 rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt
-sw_vers
-xcodebuild -version
 rustc --version
-df -h "$root" "${RUNNER_TEMP:-/tmp}" || true
 
 if [[ $batch == desktop || $batch == safari ]]; then
     node --version | grep -E '^v22\.'
@@ -188,9 +242,6 @@ fi
 if [[ $batch == simulator ]]; then
     flutter --version
     flutter precache --ios
-fi
-if [[ $batch == safari ]]; then
-    sudo -n /usr/bin/safaridriver --enable
 fi
 
 xcode=$(xcodebuild -version | sed -n '1p')

@@ -40,3 +40,5 @@ workflows:
     artifacts:
       - target/m12-evidence/m12-apple-safari-*.tar.gz
       - target/m12-evidence/m12-apple-safari-*.tar.gz.sha256
+      - target/m12-diagnostics/m12-diagnostics-safari-*.tar.gz
+      - target/m12-diagnostics/m12-diagnostics-safari-*.tar.gz.sha256
