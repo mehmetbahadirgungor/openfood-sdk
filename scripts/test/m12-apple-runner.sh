@@ -238,3 +238,15 @@ fi
 bash scripts/test/m12-apple.sh "$batch" "$stage" 2>&1 | tee "$stage/validation.log"
 "${PYTHON:-python3}" scripts/test/m12-evidence.py record --stage "$stage" --candidate "$candidate" --revision "$revision" \
     --channel "$channel" --target "apple-$batch-$arch" ${provenance_toolchains[@]+"${provenance_toolchains[@]}"}
+"${PYTHON:-python3}" scripts/test/m12-evidence.py verify --stage "$stage" --candidate "$candidate" --revision "$revision" \
+    --channel "$channel" --target "apple-$batch-$arch"
+if [[ $channel == Codemagic ]]; then
+    bundle_dir="$root/target/m12-evidence"
+    bundle_name="m12-apple-$batch-$arch-$revision.tar.gz"
+    if [[ -e $bundle_dir/$bundle_name || -L $bundle_dir/$bundle_name || -e $bundle_dir/$bundle_name.sha256 || -L $bundle_dir/$bundle_name.sha256 ]]; then
+        printf 'Codemagic evidence archive already exists: %s\n' "$bundle_dir/$bundle_name" >&2
+        exit 2
+    fi
+    COPYFILE_DISABLE=1 tar -czf "$bundle_dir/$bundle_name" -C "$bundle_dir" "$batch"
+    (cd -- "$bundle_dir" && shasum -a 256 "$bundle_name" > "$bundle_name.sha256" && shasum -a 256 -c "$bundle_name.sha256")
+fi

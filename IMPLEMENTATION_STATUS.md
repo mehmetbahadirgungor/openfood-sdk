@@ -1950,44 +1950,120 @@ candidate `77a7600cec7d1f25d44202164699ccc48d418bbe` without modification.
   safety on macOS; actual execution on `macos-15-intel` and Codemagic `mac_mini_m2`
   remains mandatory.
 
+### M12 macOS ARM64 external validation (`m12-macos-arm64`, attempt 1)
+
+**Passed on December 13, 2026 UTC (December 14, 2026 local) on Codemagic
+Personal `mac_mini_m2` (USD 0 actual spend).** Build `6b1f0a6fdbc5e1154479e793` ran workflow `m12-macos-arm64`
+(`M12 native macOS ARM64 installed SDKs`, 100-minute cap) on `implementation/mvp`
+at validation revision `39cd05894fb33d4306fe201fd19929f753392142`, descended
+from unchanged production candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
+
+- **Verified native ARM64 runtimes & host:** `macOS 26.5.1 (25F80)` (`Darwin
+  25.5.0`, `arm64`, non-Rosetta), `Xcode 26.6 (17F113)`, `Apple Swift 6.3.3`
+  (`arm64-apple-macosx26.0`), `Rust 1.96.0 aarch64-apple-darwin` (plus MSRV
+  `1.91.0`), `Node v22.22.2 darwin-arm64`, `CPython 3.10.20 arm64`, `Dart
+  3.10.0 macos_arm64` + `wasm-bindgen 0.2.130`, `Zulu OpenJDK 17.0.19` +
+  `Kotlin 2.2.21 darwin-aarch64`, and exact `.NET SDK 10.0.405 osx-arm64`.
+- **All 19 validation phases passed (`exit 0`, 22m 53s inside `m12-apple.sh`,
+  24m 50s total build duration):**
+  - Packaging & installed Rust-free consumers across all 7 ecosystems: `cargo`
+    (70s, 6 crates + offline consumer), `rust-msrv` (54s, Rust 1.91.0 check),
+    `notices` (1s), `swift-packaging` (297s, 5 Apple slices & 3 XCFrameworks),
+    `swift` (69s, 4 SwiftPM consumers + 5/5 ABI), `dotnet-packaging` (40s),
+    `dotnet` (21s, exact `.NET 10.0.405`, 7 asset guards, 4 consumers, 5/5 ABI),
+    `jvm-packaging` (18s), `jvm` (52s, Kotlin/Java clients, 3 Maven configs,
+    5/5 ABI), `python-packaging` (40s), `python` (19s, CPython `3.10.20`,
+    37/37 tests including `test_installed_wheel_shutdown`, 5/5 ABI),
+    `javascript-packaging` (73s), `javascript` (5s, Node `v22.22.2`, 9/9 tests
+    + 3 provider fixtures), `dart-packaging` (35s, `--web` + `macos_arm64`),
+    and `dart` (9s, all 4 archive consumers + standalone AOT).
+  - **ARM64 iOS Simulator SwiftPM Release consumers (`swift-ios`, 299s):**
+    Built and executed all four configurations (`core`, `off`, `usda`, `both`)
+    via the deterministic Xcode project and shared scheme on `iPhone 17 Pro Max
+    / com.apple.CoreSimulator.SimRuntime.iOS-26-5` (`vtool`: `platform
+    IOSSIMULATOR`, `minos 16.0`, `sdk 26.5`; `lipo -archs`: `arm64`).
+  - **Release-profile cross-language compatibility (`compatibility`, 147s):**
+    All 7 SDK compatibility runners passed on real macOS ARM64 (`Rust`, `Dart`,
+    `Python`, `JavaScript`, `Swift` with `--release`, `@rpath/libOpenFoodBridge.dylib`
+    install name, and `arm64` Mach-O checks, `Kotlin/JVM`, and `C#/.NET 10.0.405`).
+  - **Platform benchmarks (`benchmarks`, 120s):** Core (`init_and_register`
+    p50 `0.54 us`, `single_provider_uncached` c=1 p50 `36.79 us`,
+    `two_providers_cache_hit` c=128 `71,161.25/s`, `sustained_cache_churn`
+    `49,600 -> 52,064 KiB` RSS), loopback HTTPS E2E, and all non-Rust FFI/WASM
+    p50 baselines (`js_wasm_v8` `68.17 us`, `swift_uniffi` `120.17 us`,
+    `node_napi` `199.88 us`, `csharp_c_abi` `202.20 us`, `dart_frb` `301.00 us`,
+    `kotlin_jvm_jna` `348.50 us`, `python_pyo3` `377.54 us`).
+  - **Package integrity (`package-integrity`, 4s):** Verified all 33 release
+    candidate `0.1.0` artifacts, `15` native `arm64` Mach-O libraries, and `9`
+    Apple XCFramework slices.
+- **Full independent local retrieval & verification (`58/58` files):**
+  - Codemagic packaged 46/58 files into `openfood-sdk_1_artifacts.zip`
+    (`90,620,887` bytes, SHA-256
+    `96da6b72b25b2a90cd3b2df01002f2c81f5b158d40f7555550a2d36f18fb2a85`) and
+    exposed the 9 `.jar` and 3 `.whl` files as individual downloads on build
+    `6b1f0a6fdbc5e1154479e793`. After retrieving all 12 individual files into
+    `target/m12-macos-arm64-attempt1/` (all 13 downloads sealed in
+    `DOWNLOAD-SHA256SUMS`), `python3 scripts/test/m12-evidence.py verify
+    --stage ... --candidate 77a7600cec7d1f25d44202164699ccc48d418bbe --revision
+    39cd05894fb33d4306fe201fd19929f753392142 --channel Codemagic --target
+    apple-desktop-arm64` passed (`Verified 58 staged files for Codemagic /
+    apple-desktop-arm64`).
+  - `sha256sum --strict --check M12-SHA256SUMS` (`58/58` OK),
+    `sha256sum --strict --check packages/SHA256SUMS.txt` (`33/33` OK),
+    `verify-release-candidate.py 0.1.0 ... --apple-desktop` on a clean copy
+    (byte-identical `SHA256SUMS.txt`), `gitleaks dir --redact` on `logs/` (0
+    leaks), and independent Linux Mach-O header parsing of all `15/15` native
+    desktop `arm64` binaries (`dart`: 3, `python`: 3, `javascript`: 3, `jvm`:
+    3, `dotnet`: 3) plus all `9/9` Apple XCFramework slices passed.
+- **Allowance & future single-archive hardening:** Build consumed `24m 50s`
+  (~25 min of 500 free monthly M2 minutes; ~475 free M2 minutes remaining, paid
+  subscription disabled, USD 0 spend). Updated `scripts/test/m12-apple-runner.sh`
+  and `codemagic.yaml` so future Codemagic batches self-verify via
+  `m12-evidence.py verify` and emit a single `COPYFILE_DISABLE=1`
+  `m12-apple-<batch>-<arch>-<revision>.tar.gz` archive plus `.sha256` sidecar,
+  preventing fragmented `.jar`/`.whl` downloads.
+
 ## Next eligible work
 
-The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, and Windows 11
-ARM64 (`run 48867799941`, with CPython 3.11.9 ARM64) batches have passed.
+The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, Windows 11 ARM64
+(`run 48867799941`, with CPython 3.11.9 ARM64), and Codemagic macOS ARM64
+(`build 6b1f0a6fdbc5e1154479e793`, all 7 native SDKs + ARM64 SwiftPM iOS
+Simulator Release consumers) batches have passed on their tested environments.
 Remaining open M12 gates include:
-- **Apple hosted validation (zero runs dispatched in this checkpoint):**
-  `scripts/test/compatibility.sh` now defaults to `--release` on Darwin with
-  `@rpath/libOpenFoodBridge.dylib` install-name and Mach-O checks, but actual
-  Apple runtime validation remains open for both Codemagic M2
-  (`m12-macos-arm64`, `m12-ios-simulator`, `m12-safari` — 500 free M2
-  min/month Personal allowance with paid billing disabled) and Intel macOS
-  (`macos-15-intel` outstanding compatibility, benchmarks, package-integrity,
-  and provenance gates; ~USD 3.256 estimated remaining GitHub included compute
-  until reset in 19 days).
-- **Minimum runtimes & support decisions:** CPython 3.10 Windows ARM64 (no
-  official `win32-arm64` installer in `actions/python-versions`), Windows OS
-  floor and desktop/server policy, Linux `glibc 2.34` wheel execution floor,
-  Linux ARM64 hosted `.NET SDK 10.0.405` check, and Swift Linux ARM64 support
-  decision.
-- **Apple & mobile platforms:** Native `macOS x86_64` (`macos-15-intel`,
-  attempt 3 passed all 15 packaging & installed-consumer phases + Rust/Dart/
-  Python/JS compatibility before `compat-swift` debug stack overflow),
-  separate `x86_64` iOS simulator gate (`m12-swift-ios.sh`), Codemagic
-  `macOS ARM64` (+ ARM64 `swift-ios` / Flutter `iOS` simulator / desktop
-  `Safari`), macOS 13 / iOS 16 / Swift 6.0 floor evidence, and physical
-  Android ARM64 (plus API 24) and iPhone 15 Pro release execution.
-- **Live browser staging & final release assembly:** Real staging OFF/USDA
-  proxy CORS/CSP/COOP/COEP validation, final combined multi-architecture
-  archives with clean Rust-free consumer reruns, near-release audit refresh,
-  independent final release review, and explicit maintainer readiness approval
-  before M13. Further hosted batches require separate authorization.
+- **Remaining Codemagic M2 batches (~475 free M2 min remaining, USD 0 spend):**
+  `m12-ios-simulator` (Flutter ARM64 iOS Simulator, 95m cap) and `m12-safari`
+  (desktop Safari JS + Dart Web SDKs, 45m cap — or supervised local Mac if
+  hosted `safaridriver` GUI session is unavailable). Both now use the single
+  sealed `.tar.gz` + `.sha256` evidence bundle.
+- **Native Intel macOS (`macos-15-intel`) & `x86_64` iOS simulator:**
+  Attempt 3 (`run 49143686385`) passed all 15 packaging & installed-consumer
+  phases + Rust/Dart/Python/JS compatibility before the now-remediated
+  `compat-swift` debug stack overflow (`39cd058`). Outstanding Intel macOS
+  `compatibility`, `benchmarks`, `package-integrity`, and sealed provenance
+  (~USD 3.256 estimated remaining GitHub included compute until reset in 19
+  days) plus the separate `x86_64` iOS simulator gate (`m12-swift-ios.sh`)
+  remain open.
+- **Minimum runtimes & support decisions:** macOS 13 / iOS 16 / Swift 6.0
+  floors (Codemagic M2 tested macOS `26.5.1` / iOS Simulator `26.5` / Swift
+  `6.3.3`), CPython 3.10 Windows ARM64 (no official `win32-arm64` installer in
+  `actions/python-versions`), Windows OS floor and desktop/server policy, Linux
+  `glibc 2.34` wheel execution floor, Linux ARM64 hosted `.NET SDK 10.0.405`
+  check, and Swift Linux ARM64 support decision.
+- **Physical devices, live browser staging & final release assembly:** Physical
+  Android ARM64 (plus API 24) and iPhone 15 Pro signed Release execution, real
+  staging OFF/USDA proxy CORS/CSP/COOP/COEP validation, final combined
+  multi-architecture archives with clean Rust-free consumer reruns, near-release
+  audit refresh, independent final release review, and explicit maintainer
+  readiness approval before M13. Further hosted batches require separate
+  authorization.
 [Targeted Linux ARM64 follow-up](docs/m12-platform-validation.md#linux-arm64-follow-up)
 M12 remains open and maintainer readiness approval is required before M13.
 
 ## Hosted validation and recovery
 
 Local preparation consumed zero hosted CI minutes. External Linux ARM64,
-Windows x64, Windows ARM64, and Intel macOS runner usage is recorded above.
+Windows x64, Windows ARM64, Intel macOS, and Codemagic macOS ARM64 runner usage
+is recorded above.
 The bounded native provider checks are recorded under M04. Recheck hosted
 allowances immediately before any dispatch. Resume by inspecting Git status
 and history and reading `AGENTS.md` and this ledger.

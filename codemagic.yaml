@@ -10,7 +10,8 @@ workflows:
       - name: Build and verify macOS packages and installed consumers
         script: bash scripts/test/m12-apple-runner.sh desktop
     artifacts:
-      - target/m12-evidence/desktop/**/*
+      - target/m12-evidence/m12-apple-desktop-*.tar.gz
+      - target/m12-evidence/m12-apple-desktop-*.tar.gz.sha256
 
   m12-ios-simulator:
     name: M12 Flutter iOS ARM64 simulator
@@ -23,7 +24,8 @@ workflows:
       - name: Build and run the installed Flutter iOS simulator consumer
         script: bash scripts/test/m12-apple-runner.sh simulator
     artifacts:
-      - target/m12-evidence/simulator/**/*
+      - target/m12-evidence/m12-apple-simulator-*.tar.gz
+      - target/m12-evidence/m12-apple-simulator-*.tar.gz.sha256
 
   m12-safari:
     name: M12 desktop Safari installed Web SDKs
@@ -36,4 +38,5 @@ workflows:
       - name: Verify installed JavaScript and Dart browser SDKs in Safari
         script: bash scripts/test/m12-apple-runner.sh safari
     artifacts:
-      - target/m12-evidence/safari/**/*
+      - target/m12-evidence/m12-apple-safari-*.tar.gz
+      - target/m12-evidence/m12-apple-safari-*.tar.gz.sha256

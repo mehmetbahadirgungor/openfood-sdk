@@ -761,4 +761,100 @@ PATH="$compat_mock" CARGO_TARGET_DIR="$compat_target_dir/" OPENFOOD_COMPAT_TARGE
 test "$status" -eq 2
 grep -Fq 'Compatibility target directory must remain isolated from CARGO_TARGET_DIR.' "$work/compat-collide.log"
 
+# 12. Verify codemagic.yaml collects a single sealed evidence archive + SHA-256 sidecar per batch
+#     (preventing Codemagic from splitting .jar/.whl files out of the retrieved evidence) and that
+#     the sealed archive layout preserves .jar/.whl files through round-trip m12-evidence.py verify.
+python3 - "$root" "$work/codemagic-seal" <<'PY'
+from argparse import Namespace
+import contextlib
+import hashlib
+import importlib.util
+import io
+from pathlib import Path
+import sys
+import tarfile
+from unittest.mock import patch
+import yaml
+
+root, seal_work = Path(sys.argv[1]), Path(sys.argv[2])
+config = yaml.safe_load((root / "codemagic.yaml").read_text(encoding="utf-8"))
+workflows = config.get("workflows", {})
+expected = {
+    "m12-macos-arm64": ("desktop", 100),
+    "m12-ios-simulator": ("simulator", 95),
+    "m12-safari": ("safari", 45),
+}
+if set(workflows) != set(expected):
+    raise SystemExit(f"Unexpected Codemagic workflows: {sorted(workflows)}")
+for wf_id, (batch, duration) in expected.items():
+    wf = workflows[wf_id]
+    if wf.get("instance_type") != "mac_mini_m2":
+        raise SystemExit(f"{wf_id}: unexpected instance_type {wf.get('instance_type')!r}")
+    if wf.get("max_build_duration") != duration:
+        raise SystemExit(f"{wf_id}: unexpected max_build_duration {wf.get('max_build_duration')!r}")
+    for forbidden in ("triggering", "publishing", "integrations"):
+        if forbidden in wf:
+            raise SystemExit(f"{wf_id}: forbidden section {forbidden}")
+    artifacts = wf.get("artifacts")
+    want_artifacts = [
+        f"target/m12-evidence/m12-apple-{batch}-*.tar.gz",
+        f"target/m12-evidence/m12-apple-{batch}-*.tar.gz.sha256",
+    ]
+    if artifacts != want_artifacts:
+        raise SystemExit(f"{wf_id}: expected single sealed archive artifacts {want_artifacts}, found {artifacts}")
+
+# Simulate sealing a Codemagic stage containing .jar and .whl files into one .tar.gz + .sha256.
+spec = importlib.util.spec_from_file_location("m12_evidence", root / "scripts/test/m12-evidence.py")
+evidence = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(evidence)
+
+mock_root = seal_work / "repo"
+mock_root.mkdir(parents=True)
+(mock_root / "Cargo.lock").write_text("fixture-lock\n", encoding="utf-8")
+stage_parent = seal_work / "m12-evidence"
+stage = stage_parent / "desktop"
+(stage / "packages" / "jvm").mkdir(parents=True)
+(stage / "packages" / "python").mkdir(parents=True)
+(stage / "packages" / "jvm" / "openfood-jvm-0.1.0.jar").write_bytes(b"PK\x03\x04jar")
+(stage / "packages" / "python" / "openfood-0.1.0-cp310-cp310-macosx_13_0_arm64.whl").write_bytes(b"PK\x03\x04whl")
+(stage / "validation.log").write_text("PASS\n", encoding="utf-8")
+
+candidate = "1" * 40
+revision = "2" * 40
+record_args = Namespace(
+    stage=stage, candidate=candidate, revision=revision,
+    channel="Codemagic", target="apple-desktop-arm64", toolchain=["Xcode 26.6"],
+)
+with (patch.object(evidence, "ROOT", mock_root),
+      patch.object(evidence, "git", side_effect=[revision, ""]),
+      patch.object(evidence, "check_candidate"), contextlib.redirect_stdout(io.StringIO())):
+    evidence.record(record_args)
+
+bundle_name = f"m12-apple-desktop-arm64-{revision}.tar.gz"
+bundle_path = stage_parent / bundle_name
+with tarfile.open(bundle_path, "w:gz") as tf:
+    tf.add(stage, arcname="desktop")
+digest = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
+sidecar = stage_parent / f"{bundle_name}.sha256"
+sidecar.write_text(f"{digest}  {bundle_name}\n", encoding="utf-8")
+
+# Verify checksum sidecar, extract to a clean directory, and run m12-evidence.py verify.
+recorded_digest, recorded_name = sidecar.read_text(encoding="utf-8").strip().split("  ", 1)
+if recorded_name != bundle_name or recorded_digest != hashlib.sha256(bundle_path.read_bytes()).hexdigest():
+    raise SystemExit("Codemagic archive sidecar digest mismatch")
+extract_dir = seal_work / "extracted"
+extract_dir.mkdir()
+with tarfile.open(bundle_path, "r:gz") as tf:
+    if hasattr(tarfile, "data_filter"):
+        tf.extractall(extract_dir, filter="data")
+    else:
+        tf.extractall(extract_dir)
+verify_args = Namespace(
+    stage=extract_dir / "desktop", candidate=candidate, revision=revision,
+    channel="Codemagic", target="apple-desktop-arm64",
+)
+with contextlib.redirect_stdout(io.StringIO()):
+    evidence.verify(verify_args)
+PY
+
 printf '%s\n' 'M12 Apple validation infrastructure checks passed.'
