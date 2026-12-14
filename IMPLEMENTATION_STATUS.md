@@ -2211,39 +2211,42 @@ from unchanged production candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
 7. **Physical Android ARM64 & iPhone procedures/helpers (prepared):** Added `scripts/test/m12-physical-android.sh` (refuses emulators, requires `arm64-v8a`, verifies stage, runs all 4 JVM APKs, installs staged Pantry APK, records sanitized hardware/page-size/checklist evidence without serials, seals provenance) and `scripts/test/m12-physical-ios-verify.sh` (verifies `codesign --verify --deep --strict`, `lipo -archs arm64`, `vtool -show-build` `platform IOS`, redacts UDIDs/signing identities, seals provenance), documented in `docs/m12-platform-validation.md` and `docs/m12-apple-validation.md`.
 - **Local verification & hygiene:** `m12-apple-test.sh` (expanded with checks #15–#18), `test_safari_runner.py` (7/7), `m12-{zip,tools,dotnet,phases,native-platform,jvm-classpath,stage}-test.sh`, `m12-evidence-test.py` (6/6), `bash -n`, `actionlint` (0 errors beyond known `actionlint` 1.7.7 `macos-15-intel` label notice), `git diff --check`, candidate `77a7600` invariance check, and `gitleaks dir --redact` all passed. Independent read-only diff review completed prior to commit.
 
+## M12 Android API 24 native unloading / TLS destructor remediation (`889102a`)
+
+**Completed locally on December 14, 2026 UTC (USD 0 spend, zero hosted dispatches).** Establishes new locally validated production candidate **`889102a62f838f32af3b6c6c3d2f483ca69e2be6`** (superseding `77a7600cec7d1f25d44202164699ccc48d418bbe`) while preserving Android API 24 support without raising the minimum API level. Covers M12-T01 (FR-018–034, NFR-008–026, NFR-029–034).
+
+- **Deterministic reproduction on candidate `77a7600`:**
+  - Updated `packages/jvm/tests/android/src/main/java/org/openfood/sdk/fixture/MainActivity.java` and `scripts/test/jvm-android.sh` to run provider load/dispatch/close on dedicated worker threads that are joined (`worker.join(30_000)`) **before** logging `SURVIVED post-close thread termination` and `PASS`, plus a post-`PASS` `logcat` fatal-signal check.
+  - Built `target/m12-api24-repro/jvm-off-77a7600.apk` against the unmodified candidate `77a7600` AARs and executed it on Android 7.0 (API 24) `x86_64` (`m12_api24_x86_64`): deterministically reproduced `Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x7a7ac354ddf0` in worker thread `OpenFood SDK pr` (`tid 2509`) before `PASS` was ever logged (`target/m12-api24-repro/repro-77a7600.log`, exit code `1`).
+- **Root-cause remediation (minimal Android-scoped defense in depth):**
+  - `bindings/provider-native/Cargo.toml`: widened existing `libc = "0.2"` dependency cfg to `any(target_os = "linux", target_os = "android", target_vendor = "apple")` (`Cargo.lock` byte-identical; zero new crates).
+  - `bindings/provider-native/src/host.rs`: added `open_library()` passing `libc::RTLD_LAZY | libc::RTLD_LOCAL | libc::RTLD_NODELETE` strictly under `#[cfg(target_os = "android")]` (`#[cfg(not(target_os = "android"))]` remains `Library::new(path)`). Protects both official and custom third-party providers across normal close, provider removal, init failure, identity mismatch, concurrent sessions, and cancellation, while preserving `Handle::drop` (`Command::Close`), `NativeSession::drop` (`Command::Cancel`), `OwnedReply::drop` (`openfood_provider_v1_free`), and `Library::drop` (`dlclose` refcount release without leaking loader handles).
+  - `scripts/package/jvm.sh`, `scripts/test/dart-android-build.sh`, and `scripts/test/m12-android-stage.sh`: added `-C link-arg=-Wl,-z,nodelete` (`DF_1_NODELETE`) strictly for Android `--target *-linux-android` builds and enforced `DF_1_NODELETE` alongside `>= 16384` ELF `LOAD` alignment on all packaged `libopenfood_*.so` binaries.
+- **Repeated load/close memory & thread-survival measurements:**
+  - **Linux Rust (`bindings/provider-native/tests/libraries.rs`):** `1,050` sequential `load_provider`+`drop` cycles (exceeding `Plugin` `MAX_PROVIDERS = 1024`, proving zero leaked provider registry handles) + `64` joined OS worker-thread cycles exercising identity mismatch, invalid-config init failure, concurrent OFF+USDA dispatch, and `client.close().await` -> **6/6 PASS** (`0.87s`), `VmRSS before=7688 KiB after=12388 KiB delta=4700 KiB` (one-time initial mapping of `libopenfood_usda_native.so` + runtime warmup; bounded well below 32 MiB ceiling).
+  - **Android 7.0 (API 24) `x86_64` (`target/m12-android-remediated-logs/api24-remediated.log`) — 5/5 PASS:**
+    - `jvm-core.apk`: `SURVIVED post-close thread termination`, `VmRSS 67968 -> 68552 KiB` (`+584 KiB` across 8 worker-thread cycles) -> **PASS**.
+    - `jvm-off.apk`: `SURVIVED post-close thread termination`, `VmRSS 69652 -> 69952 KiB` (`+300 KiB` across 8 cycles incl. invalid-config init failure + concurrent dispatch) -> **PASS**.
+    - `jvm-usda.apk`: `SURVIVED post-close thread termination`, `VmRSS 69736 -> 69804 KiB` (`+68 KiB`) -> **PASS**.
+    - `jvm-both.apk`: `SURVIVED post-close thread termination`, `VmRSS 70096 -> 70872 KiB` (`+776 KiB`) -> **PASS**.
+    - **Un-flagged custom provider proof (`jvm-off-unflagged-custom.apk`, remediated `889102a` `openfood-android` core + unmodified `77a7600` `libopenfood_off_native.so` lacking `DF_1_NODELETE`):** `SURVIVED post-close thread termination`, `VmRSS 69860 -> 69956 KiB` (`+96 KiB`) -> **PASS**, empirically proving `RTLD_NODELETE` in `host.rs` alone protects custom third-party providers on API 24 Bionic.
+  - **Android 16 (API 36) `x86_64` (`page_size=4096`, `target/m12-android-remediated-logs/api36-remediated.log`) — 4/4 PASS:** `core` (`167748 -> 168132 KiB`, `+384 KiB`), `off` (`166576 -> 167600 KiB`, `+1024 KiB`), `usda` (`168948 -> 169972 KiB`, `+1024 KiB`), `both` (`159164 -> 160112 KiB`, `+948 KiB`).
+- **Comprehensive local validation on candidate `889102a`:**
+  - `m12-android-stage.sh target/m12-android-remediated`: **PASS** (`53` packaged ELF libraries verified for 16 KiB LOAD alignment, all `23` `libopenfood_*.so` verified for `DF_1_NODELETE`, `zipalign -c -P 16 4`, `apksigner verify`, notices; `openfood-pantry-android-arm64.apk` `23.1 MB`).
+  - `cargo fmt --check`, `cargo clippy --locked -p openfood-provider-native --all-targets -- -D warnings`, `cargo clippy --locked --target aarch64-linux-android -p openfood-provider-native -- -D warnings`, `scripts/test/rust.sh`, `RUSTUP_TOOLCHAIN=1.91.0 cargo check --locked --workspace --all-targets --all-features` (MSRV `1.91.0`), `scripts/test/rust-packages.sh`, `scripts/package/jvm.sh` + `scripts/test/jvm-packages.sh`, `scripts/test/compatibility.sh rust jvm`, `examples/flutter` `flutter test` (`3/3`, 0 skips against rebuilt `libopenfood_dart_bridge.so`), `scripts/test/release-core-benchmark.sh` (`sustained_before_rss_kib=47576`, `sustained_after_rss_kib=47576`, `peak_rss_kib=52380`, `two_providers_cache_hit c=128 p50=38.84 us`), `third-party-notices.py --check`, `cargo audit` (`0` vulnerabilities across 328 deps), `cargo deny check` (`advisories ok, bans ok, licenses ok, sources ok`), `cargo llvm-cov -p openfood-provider-native` (`abi.rs` 86.54%, `plugin.rs` 78.32%, `host.rs` 56.88% lines across 4 unit + 6 library tests), and `gitleaks` (`0` leaks) all **PASSED**.
+  - **Independent read-only review (`Independent Candidate Remediation Reviewer`):** **PASS** (zero blocking findings) prior to committing `889102a62f838f32af3b6c6c3d2f483ca69e2be6`.
+- **Impact & revalidation matrix:** Documented in [Candidate 889102a impact and revalidation matrix](docs/m12-platform-validation.md#candidate-889102a-impact-and-revalidation-matrix). Prior `77a7600` non-Android evidence is retained strictly under its original SHA where binary/runtime equivalence is demonstrable (`#[cfg(target_os = "android")]` only; `Cargo.lock` unchanged) and is never relabeled as `889102a`.
+
 ## Next eligible work
 
-The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, Windows 11 ARM64
-(`run 48867799941`, with CPython 3.11.9 ARM64), Codemagic macOS ARM64 (`build
-6b1f0a6fdbc5e1154479e793`, all 7 native SDKs + ARM64 SwiftPM iOS Simulator
-Release consumers), Codemagic Flutter iOS ARM64 simulator (`build
-6b1fac0ebddbd5451f9e4d1b`), Codemagic desktop Safari 26.5 (`build
-6b1fb76b5b127f6f8cbb204e`, JS + Dart Web WASM SDKs), local Linux `x86_64` &
-`aarch64` `glibc 2.34` `manylinux_2_34` wheel floor checks, local Android API 36
-candidate `77a7600` JVM consumers + 3/3 Flutter widget tests, and local HTTPS
-browser staging (Chromium 159 + Firefox 162) have passed on their tested
-environments. Remaining open M12 gates and blockers:
-- **CRITICAL BLOCKER — Android API 24 native provider `dlclose`/TLS crash (`SIGSEGV`):**
-  Candidate `77a7600` crashes on Android 7.0 (API 24) in `pthread_key_clean_all()`
-  after `bindings/provider-native/src/host.rs` unloads `libopenfood_off_native.so`
-  via `dlclose()`. Requires explicit maintainer decision on remediating
-  `host.rs` / linker flags (which supersedes candidate `77a7600`) vs updating
-  the Android API floor.
-- **Prepared hosted GitHub batches (awaiting billing confirmation & dispatch authorization):**
+Production candidate **`889102a62f838f32af3b6c6c3d2f483ca69e2be6`** resolves the Android API 24 blocker and passes Android API 24 (`5/5`), Android API 36 (`4/4`), and all local Linux/Rust/JVM/Flutter/security/MSRV/benchmark gates. Broad platform support (including Android API 24 and Swift Linux ARM64) is preserved without silently narrowing commitments. Remaining open M12 gates:
+- **Prepared hosted GitHub batches pinned to `889102a` (awaiting billing confirmation & dispatch authorization):**
   - Targeted Linux ARM64 `.NET SDK 10.0.405` parity (`suite=flutter-ios`, `ubuntu-24.04-arm`, 20m cap, max **USD 0.105** included compute).
-  - Option B bounded Intel macOS continuation (`suite=rust-ios`, `macos-15-intel`, 45m cap, max **USD 2.852** included compute) to close Intel 7-SDK compatibility, benchmarks, host integrity, and provenance (total max for both: **USD 2.957** vs ~USD 3.256 estimated remaining compute).
-- **Policy sign-offs (`docs/m12-platform-validation.md`):** Explicit maintainer
-  decisions on all 7 researched minimum-runtime/platform policies (Swift Linux
-  ARM64, CPython 3.10 Windows ARM64, Linux `glibc 2.34` GNU floor, Windows OS +
-  `VCRUNTIME140.dll`, Apple `minos` vs runtime certification, browser
-  `AbortSignal.any` numerical floor, and Linux ARM64 `.NET 10.0.405`).
-- **Hardware, live staging, `x86_64` iOS simulator & final combined assembly:**
-  Physical Android ARM64 USB execution (`m12-physical-android.sh`), physical
-  iPhone signed Release execution (`m12-physical-ios-verify.sh`), `x86_64` iOS
-  simulator (`m12-swift-ios.sh`), public HTTPS live browser staging (Chromium,
-  Firefox, desktop Safari, physical iOS Safari), final combined multi-platform
-  packages with clean Rust-free consumer reruns, near-release audit refresh,
-  independent final review, and explicit maintainer readiness approval before M13.
+  - Option B bounded Intel macOS continuation (`suite=rust-ios`, `macos-15-intel`, 45m cap, max **USD 2.852** included compute) to close Intel 7-SDK compatibility, benchmarks, host integrity, and provenance on `889102a` (combined max: **USD 2.957** vs ~USD 3.256 estimated remaining compute).
+  - Recommended Swift Linux ARM64 validation on `ubuntu-24.04-arm` (~USD 0.05–0.075 included compute) to retain broad platform support.
+- **Policy sign-offs (`docs/m12-platform-validation.md`):** Explicit maintainer decisions on Policy Items #1–#7 (recommending retaining broad support including Swift Linux ARM64 and Android API 24, documenting `VCRUNTIME140.dll`, `win_arm64` CPython `>=3.11`, `glibc >= 2.34`, Apple `minos` vs runtime certification, and browser `AbortSignal.any` numerical floors).
+- **Hardware, live staging, `x86_64` iOS simulator & final combined `889102a` assembly:**
+  Physical Android ARM64 USB execution (`m12-physical-android.sh` using sealed `889102a` stage), physical iPhone signed Release execution (`m12-physical-ios-verify.sh` built from `889102a`) + iOS Safari, `x86_64` iOS simulator (`m12-swift-ios.sh`), public HTTPS live browser staging (Chromium, Firefox, desktop Safari, physical iOS Safari), final combined multi-platform archives built/verified from `889102a` with clean Rust-free consumer reruns (per the impact matrix), near-release audit refresh, independent final review, and explicit maintainer readiness approval before M13.
 [Targeted Linux ARM64 follow-up](docs/m12-platform-validation.md#linux-arm64-follow-up)
 M12 remains open and maintainer readiness approval is required before M13.
 

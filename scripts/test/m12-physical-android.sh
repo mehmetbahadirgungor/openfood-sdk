@@ -19,7 +19,7 @@ fi
 
 stage_in=$(cd -- "$1" && pwd)
 out_arg=$2
-candidate=${3:-77a7600cec7d1f25d44202164699ccc48d418bbe}
+candidate=${3:-889102a62f838f32af3b6c6c3d2f483ca69e2be6}
 
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
 adb="$ANDROID_HOME/platform-tools/adb"

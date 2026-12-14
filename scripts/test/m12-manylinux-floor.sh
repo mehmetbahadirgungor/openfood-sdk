@@ -6,15 +6,15 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
-if [[ $# -lt 2 || $# -gt 3 ]]; then
-    printf 'Usage: %s <x86_64|aarch64> <verified-stage-directory> [report-path]\n' "$0" >&2
+if [[ $# -lt 2 || $# -gt 4 ]]; then
+    printf 'Usage: %s <x86_64|aarch64> <verified-stage-directory> [report-path] [candidate-sha]\n' "$0" >&2
     exit 2
 fi
 
 arch=$1
 stage=$(cd -- "$2" && pwd)
 report=${3:-}
-candidate=77a7600cec7d1f25d44202164699ccc48d418bbe
+candidate=${4:-889102a62f838f32af3b6c6c3d2f483ca69e2be6}
 
 case "$arch" in
     x86_64)
