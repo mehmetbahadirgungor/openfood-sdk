@@ -29,8 +29,9 @@ def collect(source, destination):
         "desktop-continuation/validation.log",
         "desktop-continuation/platform-benchmark.txt",
         "linux-arm64-dotnet/phase-timings.tsv",
+        "linux-arm64-swift/phase-timings.tsv",
     ]
-    for prefix in ("native", "desktop", "desktop-continuation", "linux-arm64-dotnet"):
+    for prefix in ("native", "desktop", "desktop-continuation", "linux-arm64-dotnet", "linux-arm64-swift"):
         files.extend(f"{prefix}/logs/{phase}.txt" for phase in PHASES)
     retained = []
     seen = set()
@@ -42,7 +43,7 @@ def collect(source, destination):
             stream.seek(max(0, path.stat().st_size - LOG_LIMIT))
             payload = stream.read(LOG_LIMIT)
         relative = name
-        for prefix in ("native/", "desktop-continuation/", "desktop/", "linux-arm64-dotnet/"):
+        for prefix in ("native/", "desktop-continuation/", "desktop/", "linux-arm64-dotnet/", "linux-arm64-swift/"):
             if relative.startswith(prefix):
                 relative = relative.removeprefix(prefix)
                 break

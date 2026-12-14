@@ -978,16 +978,17 @@ if PATH="$rosetta_bin" GITHUB_ACTIONS=true RUNNER_ARCH=X64 GITHUB_SHA="$(git rev
 fi
 grep -Fq 'Translated Rosetta execution cannot satisfy native macOS validation.' "$work/rosetta-cont.log"
 
-mkdir -p "$work/diag-cont/desktop-continuation/logs" "$work/diag-cont/linux-arm64-dotnet/logs"
+mkdir -p "$work/diag-cont/desktop-continuation/logs" "$work/diag-cont/linux-arm64-dotnet/logs" "$work/diag-cont/linux-arm64-swift/logs"
 printf 'phase\tevent\n' > "$work/diag-cont/desktop-continuation/phase-timings.tsv"
 printf 'compat ok\n' > "$work/diag-cont/desktop-continuation/logs/compatibility.txt"
 printf 'dotnet arm64 ok\n' > "$work/diag-cont/linux-arm64-dotnet/logs/dotnet.txt"
+printf 'swift arm64 ok\n' > "$work/diag-cont/linux-arm64-swift/logs/swift.txt"
 python3 scripts/test/m12-diagnostics.py "$work/diag-cont" "$work/diag-cont-out"
-for expected in phase-timings.tsv compatibility.txt dotnet.txt M12-DIAGNOSTICS.json M12-DIAGNOSTIC-SHA256SUMS; do
+for expected in phase-timings.tsv compatibility.txt dotnet.txt swift.txt M12-DIAGNOSTICS.json M12-DIAGNOSTIC-SHA256SUMS; do
     test -f "$work/diag-cont-out/$expected"
 done
 
-# 16. Verify workflow budget ceilings & batch invariants for linux-arm64-dotnet and intel-macos-continuation.
+# 16. Verify workflow budget ceilings & batch invariants for linux-arm64-swift and intel-macos-continuation.
 python3 - "$root/.github/workflows/binding-poc-native.yml" <<'PY'
 from pathlib import Path
 import sys
@@ -998,23 +999,28 @@ triggers = wf.get("on", wf.get(True))
 assert list(triggers.keys()) == ["workflow_dispatch"], f"Unexpected triggers: {triggers}"
 assert wf["permissions"] == {"contents": "read"}
 jobs = wf["jobs"]
-arm_dotnet = jobs["linux-arm64-dotnet"]
-assert arm_dotnet["runs-on"] == "ubuntu-24.04-arm"
-assert arm_dotnet["timeout-minutes"] <= 20
-assert "inputs.suite == 'flutter-ios'" in arm_dotnet["if"]
+arm_swift = jobs["linux-arm64-swift"]
+assert arm_swift["runs-on"] == "ubuntu-24.04-arm"
+assert arm_swift["timeout-minutes"] <= 25  # (25 + 1) * $0.005 = $0.130 ceiling
+assert "inputs.suite == 'flutter-ios'" in arm_swift["if"]
 intel_cont = jobs["intel-macos-continuation"]
 assert intel_cont["runs-on"] == "macos-15-intel"
 assert intel_cont["timeout-minutes"] <= 45  # (45 + 1) * $0.062 = $2.852 ceiling
 assert "inputs.suite == 'rust-ios'" in intel_cont["if"]
 PY
 
-# 17. Verify m12-linux-arm64-dotnet.sh rejects non-aarch64 hosts immediately.
+# 17. Verify m12-linux-arm64-dotnet.sh and m12-linux-arm64-swift.sh reject non-aarch64 hosts immediately.
 if [[ $(uname -m) != aarch64 ]]; then
     if bash scripts/test/m12-linux-arm64-dotnet.sh "$work/arm64-dotnet-reject" > "$work/arm64-dotnet-reject.log" 2>&1; then
         printf '%s\n' 'm12-linux-arm64-dotnet.sh accepted non-aarch64 host.' >&2
         exit 1
     fi
     grep -Fq 'This batch requires native Linux aarch64' "$work/arm64-dotnet-reject.log"
+    if bash scripts/test/m12-linux-arm64-swift.sh "$work/arm64-swift-reject" > "$work/arm64-swift-reject.log" 2>&1; then
+        printf '%s\n' 'm12-linux-arm64-swift.sh accepted non-aarch64 host.' >&2
+        exit 1
+    fi
+    grep -Fq 'This batch requires native Linux aarch64' "$work/arm64-swift-reject.log"
 fi
 
 # 18. Verify m12-physical-android.sh actually refuses emulator serials and ro.kernel.qemu=1,

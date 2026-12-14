@@ -10,7 +10,7 @@ on:
         type: choice
         required: true
         # Registered main-branch choices reused on implementation/mvp:
-        # - flutter-ios: targeted Linux ARM64 exact .NET SDK 10.0.405 parity batch (max USD 0.105)
+        # - flutter-ios: targeted Linux ARM64 Swift 6.0.3 batch (max USD 0.130; previously used for passed .NET 10.0.405 run 49298769732)
         # - rust-ios: bounded Intel macOS continuation batch (max USD 2.852)
         options: [select-one, dart, windows-jvm, windows-arm, swift, flutter-ios, rust-ios]
         default: select-one
@@ -188,11 +188,12 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
-  linux-arm64-dotnet:
-    # Uses the registered main-branch `flutter-ios` choice for targeted Linux ARM64 .NET SDK 10.0.405 parity.
+  linux-arm64-swift:
+    # Uses the registered main-branch `flutter-ios` choice for targeted Linux ARM64 Swift 6.0.3 validation
+    # (exact .NET SDK 10.0.405 parity already passed in run 49298769732; scripts/test/m12-linux-arm64-dotnet.sh retained).
     if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'flutter-ios' }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -204,24 +205,26 @@ jobs:
           git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = 'Linux:ARM64:aarch64'
-      - name: Install and select the isolated native .NET SDK 10.0.405
-        shell: bash
-        run: bash scripts/test/m12-github-dotnet.sh
-      - name: Install pinned Rust toolchain
+      - name: Install Swift runtime prerequisites and pinned Rust toolchain
         shell: bash
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binutils gnupg2 libc6-dev libcurl4-openssl-dev libedit2 libgcc-13-dev \
+            libncurses-dev libpython3-dev libsqlite3-0 libstdc++-13-dev libxml2-dev \
+            libz3-dev pkg-config zlib1g-dev
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustc --version
-      - name: Validate Linux ARM64 .NET SDK 10.0.405 packages, consumers and compatibility
-        timeout-minutes: 15
+      - name: Validate Linux ARM64 Swift 6.0.3 packages, consumers and compatibility
+        timeout-minutes: 19
         shell: bash
-        run: bash scripts/test/m12-linux-arm64-dotnet.sh target/m12-evidence/linux-arm64-dotnet "$M12_CANDIDATE"
+        run: bash scripts/test/m12-linux-arm64-swift.sh target/m12-evidence/linux-arm64-swift "$M12_CANDIDATE"
       - name: Retain the verified private evidence briefly
         timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: m12-linux-arm64-dotnet-${{ github.sha }}
-          path: target/m12-evidence/linux-arm64-dotnet/
+          name: m12-linux-arm64-swift-${{ github.sha }}
+          path: target/m12-evidence/linux-arm64-swift/
           retention-days: 1
           if-no-files-found: error
       - name: Stage bounded failure diagnostics
@@ -236,7 +239,7 @@ jobs:
         timeout-minutes: 1
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: m12-diagnostics-linux-arm64-dotnet-${{ github.sha }}
+          name: m12-diagnostics-linux-arm64-swift-${{ github.sha }}
           path: target/m12-diagnostics/
           retention-days: 1
           if-no-files-found: ignore
