@@ -2023,18 +2023,72 @@ from unchanged production candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
   `m12-apple-<batch>-<arch>-<revision>.tar.gz` archive plus `.sha256` sidecar,
   preventing fragmented `.jar`/`.whl` downloads.
 
+### M12 Flutter iOS ARM64 simulator external validation (`m12-ios-simulator`, attempt 1)
+
+**Passed on December 14, 2026 UTC on Codemagic Personal `mac_mini_m2` (USD 0
+actual spend).** Build `6b1fac0ebddbd5451f9e4d1b` ran workflow
+`m12-ios-simulator` (`M12 Flutter iOS ARM64 simulator`, 95-minute cap) on
+`implementation/mvp` at validation revision
+`c0fc1480a472afef63b00ac4f4061ac822548a43`, descended from unchanged production
+candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
+
+- **Verified runtimes & host:** `macOS 26.5.1 (25F80)` (`Darwin 25.5.0`,
+  `arm64`, non-Rosetta), `Xcode 26.6 (17F113)`, `Apple Swift 6.3.3`, `Rust
+  1.96.0 aarch64-apple-darwin`, `Flutter 3.47.9` (`stable`), `Dart 3.13.7`,
+  and iOS Simulator `iPhone 17 Pro Max / com.apple.CoreSimulator.SimRuntime.iOS-26-5`.
+- **Single sealed archive retrieval & provenance verification (`8/8` files):**
+  - Outer Codemagic artifact `openfood-sdk_1_artifacts.zip` (`78,192,099`
+    bytes, SHA-256
+    `88107ea4872123b9541eb3c625a3885244a7cf48113bc36feb124cdf0b8648b5`, sealed
+    in `target/m12-ios-simulator-attempt1/DOWNLOAD-SHA256SUMS`) delivered the
+    single sealed archive
+    `m12-apple-simulator-arm64-c0fc1480a472afef63b00ac4f4061ac822548a43.tar.gz`
+    (`78,246,739` bytes, SHA-256
+    `3baaf94ca2f11208efa03d59ff92af824b710e1982b6987fed30c0cdfb2007cd`) and its
+    `.sha256` sidecar (`sha256sum --strict --check`: `OK`) with zero
+    fragmentation.
+  - `python3 scripts/test/m12-evidence.py verify --stage ... --candidate
+    77a7600cec7d1f25d44202164699ccc48d418bbe --revision
+    c0fc1480a472afef63b00ac4f4061ac822548a43 --channel Codemagic --target
+    apple-simulator-arm64` passed (`Verified 8 staged files for Codemagic /
+    apple-simulator-arm64`); `sha256sum --strict --check M12-SHA256SUMS`
+    passed `8/8 OK`; `cargo_lock_sha256` matched local `Cargo.lock`; `gitleaks
+    dir --redact` on `validation.log`, `toolchains.txt`, and
+    `flutter-ios-simulator-result.txt` found 0 leaks.
+- **Installed Flutter iOS consumer & independent Mach-O verification:**
+  - Built release `libopenfood_dart_bridge-aarch64-apple-ios-sim.a`
+    (`42,131,944` bytes, 1m 18s; independently verified 943 Mach-O object files,
+    `arm64`, `IOSSIMULATOR`), assembled the three Dart archives (1m 20s;
+    independently verified exact `THIRD_PARTY_NOTICES.txt` bytes and `arm64`
+    `MACOS 13.0.0` dylibs), and built the standalone Flutter iOS simulator app
+    (`--simulator --debug`, Rust absent from consumer `PATH`).
+  - Independent Mach-O inspection of `openfood-pantry-ios-simulator.app.tar.gz`
+    confirmed `Runner.app/Runner` (`LC_BUILD_VERSION`: `IOSSIMULATOR`, `minos
+    16.0.0`, `sdk 26.5.0`) and `Runner.app/Runner.debug.dylib` (`arm64` slice
+    `14,739,984` bytes linking the `openfood`/`frb_pde_ffi_dispatcher` Rust
+    bridge; `x86_64` slice `123,648` bytes without the ARM64 bridge).
+  - Executed cleanly on `iPhone 17 Pro Max / iOS-26-5` (4m 55s simulator boot),
+    recording `PASS Flutter iOS installed OpenFood consumer` (pantry search,
+    pagination, and record-ID lookup).
+- **Allowance & remaining limits:** Build duration `15m 31s` (~16 min; ~40–41
+  min total used of 500 free monthly M2 minutes, ~459–460 free M2 minutes
+  remaining, USD 0 spend). Simulator execution used Flutter Debug mode on iOS
+  `26.5` and covered the standalone pantry provider; physical iPhone 15 Pro
+  signed Release execution, iOS 16 minimum-runtime floor, and `x86_64` iOS
+  simulator SwiftPM execution remain open.
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, Windows 11 ARM64
-(`run 48867799941`, with CPython 3.11.9 ARM64), and Codemagic macOS ARM64
-(`build 6b1f0a6fdbc5e1154479e793`, all 7 native SDKs + ARM64 SwiftPM iOS
-Simulator Release consumers) batches have passed on their tested environments.
+(`run 48867799941`, with CPython 3.11.9 ARM64), Codemagic macOS ARM64 (`build
+6b1f0a6fdbc5e1154479e793`, all 7 native SDKs + ARM64 SwiftPM iOS Simulator
+Release consumers), and Codemagic Flutter iOS ARM64 simulator (`build
+6b1fac0ebddbd5451f9e4d1b`) batches have passed on their tested environments.
 Remaining open M12 gates include:
-- **Remaining Codemagic M2 batches (~475 free M2 min remaining, USD 0 spend):**
-  `m12-ios-simulator` (Flutter ARM64 iOS Simulator, 95m cap) and `m12-safari`
-  (desktop Safari JS + Dart Web SDKs, 45m cap — or supervised local Mac if
-  hosted `safaridriver` GUI session is unavailable). Both now use the single
-  sealed `.tar.gz` + `.sha256` evidence bundle.
+- **Remaining Codemagic M2 batch (~459–460 free M2 min remaining, USD 0
+  spend):** `m12-safari` (desktop Safari JS + Dart Web SDKs, 45m cap, using
+  the single sealed `.tar.gz` + `.sha256` archive — or supervised local Mac if
+  hosted `safaridriver` GUI session is unavailable).
 - **Native Intel macOS (`macos-15-intel`) & `x86_64` iOS simulator:**
   Attempt 3 (`run 49143686385`) passed all 15 packaging & installed-consumer
   phases + Rust/Dart/Python/JS compatibility before the now-remediated
