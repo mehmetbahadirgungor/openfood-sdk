@@ -2130,25 +2130,79 @@ candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
   before packaging). Local mocks do **not** establish real Safari execution;
   actual macOS Safari validation remains open (no build dispatched).
 
+### M12 desktop Safari external validation (`m12-safari`, attempt 2)
+
+**Passed on December 14, 2026 UTC on Codemagic Personal `mac_mini_m2` (USD 0
+actual spend).** Build `6b1fb76b5b127f6f8cbb204e` ran workflow `m12-safari`
+(`M12 desktop Safari installed Web SDKs`, 45-minute cap) on `implementation/mvp`
+at validation revision `535eb64525efb65b2bca64388cbad083482a1d49`, descended
+from unchanged production candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`.
+
+- **Verified genuine Safari & host runtimes:** `macOS 26.5.1 (25F80)` (`Darwin
+  25.5.0`, `arm64`, non-Rosetta), `Xcode 26.6 (17F113)`, `Apple Swift 6.3.3`,
+  `Rust 1.96.0 aarch64-apple-darwin`, `Node v22.22.2`, `Dart 3.10.0
+  macos_arm64`, `wasm-bindgen 0.2.130`, and genuine Apple **`Safari 26.5`**
+  (`Included with Safari 26.5 (21624.2.5.11.4)` via `/usr/bin/safaridriver`).
+  The pre-build Safari WebDriver preflight (`m12-safari-preflight.sh`) passed
+  prior to SDK compilation (`OPENFOOD_SAFARI_PREFLIGHT_DONE=1`).
+- **Single sealed archive retrieval & provenance verification (`8/8` files):**
+  - Outer Codemagic artifact `openfood-sdk_2_artifacts.zip` (`13,549,376`
+    bytes, SHA-256
+    `ae3037cc13de00d65d38581e1eac63ea54b4e500f2f87a91fcb8bd63763a6631`, sealed
+    in `target/m12-safari-attempt2/DOWNLOAD-SHA256SUMS`) delivered the single
+    sealed archive
+    `m12-apple-safari-arm64-535eb64525efb65b2bca64388cbad083482a1d49.tar.gz`
+    (`13,548,370` bytes, SHA-256
+    `0856b50a99863bdb82ed8ecfa0d1e8f84b87824500118a6f6429bfa3901e13ec`) and its
+    `.sha256` sidecar (`sha256sum --strict --check`: `OK`).
+  - `python3 scripts/test/m12-evidence.py verify --stage ... --candidate
+    77a7600cec7d1f25d44202164699ccc48d418bbe --revision
+    535eb64525efb65b2bca64388cbad083482a1d49 --channel Codemagic --target
+    apple-safari-arm64` passed (`Verified 8 staged files for Codemagic /
+    apple-safari-arm64`); `sha256sum --strict --check M12-SHA256SUMS` passed
+    `8/8 OK`; `cargo_lock_sha256` matched local `Cargo.lock`; `gitleaks dir
+    --redact` on `validation.log` and `toolchains.txt` found 0 leaks.
+- **Genuine Safari WebAssembly assertions & independent package verification:**
+  - **JavaScript browser SDK (`Safari 26.5`):** Installed the three freshly
+    packaged `.tgz` archives offline with Rust absent from consumer `PATH`,
+    served and executed `openfood_javascript_bg.wasm` (`2,630,828` B),
+    `openfood_off_web_bg.wasm` (`1,299,619` B), and `openfood_usda_web_bg.wasm`
+    (`1,290,431` B) in genuine Safari 26.5 -> `POST /verification` 204 ->
+    `PASS OpenFood JavaScript browser SDK`.
+  - **Dart Web SDK (`Safari 26.5`):** Compiled `main.dart.js` (`1.83s`) from
+    the three extracted Pub archives with Rust absent from consumer `PATH`,
+    served and executed `openfood_dart_bridge_bg.wasm` (`2,829,403` B),
+    `openfood_off_web_bg.wasm` (`1,299,619` B), and `openfood_usda_web_bg.wasm`
+    (`1,290,431` B) in genuine Safari 26.5 -> `POST /verification` 204 ->
+    `PASS independent OFF and USDA Dart Web archives`.
+  - Independent Linux archive inspection verified valid `\x00asm` WebAssembly
+    binaries, `arm64` Mach-O native libraries, package metadata, and
+    byte-identical `THIRD_PARTY_NOTICES.txt` across all 6 retrieved archives
+    (`javascript/*.tgz` and `dart/*.tar.gz`).
+- **Allowance & remaining browser limits:** Build duration `3m 16s` (~4 min;
+  ~49–50 min total used across all 4 Codemagic builds out of 500 free monthly
+  M2 minutes, ~450 free M2 minutes remaining, paid subscription disabled, USD 0
+  spend). All three Codemagic M2 batches (`m12-macos-arm64`,
+  `m12-ios-simulator`, `m12-safari`) have now passed. Real live staging
+  (OFF/USDA proxy CORS/CSP/COOP/COEP across Chromium, Firefox, Safari), iOS
+  Safari on physical iPhone, and minimum browser floor confirmation remain open.
+
 ## Next eligible work
 
 The standard Ubuntu 24.04 ARM64, Windows Server 2025 x64, Windows 11 ARM64
 (`run 48867799941`, with CPython 3.11.9 ARM64), Codemagic macOS ARM64 (`build
 6b1f0a6fdbc5e1154479e793`, all 7 native SDKs + ARM64 SwiftPM iOS Simulator
-Release consumers), and Codemagic Flutter iOS ARM64 simulator (`build
-6b1fac0ebddbd5451f9e4d1b`) batches have passed on their tested environments.
-Remaining open M12 gates include:
-- **Remaining Codemagic M2 batch (~454 free M2 min remaining, USD 0 spend):**
-  `m12-safari` (desktop Safari JS + Dart Web SDKs, 45m cap; attempt 1
-  `6b1fb2b15b127f6f8cbb1e3a` timed out at 20s in `POST /session`; now remediated
-  with pre-build Safari preflight, 90s cold-start session timeout, bounded
-  failure diagnostics, and Codemagic SSH/VNC or supervised local Mac fallback).
+Release consumers), Codemagic Flutter iOS ARM64 simulator (`build
+6b1fac0ebddbd5451f9e4d1b`), and Codemagic desktop Safari 26.5 (`build
+6b1fb76b5b127f6f8cbb204e`, JS + Dart Web WASM SDKs) batches have all passed on
+their tested environments. Remaining open M12 gates include:
 - **Native Intel macOS (`macos-15-intel`) & `x86_64` iOS simulator:**
   Attempt 3 (`run 49143686385`) passed all 15 packaging & installed-consumer
   phases + Rust/Dart/Python/JS compatibility before the now-remediated
-  `compat-swift` debug stack overflow (`39cd058`). Outstanding Intel macOS
+  `compat-swift` debug stack overflow (`39cd058`, verified on real macOS ARM64
+  in Codemagic build `6b1f0a6fdbc5e1154479e793`). Outstanding Intel macOS
   `compatibility`, `benchmarks`, `package-integrity`, and sealed provenance
-  (~USD 3.256 estimated remaining GitHub included compute until reset in 19
+  (~USD 3.256 estimated remaining GitHub included compute until reset in ~18
   days) plus the separate `x86_64` iOS simulator gate (`m12-swift-ios.sh`)
   remain open.
 - **Minimum runtimes & support decisions:** macOS 13 / iOS 16 / Swift 6.0
