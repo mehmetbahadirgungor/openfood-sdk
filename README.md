@@ -59,15 +59,15 @@ production paths; see [M13.1 Transition Plan](docs/m13-1-transition-plan.md)),
 **prior invariant candidate `77a7600` runtime validation**, and **deferred M12.2
 full-`0.1.0` gates** separately without conflating them:
 
-| Platform / Target | `b75a98c` (`889102a`) Sealed Beta Status (M12.1) | Validation Evidence & M12.2 Deferred Gates |
+| Platform / Target | `b75a98c` (`889102a`) Sealed Matrix Status (M12.2) | Validation Evidence & Remaining M12.2 Gates |
 | --- | --- | --- |
 | **Linux `x86_64` GNU (`glibc >= 2.34`)** | **Verified & sealed (all 7 SDKs, 33 artifacts)** | All 7 ecosystems, 7-SDK compat & benchmarks, 18/18 `EM_X86_64 <= GLIBC_2.34` ELFs, `manylinux_2_34` Docker `37/37` PASS. |
-| **Linux ARM64 GNU (`glibc >= 2.34`)** | **Partial sealed (`.NET 10.0.405` + `Swift 6.0.3`)** | All 7 ecosystems validated (`77a7600` 6-SDK + `889102a` `.NET 10.0.405` & `Swift 6.0.3` + `glibc 2.34` QEMU `37/37`); single-SHA `889102a` rebuild of remaining 4 slices deferred to **M12.2**. |
-| **Android (API `24+`, `arm64-v8a` & `x86_64`)** | **Verified & sealed (3 AARs, 4 JVM APKs, Flutter ARM64 APK)** | API 24 (`5/5`, `RTLD_NODELETE` + `DF_1_NODELETE`) & API 36 (`4/4`) emulator PASS, 53/53 16 KiB ELF aligned. **Physical Android ARM64 hardware execution deferred to M12.2.** |
-| **Windows `x64` & Windows ARM64** | **Deferred to M12.2 for `889102a` archives** | All 6 applicable SDKs validated on invariant candidate `77a7600` (`windows-2025` & `windows-11-arm`; `VCRUNTIME140.dll` required). Single-SHA `889102a` rebuilds deferred to **M12.2**. |
-| **macOS ARM64 & iOS ARM64 Simulator** | **Deferred to M12.2 for `889102a` archives** | All 7 SDKs, 5-slice XCFrameworks, SwiftPM & Flutter ARM64 iOS Simulators, and Safari 26.5 validated on invariant `77a7600`. `889102a` rebuilds & **physical iPhone signed Release + iOS Safari deferred to M12.2**. |
-| **macOS `x86_64` (Intel) & `x86_64` iOS Simulator** | **Diagnostics verified; sealed upload deferred to M12.2** | `889102a` Intel diagnostics (`run 49314527530`) passed all 7-SDK compat (incl. Swift), benchmarks, and 30-archive/15-Mach-O checks; sealed upload & **`x86_64` iOS simulator deferred to M12.2**. |
-| **Browser WASM (JS/TS & Dart Web)** | **Verified & sealed (`889102a` Web/WASM bundles)** | Offline Chromium, Firefox, Safari 26.5 + local HTTPS staging (CSP/COOP/COEP/CORS) PASS. **Public HTTPS live staging & physical iOS Safari deferred to M12.2.** |
+| **Linux ARM64 GNU (`glibc >= 2.34`)** | **Verified & sealed (all 7 SDKs, `49482926090` + `49306942106`)** | All 7 ecosystems (`Dart`, `Python`, `JS/TS`, `JVM`, `.NET 10.0.405`, `Swift 6.0.3`, `Rust`), compat, benchmarks & `glibc 2.34` QEMU `37/37` PASS. |
+| **Android (API `24+`, `arm64-v8a` & `x86_64`)** | **Verified & sealed (3 AARs, 4 JVM APKs, Flutter ARM64 APK)** | API 24 (`5/5`, `RTLD_NODELETE` + `DF_1_NODELETE`) & API 36 (`4/4`) emulator PASS, 53/53 16 KiB ELF aligned. **Physical Android ARM64 hardware execution open in M12.2.** |
+| **Windows `x64` & Windows ARM64** | **Verified & sealed (all 6 SDKs each: `49482933049` & `49482939565`)** | All 6 applicable SDKs validated natively on `windows-2025` (`CPython 3.10.11`, `.NET 10.0.405`) & `windows-11-arm` (`CPython 3.11.9`, `.NET 10.0.405`); `VCRUNTIME140.dll` required. |
+| **macOS ARM64 & iOS ARM64 Simulator** | **Verified & sealed (`49505385199`, `49482966072`, `49581489443`)** | All 7 SDKs, 5-slice Apple XCFrameworks, SwiftPM & Flutter `3.47.9` ARM64 iOS Simulators (`minos 16.0`), `macosx_13_0_arm64` Python wheels (`minos 13.0`), compat & benchmarks PASS. **Physical iPhone signed Release + iOS Safari open in M12.2.** |
+| **macOS `x86_64` (Intel) & `x86_64` iOS Simulator** | **Verified & sealed (`49482946134`, `49482952447`, `49581500480`)** | All 7 SDKs, 5-slice XCFrameworks, native `x86_64` SwiftPM iOS Simulator (`minos 16.0`, all 4 configs), `macosx_13_0_x86_64` Python wheels (`minos 13.0`), 7-SDK compat & benchmarks PASS. |
+| **Browser WASM (JS/TS & Dart Web)** | **Verified & sealed (`49482972846` Safari 27.2 + Chromium/Firefox)** | Offline Chromium, Firefox, genuine Safari `27.2` + local HTTPS staging (CSP/COOP/COEP/CORS) PASS. **Public HTTPS live staging & physical iOS Safari open in M12.2.** |
 
 For full details, see [Beta Release Manifest](docs/m12-beta-release-manifest.md),
 [External Platform Validation Plan](docs/m12-platform-validation.md), and
