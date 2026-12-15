@@ -1,0 +1,447 @@
+name: M12.2 combined multi-arch package assembly and Rust-free verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m12-combined-verify-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  M12_CANDIDATE: b75a98ca416cdd6f2a08734ccca20b966de5b7c2
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  build-natives:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: linux-x64
+            runner: ubuntu-24.04
+            toolchain: '1.96.0'
+            dart_abi: linux_x64
+            js_plat: linux-x64
+            jna_dir: linux-x86-64
+            rid: linux-x64
+            prefix: lib
+            suffix: so
+          - id: linux-arm64
+            runner: ubuntu-24.04-arm
+            toolchain: '1.96.0'
+            dart_abi: linux_arm64
+            js_plat: linux-arm64
+            jna_dir: linux-aarch64
+            rid: linux-arm64
+            prefix: lib
+            suffix: so
+          - id: win-x64
+            runner: windows-2025
+            toolchain: '1.96.0'
+            dart_abi: windows_x64
+            js_plat: win32-x64
+            jna_dir: win32-x86-64
+            rid: win-x64
+            prefix: ''
+            suffix: dll
+          - id: win-arm64
+            runner: windows-11-arm
+            toolchain: '1.96.0-aarch64-pc-windows-msvc'
+            dart_abi: windows_arm64
+            js_plat: win32-arm64
+            jna_dir: win32-aarch64
+            rid: win-arm64
+            prefix: ''
+            suffix: dll
+          - id: osx-x64
+            runner: macos-15-intel
+            toolchain: '1.96.0'
+            dart_abi: macos_x64
+            js_plat: darwin-x64
+            jna_dir: darwin-x86-64
+            rid: osx-x64
+            prefix: lib
+            suffix: dylib
+          - id: osx-arm64
+            runner: macos-15
+            toolchain: '1.96.0'
+            dart_abi: macos_arm64
+            js_plat: darwin-arm64
+            jna_dir: darwin-aarch64
+            rid: osx-arm64
+            prefix: lib
+            suffix: dylib
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Configure Git on Windows
+        if: ${{ runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify candidate invariance, install Rust, and discover Windows ARM64 Clang
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustup default "$RUSTUP_TOOLCHAIN"
+          if [[ "${{ matrix.id }}" == "win-arm64" ]]; then
+            if ! command -v clang >/dev/null 2>&1; then
+              vswhere_bin='/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe'
+              vs_llvm_dirs=''
+              if [[ -x "$vswhere_bin" ]]; then
+                vs_install=$("$vswhere_bin" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath 2>/dev/null || "$vswhere_bin" -latest -products '*' -property installationPath 2>/dev/null || true)
+                vs_install=${vs_install%$'\r'}
+                if [[ -n "$vs_install" ]]; then
+                  vs_unix=$(cygpath -u -- "$vs_install")
+                  vs_llvm_dirs="$vs_unix/VC/Tools/Llvm/ARM64/bin:$vs_unix/VC/Tools/Llvm/bin"
+                fi
+              fi
+              default_llvm_dirs='/c/Program Files/LLVM/bin:/c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/Llvm/ARM64/bin:/c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/Llvm/bin:/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/ARM64/bin:/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/bin'
+              IFS=: read -r -a llvm_dirs <<< "${vs_llvm_dirs:+$vs_llvm_dirs:}$default_llvm_dirs"
+              for llvm_dir in "${llvm_dirs[@]}"; do
+                if [[ -n "$llvm_dir" && ( -x "$llvm_dir/clang.exe" || -x "$llvm_dir/clang" ) ]]; then
+                  cygpath -w -- "$llvm_dir" >> "$GITHUB_PATH"
+                  PATH="$llvm_dir:$PATH"
+                  break
+                fi
+              done
+            fi
+            clang --version
+          fi
+      - name: Build all 6 release native libraries for ${{ matrix.id }}
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+          DART_ABI: ${{ matrix.dart_abi }}
+          JS_PLAT: ${{ matrix.js_plat }}
+          JNA_DIR: ${{ matrix.jna_dir }}
+          RID: ${{ matrix.rid }}
+          LIB_PREFIX: ${{ matrix.prefix }}
+          LIB_SUFFIX: ${{ matrix.suffix }}
+        run: |
+          if [[ $(uname -s) == Darwin ]]; then
+            export MACOSX_DEPLOYMENT_TARGET=13.0
+          fi
+          source scripts/package/remap-rustflags.sh
+          cargo build --locked --release \
+            -p openfood-dart-bridge \
+            -p openfood-javascript \
+            -p openfood-uniffi \
+            -p openfood-csharp \
+            -p openfood-off-native \
+            -p openfood-usda-native
+          out=target/staged-natives
+          mkdir -p \
+            "$out/dart/openfood/$DART_ABI" \
+            "$out/dart/openfood_off/$DART_ABI" \
+            "$out/dart/openfood_usda/$DART_ABI" \
+            "$out/javascript/openfood/$JS_PLAT" \
+            "$out/javascript/openfood-off/$JS_PLAT" \
+            "$out/javascript/openfood-usda/$JS_PLAT" \
+            "$out/jvm/openfood/$JNA_DIR" \
+            "$out/jvm/openfood-off/$JNA_DIR" \
+            "$out/jvm/openfood-usda/$JNA_DIR" \
+            "$out/dotnet/OpenFood/$RID/native" \
+            "$out/dotnet/OpenFood.Off/$RID/native" \
+            "$out/dotnet/OpenFood.Usda/$RID/native"
+          cp "target/release/${LIB_PREFIX}openfood_dart_bridge.${LIB_SUFFIX}" "$out/dart/openfood/$DART_ABI/"
+          cp "target/release/${LIB_PREFIX}openfood_off_native.${LIB_SUFFIX}" "$out/dart/openfood_off/$DART_ABI/"
+          cp "target/release/${LIB_PREFIX}openfood_usda_native.${LIB_SUFFIX}" "$out/dart/openfood_usda/$DART_ABI/"
+          cp "target/release/${LIB_PREFIX}openfood_javascript.${LIB_SUFFIX}" "$out/javascript/openfood/$JS_PLAT/openfood.node"
+          cp "target/release/${LIB_PREFIX}openfood_off_native.${LIB_SUFFIX}" "$out/javascript/openfood-off/$JS_PLAT/"
+          cp "target/release/${LIB_PREFIX}openfood_usda_native.${LIB_SUFFIX}" "$out/javascript/openfood-usda/$JS_PLAT/"
+          cp "target/release/${LIB_PREFIX}openfood_uniffi.${LIB_SUFFIX}" "$out/jvm/openfood/$JNA_DIR/"
+          cp "target/release/${LIB_PREFIX}openfood_off_native.${LIB_SUFFIX}" "$out/jvm/openfood-off/$JNA_DIR/"
+          cp "target/release/${LIB_PREFIX}openfood_usda_native.${LIB_SUFFIX}" "$out/jvm/openfood-usda/$JNA_DIR/"
+          cp "target/release/${LIB_PREFIX}openfood_csharp.${LIB_SUFFIX}" "$out/dotnet/OpenFood/$RID/native/"
+          cp "target/release/${LIB_PREFIX}openfood_off_native.${LIB_SUFFIX}" "$out/dotnet/OpenFood.Off/$RID/native/"
+          cp "target/release/${LIB_PREFIX}openfood_usda_native.${LIB_SUFFIX}" "$out/dotnet/OpenFood.Usda/$RID/native/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: natives-${{ matrix.id }}
+          path: target/staged-natives/
+          retention-days: 1
+          if-no-files-found: error
+
+  assemble-combined:
+    needs: build-natives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.0.0'
+          architecture: x64
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: microsoft
+          java-version: '17'
+          architecture: x64
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: '3.10.0'
+          architecture: x64
+      - name: Install isolated .NET 10.0.405 and assembly toolchains
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: '1.96.0'
+        run: |
+          bash scripts/test/m12-github-dotnet.sh
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          rustup default "$RUSTUP_TOOLCHAIN"
+          mkdir -p target/m12-evidence
+          bash scripts/test/m12-standard-tools.sh
+      - name: Download all 6 native staging trees
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: natives-*
+          path: target/combined-natives
+          merge-multiple: true
+      - name: Assemble and verify combined 6-ABI Dart, JS, JVM and .NET packages
+        shell: bash
+        run: |
+          source scripts/package/remap-rustflags.sh
+          export OPENFOOD_DART_NATIVES_DIR="$PWD/target/combined-natives/dart"
+          export OPENFOOD_JS_NATIVES_DIR="$PWD/target/combined-natives/javascript"
+          export OPENFOOD_JVM_NATIVES_DIR="$PWD/target/combined-natives/jvm"
+          export OPENFOOD_DOTNET_NATIVES_DIR="$PWD/target/combined-natives/dotnet"
+          out="$PWD/target/m12-combined-packages"
+          mkdir -p "$out"
+          bash scripts/package/dart.sh --web "$out/dart"
+          bash scripts/package/javascript.sh "$out/javascript"
+          bash scripts/package/jvm.sh "$out/jvm"
+          bash scripts/package/dotnet.sh "$out/dotnet"
+          python3 - "$out" <<'PY'
+          import hashlib, pathlib, sys, tarfile, zipfile
+          out = pathlib.Path(sys.argv[1])
+          checks = [
+              ('dart', ['openfood-0.1.0.tar.gz', 'openfood_off-0.1.0.tar.gz', 'openfood_usda-0.1.0.tar.gz'],
+               ['linux_x64', 'linux_arm64', 'windows_x64', 'windows_arm64', 'macos_x64', 'macos_arm64']),
+              ('javascript', ['openfood-0.1.0.tgz', 'openfood-off-0.1.0.tgz', 'openfood-usda-0.1.0.tgz'],
+               ['native/linux-x64/', 'native/linux-arm64/', 'native/win32-x64/', 'native/win32-arm64/', 'native/darwin-x64/', 'native/darwin-arm64/']),
+              ('jvm', ['openfood-jvm-0.1.0.jar', 'openfood-off-jvm-0.1.0.jar', 'openfood-usda-jvm-0.1.0.jar'],
+               ['linux-x86-64/', 'linux-aarch64/', 'win32-x86-64/', 'win32-aarch64/', 'darwin-x86-64/', 'darwin-aarch64/']),
+              ('dotnet', ['OpenFood.0.1.0.nupkg', 'OpenFood.Off.0.1.0.nupkg', 'OpenFood.Usda.0.1.0.nupkg'],
+               ['runtimes/linux-x64/', 'runtimes/linux-arm64/', 'runtimes/win-x64/', 'runtimes/win-arm64/', 'runtimes/osx-x64/', 'runtimes/osx-arm64/']),
+          ]
+          total = 0
+          for eco, files, abis in checks:
+              for fn in files:
+                  p = out / eco / fn
+                  if p.name.endswith(('.tar.gz', '.tgz')):
+                      with tarfile.open(p, 'r:gz') as tf:
+                          members = [m.name for m in tf.getmembers() if m.isfile()]
+                  else:
+                      with zipfile.ZipFile(p) as zf:
+                          members = [i.filename for i in zf.infolist() if not i.is_dir()]
+                  for abi in abis:
+                      hits = [m for m in members if abi in m]
+                      assert len(hits) == 1, f'{eco}/{fn}: {abi} -> {hits}'
+                      total += 1
+          assert total == 72, total
+          all_files = sorted(p for p in out.rglob('*') if p.is_file())
+          lines = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(out).as_posix()}\n' for p in all_files]
+          (out / 'COMBINED-SHA256SUMS.txt').write_text(''.join(lines), encoding='utf-8')
+          print(f'Verified {total}/72 embedded multi-arch binaries across {len(all_files)} combined files')
+          PY
+          python3 scripts/test/m12-evidence.py record \
+            --stage "$out" \
+            --candidate "$M12_CANDIDATE" \
+            --revision "$GITHUB_SHA" \
+            --channel "GitHub Actions standard" \
+            --target "combined-multiarch-6-abi" \
+            --toolchain "Rust 1.96.0" \
+            --toolchain "Dart 3.10.0" \
+            --toolchain "Node v22.0.0" \
+            --toolchain "JVM 17 Kotlin 2.2.21" \
+            --toolchain "dotnet 10.0.405"
+          python3 scripts/test/m12-evidence.py verify \
+            --stage "$out" \
+            --candidate "$M12_CANDIDATE" \
+            --revision "$GITHUB_SHA" \
+            --channel "GitHub Actions standard" \
+            --target "combined-multiarch-6-abi"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-combined-packages-${{ github.sha }}
+          path: target/m12-combined-packages/
+          retention-days: 1
+          if-no-files-found: error
+
+  verify-combined-consumers:
+    needs: assemble-combined
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: linux-x64
+            runner: ubuntu-24.04
+            arch: x64
+            java_arch: x64
+            py_ver: '3.10'
+          - id: linux-arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+            java_arch: aarch64
+            py_ver: '3.10'
+          - id: win-x64
+            runner: windows-2025
+            arch: x64
+            java_arch: x64
+            py_ver: '3.10'
+          - id: win-arm64
+            runner: windows-11-arm
+            arch: arm64
+            java_arch: aarch64
+            py_ver: '3.11'
+          - id: osx-x64
+            runner: macos-15-intel
+            arch: x64
+            java_arch: x64
+            py_ver: '3.10'
+          - id: osx-arm64
+            runner: macos-15
+            arch: arm64
+            java_arch: aarch64
+            py_ver: '3.10'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Configure Git on Windows
+        if: ${{ runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.0.0'
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.py_ver }}
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: microsoft
+          java-version: '17'
+          architecture: ${{ matrix.java_arch }}
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: '3.10.0'
+          architecture: ${{ matrix.arch }}
+      - name: Install isolated .NET 10.0.405 and consumer test dependencies (ZERO Rust)
+        shell: bash
+        run: |
+          bash scripts/test/m12-github-dotnet.sh
+          python -m pip install --disable-pip-version-check PyYAML==6.0.3
+          base="$RUNNER_TEMP/consumer-tools"
+          if [[ ${RUNNER_OS:-} == Windows ]]; then
+            base=$(cygpath -u -- "$base")
+          fi
+          mkdir -p "$base"
+          central=https://repo.maven.apache.org/maven2
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip \
+            -o "$base/kotlin.zip"
+          python -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
+            "$([[ ${RUNNER_OS:-} == Windows ]] && cygpath -am -- "$base/kotlin.zip" || printf '%s' "$base/kotlin.zip")" \
+            "$([[ ${RUNNER_OS:-} == Windows ]] && cygpath -am -- "$base" || printf '%s' "$base")"
+          rm -f "$base/kotlin.zip"
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            "$central/org/apache/maven/apache-maven/3.9.12/apache-maven-3.9.12-bin.tar.gz" \
+            -o "$base/maven.tar.gz"
+          tar -xzf "$base/maven.tar.gz" -C "$base"
+          rm -f "$base/maven.tar.gz"
+          curl --proto '=https' --tlsv1.2 -fsSL "$central/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar" -o "$base/jna-5.17.0.jar"
+          curl --proto '=https' --tlsv1.2 -fsSL "$central/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar" -o "$base/kotlinx-coroutines-core-jvm-1.8.0.jar"
+          curl --proto '=https' --tlsv1.2 -fsSL "$central/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar" -o "$base/kotlinx-serialization-json-jvm-1.9.0.jar"
+          curl --proto '=https' --tlsv1.2 -fsSL "$central/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar" -o "$base/kotlinx-serialization-core-jvm-1.9.0.jar"
+          if [[ ${RUNNER_OS:-} == Windows ]]; then
+            cygpath -w -- "$base/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
+            printf 'JAVA_HOME=%s\n' "$(cygpath -w -- "$JAVA_HOME")" >> "$GITHUB_ENV"
+          else
+            printf '%s\n' "$base/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
+          fi
+          {
+            printf 'KOTLINC=%s\n' "$base/kotlinc/bin/kotlinc"
+            printf 'KOTLIN_STDLIB=%s\n' "$base/kotlinc/lib/kotlin-stdlib.jar"
+            printf 'SERIALIZATION_PLUGIN=%s\n' "$base/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar"
+            printf 'JNA_JAR=%s\n' "$base/jna-5.17.0.jar"
+            printf 'COROUTINES_JAR=%s\n' "$base/kotlinx-coroutines-core-jvm-1.8.0.jar"
+            printf 'SERIALIZATION_JSON_JAR=%s\n' "$base/kotlinx-serialization-json-jvm-1.9.0.jar"
+            printf 'SERIALIZATION_CORE_JAR=%s\n' "$base/kotlinx-serialization-core-jvm-1.9.0.jar"
+          } >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: m12-combined-packages-${{ github.sha }}
+          path: target/m12-combined-packages
+      - name: Run clean Rust-free installed consumers across Dart, JS, JVM and .NET on ${{ matrix.id }}
+        shell: bash
+        env:
+          PYTHON: python
+          OPENFOOD_SKIP_CARGO_LIBRARY_TEST: '1'
+        run: |
+          # Remove any preinstalled Rust toolchain from PATH in bash-native ':' form
+          # (works identically on Linux, macOS, and Windows Git Bash).
+          IFS=: read -r -a path_parts <<< "$PATH"
+          clean_parts=()
+          for p in "${path_parts[@]}"; do
+            pl=${p,,}
+            if [[ $pl == *".cargo"* || $pl == *"rust"* ]]; then
+              continue
+            fi
+            clean_parts+=("$p")
+          done
+          export PATH=$(IFS=:; printf '%s' "${clean_parts[*]}")
+          for tool in cargo rustc rustup; do
+            if command -v "$tool" >/dev/null 2>&1; then
+              printf 'Unexpected Rust tool on PATH: %s (%s)\n' "$tool" "$(command -v "$tool")" >&2
+              exit 1
+            fi
+          done
+          echo "Verified 100% Rust-free consumer PATH on ${{ matrix.id }}"
+          pkg="$PWD/target/m12-combined-packages"
+          pkg_native=$pkg
+          if [[ ${RUNNER_OS:-} == Windows ]]; then
+            pkg_native=$(cygpath -am -- "$pkg")
+          fi
+          python - "$pkg_native" <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          for line in (root / 'COMBINED-SHA256SUMS.txt').read_text().splitlines():
+              h, rel = line.split('  ', 1)
+              assert sha256((root / rel).read_bytes()).hexdigest() == h, rel
+          print('Verified COMBINED-SHA256SUMS.txt OK')
+          PY
+          bash scripts/test/dart-packages.sh --archives "$pkg/dart"
+          python scripts/test/m12-installed.py javascript "$pkg_native/javascript"
+          bash scripts/test/jvm-packages.sh "$pkg/jvm"
+          bash scripts/test/dotnet-packages.sh "$pkg/dotnet"

@@ -209,8 +209,8 @@ class AssembleInventoryTests(unittest.TestCase):
             self.assertEqual(prov["target_candidate"], CANDIDATE)
             self.assertTrue((out_ok / "natives" / "dart" / "openfood" / "macos_x64" / "libopenfood_dart_bridge.dylib").is_file())
             self.assertTrue((out_ok / "natives" / "javascript" / "openfood" / "darwin-x64" / "openfood.node").is_file())
-            self.assertTrue((out_ok / "natives" / "jvm" / "openfood-jvm" / "darwin-x86-64" / "libopenfood_uniffi.dylib").is_file())
-            self.assertTrue((out_ok / "natives" / "dotnet" / "OpenFood" / "runtimes" / "osx-x64" / "native" / "libopenfood_csharp.dylib").is_file())
+            self.assertTrue((out_ok / "natives" / "jvm" / "openfood" / "darwin-x86-64" / "libopenfood_uniffi.dylib").is_file())
+            self.assertTrue((out_ok / "natives" / "dotnet" / "OpenFood" / "osx-x64" / "native" / "libopenfood_csharp.dylib").is_file())
             self.assertTrue((out_ok / "collected" / "android" / "openfood-android-0.1.0.aar").is_file())
 
     def test_rejects_unsealed_dropped_archive_and_digest_mismatch(self) -> None:

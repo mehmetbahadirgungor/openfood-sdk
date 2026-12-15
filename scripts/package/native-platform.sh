@@ -1,7 +1,37 @@
 # Select package names using the native Rust host, including on Windows under an emulated shell.
 openfood_native_platform() {
-    native_host=$(rustc --print host-tuple) || return
-    native_host=${native_host%$'\r'}
+    if command -v rustc >/dev/null 2>&1; then
+        native_host=$(rustc --print host-tuple) || return
+        native_host=${native_host%$'\r'}
+    else
+        local sys arch
+        sys=$(uname -s)
+        arch=$(uname -m)
+        case "$sys" in
+            Linux)
+                case "$arch" in
+                    x86_64) native_host=x86_64-unknown-linux-gnu ;;
+                    aarch64|arm64) native_host=aarch64-unknown-linux-gnu ;;
+                    *) printf 'Unsupported Linux arch: %s\n' "$arch" >&2; return 1 ;;
+                esac
+                ;;
+            Darwin)
+                case "$arch" in
+                    x86_64) native_host=x86_64-apple-darwin ;;
+                    arm64|aarch64) native_host=aarch64-apple-darwin ;;
+                    *) printf 'Unsupported Darwin arch: %s\n' "$arch" >&2; return 1 ;;
+                esac
+                ;;
+            MINGW*|MSYS*|CYGWIN*)
+                case "${PROCESSOR_ARCHITECTURE:-$arch}" in
+                    AMD64|x86_64) native_host=x86_64-pc-windows-msvc ;;
+                    ARM64|aarch64) native_host=aarch64-pc-windows-msvc ;;
+                    *) printf 'Unsupported Windows arch: %s\n' "${PROCESSOR_ARCHITECTURE:-$arch}" >&2; return 1 ;;
+                esac
+                ;;
+            *) printf 'Unsupported host OS: %s\n' "$sys" >&2; return 1 ;;
+        esac
+    fi
     case "$native_host" in
         x86_64-*) native_arch=x64; jna_arch=x86-64 ;;
         aarch64-*) native_arch=arm64; jna_arch=aarch64 ;;

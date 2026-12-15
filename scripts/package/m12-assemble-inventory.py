@@ -542,14 +542,14 @@ def stage_multi_arch_natives(
                 record_entry(dest, m, src, digest)
         elif m.ecosystem == "jvm" and m.slice_id in JVM_JNA_RESOURCE:
             jna_dir, lib_prefix, lib_suffix = JVM_JNA_RESOURCE[m.slice_id]
-            for pkg, stem in (
-                ("openfood-jvm", "openfood_uniffi"),
-                ("openfood-off-jvm", "openfood_off_native"),
-                ("openfood-usda-jvm", "openfood_usda_native"),
+            for dir_name, pkg, stem in (
+                ("openfood", "openfood-jvm", "openfood_uniffi"),
+                ("openfood-off", "openfood-off-jvm", "openfood_off_native"),
+                ("openfood-usda", "openfood-usda-jvm", "openfood_usda_native"),
             ):
                 src = m.stage_path / "packages" / "jvm" / f"{pkg}-0.1.0.jar"
                 lib = f"{lib_prefix}{stem}.{lib_suffix}"
-                dest = output_dir / "natives" / "jvm" / pkg / jna_dir / lib
+                dest = output_dir / "natives" / "jvm" / dir_name / jna_dir / lib
                 digest = extract_single_member(src, lambda n, jd=jna_dir, l=lib: n == f"{jd}/{l}", dest)
                 record_entry(dest, m, src, digest)
         elif m.ecosystem == "dotnet" and m.slice_id in DOTNET_RID:
@@ -561,7 +561,7 @@ def stage_multi_arch_natives(
             ):
                 src = m.stage_path / "packages" / "dotnet" / f"{pkg}.0.1.0.nupkg"
                 lib = f"{lib_prefix}{stem}.{lib_suffix}"
-                dest = output_dir / "natives" / "dotnet" / pkg / "runtimes" / rid / "native" / lib
+                dest = output_dir / "natives" / "dotnet" / pkg / rid / "native" / lib
                 digest = extract_single_member(src, lambda n, r=rid, l=lib: n == f"runtimes/{r}/native/{l}", dest)
                 record_entry(dest, m, src, digest)
         elif m.ecosystem in ("cargo", "python", "swift", "android"):

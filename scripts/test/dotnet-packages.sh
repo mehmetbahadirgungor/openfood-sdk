@@ -141,6 +141,8 @@ extract_library() {
     openfood_native_path "$work/${entry##*/}"
 }
 
-OPENFOOD_OFF_LIBRARY=$(extract_library "$feed/OpenFood.Off.$version.nupkg" off) \
-OPENFOOD_USDA_LIBRARY=$(extract_library "$feed/OpenFood.Usda.$version.nupkg" usda) \
-    cargo test --locked -p openfood-provider-native --test libraries -- --ignored
+if [[ ${OPENFOOD_SKIP_CARGO_LIBRARY_TEST:-0} != 1 ]]; then
+    OPENFOOD_OFF_LIBRARY=$(extract_library "$feed/OpenFood.Off.$version.nupkg" off) \
+    OPENFOOD_USDA_LIBRARY=$(extract_library "$feed/OpenFood.Usda.$version.nupkg" usda) \
+        cargo test --locked -p openfood-provider-native --test libraries -- --ignored
+fi

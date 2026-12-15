@@ -127,13 +127,15 @@ run_providers usda UsdaInstall openfood-usda-jvm
 run_providers both BothInstall openfood-off-jvm openfood-usda-jvm
 
 # Use checked-in transport responses against the exact installed binaries.
-for provider in off usda; do
-    archive="$archives/openfood-$provider-jvm-$version.jar"
-    entry=$(m12_zip list "$archive" | grep -E "/(lib)?openfood_${provider}_native\.(so|dylib|dll)$")
-    m12_zip extract-file "$archive" "$entry" "$work/${entry##*/}"
-    case "$provider" in
-        off) OPENFOOD_OFF_LIBRARY=$(openfood_native_path "$work/${entry##*/}"); export OPENFOOD_OFF_LIBRARY ;;
-        usda) OPENFOOD_USDA_LIBRARY=$(openfood_native_path "$work/${entry##*/}"); export OPENFOOD_USDA_LIBRARY ;;
-    esac
-done
-cargo test --locked -p openfood-provider-native --test libraries -- --ignored
+if [[ ${OPENFOOD_SKIP_CARGO_LIBRARY_TEST:-0} != 1 ]]; then
+    for provider in off usda; do
+        archive="$archives/openfood-$provider-jvm-$version.jar"
+        entry=$(m12_zip list "$archive" | grep -E "^${jna_resource}/(lib)?openfood_${provider}_native\.(so|dylib|dll)$")
+        m12_zip extract-file "$archive" "$entry" "$work/${entry##*/}"
+        case "$provider" in
+            off) OPENFOOD_OFF_LIBRARY=$(openfood_native_path "$work/${entry##*/}"); export OPENFOOD_OFF_LIBRARY ;;
+            usda) OPENFOOD_USDA_LIBRARY=$(openfood_native_path "$work/${entry##*/}"); export OPENFOOD_USDA_LIBRARY ;;
+        esac
+    done
+    cargo test --locked -p openfood-provider-native --test libraries -- --ignored
+fi
