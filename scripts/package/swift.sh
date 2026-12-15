@@ -201,6 +201,6 @@ fi
 
 for package in "${packages[@]}"; do
     archive="$output/$package-swift-0.1.0.tar.gz"
-    tar -C "$work" -czf "$archive" "$package"
+    "${PYTHON:-python3}" scripts/package/create-tar-gz.py "$work" "$package" "$archive"
     printf '%s\n' "$archive"
 done

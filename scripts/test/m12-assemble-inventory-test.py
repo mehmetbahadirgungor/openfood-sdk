@@ -459,6 +459,32 @@ class AssembleInventoryTests(unittest.TestCase):
             self.assertEqual(cargo["candidate"], PRE_REWRITE_CANDIDATE)
             self.assertIn("pre-rewrite source-equivalent provenance alias", cargo["note"])
 
+    def test_create_tar_gz_normalizes_ownership_and_preserves_layout(self) -> None:
+        helper = ROOT / "scripts" / "package" / "create-tar-gz.py"
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / "stage"
+            (base / "openfood" / "sub").mkdir(parents=True)
+            (base / "openfood" / "THIRD_PARTY_NOTICES.txt").write_text("notices\n", encoding="utf-8")
+            (base / "openfood" / "sub" / "run.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            os.chmod(base / "openfood" / "sub" / "run.sh", 0o755)
+            out_dot = Path(td) / "dart.tar.gz"
+            out_pkg = Path(td) / "swift.tar.gz"
+            subprocess.run([sys.executable, str(helper), str(base / "openfood"), ".", str(out_dot)], check=True)
+            subprocess.run([sys.executable, str(helper), str(base), "openfood", str(out_pkg)], check=True)
+
+            with tarfile.open(out_dot, "r:gz") as tf:
+                names = [m.name for m in tf.getmembers()]
+                self.assertIn("./THIRD_PARTY_NOTICES.txt", names)
+                for m in tf.getmembers():
+                    self.assertEqual((m.uid, m.gid, m.uname, m.gname), (0, 0, "", ""))
+                run_info = tf.getmember("./sub/run.sh")
+                self.assertTrue(run_info.mode & 0o111)
+            with tarfile.open(out_pkg, "r:gz") as tf:
+                names = [m.name for m in tf.getmembers()]
+                self.assertIn("openfood/THIRD_PARTY_NOTICES.txt", names)
+                for m in tf.getmembers():
+                    self.assertEqual((m.uid, m.gid, m.uname, m.gname), (0, 0, "", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

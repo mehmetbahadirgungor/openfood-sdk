@@ -53,7 +53,7 @@ pack() {
             "$target/wasm32-unknown-unknown/release/$web_stem.wasm"
         cp "packages/dart/$name/web/"*.mjs "$stage/web/"
     fi
-    tar -czf "$output/$name-0.1.0.tar.gz" -C "$stage" .
+    "${PYTHON:-python3}" scripts/package/create-tar-gz.py "$stage" . "$output/$name-0.1.0.tar.gz"
 }
 
 pack openfood openfood_dart_bridge openfood_dart_bridge
