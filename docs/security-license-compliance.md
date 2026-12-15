@@ -19,7 +19,7 @@ Before public release:
 - Document dual-licensed contributions in CONTRIBUTING.md, preserving applicable third-party notices.
 - Check dependencies and distributed assets for license compatibility.
 
-The repository remains private until MVP completion; public release does not occur automatically.
+The repository remains private until M12.1 Public Beta Readiness and explicit maintainer approval for a visibility change; public release does not occur automatically.
 
 Reference: https://doc.rust-lang.org/cargo/reference/manifest.html#the-license-and-license-file-fields
 
@@ -51,4 +51,4 @@ References:
 
 ## Implementation & Remaining Pre-Release Gates
 
-Root `LICENSE-MIT` and `LICENSE-APACHE` files (plus per-package copies in Rust crates, Python wheels, Dart archives, npm tarballs, SwiftPM archives, JVM JARs/Android AARs, and NuGet packages), `THIRD_PARTY_NOTICES.txt`, `deny.toml`, `.cargo/audit.toml`, `SECURITY.md`, and SPDX `MIT OR Apache-2.0` package metadata are installed. Pre-public-release legal sign-off (final ODbL downstream counsel review if applicable), security fuzzing/sanitizer runs, and physical-device/multi-OS validation remain M12 prerequisites before repository visibility changes or package publication.
+Root `LICENSE-MIT` and `LICENSE-APACHE` files (plus per-package copies in Rust crates, Python wheels, Dart archives, npm tarballs, SwiftPM archives, JVM JARs/Android AARs, and NuGet packages), `THIRD_PARTY_NOTICES.txt`, `deny.toml`, `.cargo/audit.toml`, `SECURITY.md`, and SPDX `MIT OR Apache-2.0` package metadata are installed and verified in M12.1 (`cargo audit --deny warnings`, `cargo deny --locked check`, `third-party-notices.py --check`, full-history `gitleaks`). Under the approved staged release strategy, M12.1 verifies pre-publication security, privacy, and licensing readiness for the `0.1.0-beta.1` public beta (M13.1), while final full-`0.1.0` ODbL legal sign-off (if external counsel is desired), physical-device/multi-OS validation, and public HTTPS live staging remain mandatory M12.2 gates before M13.2 (`0.1.0`).

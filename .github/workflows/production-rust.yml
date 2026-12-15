@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: production-rust-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -109,12 +113,14 @@ jobs:
           python3 scripts/package/third-party-notices.py --check
       - name: Install cargo-audit and cargo-deny
         shell: bash
-        run: cargo install --locked cargo-audit cargo-deny
+        run: |
+          cargo install --locked cargo-audit --version 0.23.0
+          cargo install --locked cargo-deny --version 0.22.3
       - name: Run cargo audit and cargo deny
         shell: bash
         run: |
           cargo audit --deny warnings
-          cargo deny check
+          cargo deny --locked check
 
   miri:
     if: ${{ inputs.suite == 'all' || inputs.suite == 'miri' }}
@@ -124,10 +130,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Install nightly toolchain with Miri
+      - name: Install pinned nightly toolchain with Miri
         shell: bash
         run: |
-          rustup toolchain install nightly --profile minimal --component miri
+          rustup toolchain install nightly-2026-12-01 --profile minimal --component miri
       - name: Run Miri on native provider FFI bridge
         shell: bash
-        run: cargo +nightly miri test --locked -p openfood-provider-native
+        run: cargo +nightly-2026-12-01 miri test --locked -p openfood-provider-native

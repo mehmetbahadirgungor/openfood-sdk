@@ -73,9 +73,14 @@ Change detection must account for dependencies: core changes affect dependent SD
 
 Keep publication credentials and secrets inaccessible to untrusted fork PRs; grant minimal permissions and pin CI dependencies/tool versions. Required failures block merge/release; transient live-provider failures alone do not block PR merge.
 
-### Private development trigger policy (approved in phase 9.1)
+### Private development & staged public transition policy (approved in phase 9.1 / M12.1)
 
-Routine development validation runs locally. Disable automatic per-commit, push, PR-update and nightly/scheduled development CI while the repository is private. Use manual GitHub Actions at significant milestone checkpoints or for validation unavailable locally; use Codemagic only if needed. Required quality checks remain mandatory; reliable local evidence is acceptable, otherwise run manual CI or defer completion. The full release matrix must pass before public release. Enable automatic selective PR and scheduled CI after the repository becomes public. See [Implementation Roadmap](implementation-roadmap.md).
+Routine development validation runs locally. Disable automatic per-commit, push, PR-update and nightly/scheduled development CI while the repository is private. Use manual GitHub Actions at significant milestone checkpoints or for validation unavailable locally; use Codemagic only if needed. Required quality checks remain mandatory; reliable local evidence is acceptable, otherwise run manual CI or defer completion.
+
+Under the approved staged public release strategy (**M12.1 → M13.1 → M12.2 → M13.2**):
+- **During M12.1 (still private):** Workflows remain `workflow_dispatch`-only, hardened for public repository security (`permissions: contents: read`, 40-char SHA-pinned actions, `persist-credentials: false`, pinned/SHA-256-verified tool downloads, `npm install --ignore-scripts`, zero `pull_request_target`, zero fork-accessible secrets).
+- **After M13.1 public visibility flip (entering M12.2):** Standard GitHub-hosted runners (`ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`, `windows-11-arm`, `macos-15`, `macos-15-intel`) become free for public repositories within GitHub's standard service limits. Execute the remaining M12.2 native validation batches on free standard public GitHub runners (with Codemagic M2 as fallback), and enable selective `pull_request` CI only with read-only permissions, no `pull_request_target`, no secret exposure to fork PRs, and isolated release caches.
+- **Before M13.2 (`0.1.0`):** Every deferred original M12 full-release matrix, hardware, and live-staging gate must pass. See [Implementation Roadmap](implementation-roadmap.md) and [Beta Release Manifest](m12-beta-release-manifest.md).
 
 ### Resource budget and quota management
 
@@ -106,7 +111,7 @@ Before publication, run the full supported test matrix, validate package layout,
 
 Release sequence: release candidate → full test matrix → build/package → clean installation tests → security/integrity validation → maintainer approval → publish → post-publication smoke tests. Publish the same validated artifact where possible; use SHA-256 checksums for native binaries, provenance where supported, least-privilege publication credentials and trusted publishing/OIDC where available. Exclude secrets and unnecessary files. Handle partial publication safely: retain successful immutable publications, retry only failed steps, use registry-supported deprecation/yanking/withdrawal mechanisms as applicable, and issue a corrective version if necessary.
 
-Keep the zero-cost CI policy and do not skip required tests. Exact package layouts, registry mechanisms and workflow implementation are deferred to implementation. Preserve SemVer and the private-until-MVP policy.
+Keep the zero-cost CI policy and do not skip required tests. Under the approved staged public release strategy, M13.1 (`0.1.0-beta.1` / PEP 440 `0.1.0b1`) publishes only transparently documented beta scope without misrepresenting existing `0.1.0` artifacts, while M12.2 completes every deferred full-release validation gate prior to M13.2 (`0.1.0`). Preserve SemVer and explicit maintainer approval before any visibility change or registry publication.
 
 ## Completion and remaining work
 

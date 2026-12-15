@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   candidate-dry-run:
     runs-on: ubuntu-24.04
@@ -45,15 +49,25 @@ jobs:
           rustc --version | grep -F "1.96.0"
           rustup target add --toolchain 1.96.0 wasm32-unknown-unknown
           cargo install --locked wasm-bindgen-cli --version 0.2.130
-          npm install --no-save typescript@5.9.3
+          npm install --no-save --ignore-scripts --no-audit --no-fund typescript@5.9.3
           jvm_tools="$RUNNER_TEMP/jvm-tools"
           mkdir -p "$jvm_tools"
-          curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$jvm_tools/kotlin.zip"
+          curl --proto '=https' --tlsv1.2 -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$jvm_tools/kotlin.zip"
+          curl --proto '=https' --tlsv1.2 -fsSL https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar -o "$jvm_tools/jna-5.17.0.jar"
+          curl --proto '=https' --tlsv1.2 -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar -o "$jvm_tools/kotlinx-coroutines-core-jvm-1.8.0.jar"
+          curl --proto '=https' --tlsv1.2 -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar -o "$jvm_tools/kotlinx-serialization-json-jvm-1.9.0.jar"
+          curl --proto '=https' --tlsv1.2 -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar -o "$jvm_tools/kotlinx-serialization-core-jvm-1.9.0.jar"
+          (
+            cd "$jvm_tools"
+            printf '%s\n' \
+              'a623871f1cd9c938946948b70ef9170879f0758043885bbd30c32f024e511714  kotlin.zip' \
+              'b3a9408e7c51e08ef0e3bfcc08f443f6ec0f6191ba8cd7c18d53d2b22e5bdbc0  jna-5.17.0.jar' \
+              '9860906a1937490bf5f3b06d2f0e10ef451e65b95b269f22daf68a3d1f5065c5  kotlinx-coroutines-core-jvm-1.8.0.jar' \
+              'd94cc34cae39246a1af74fda63f9c4812ce12216ef641d5fa3bbbb539a6922d8  kotlinx-serialization-json-jvm-1.9.0.jar' \
+              '1f0afa172110e45a7231ef1b44ae8fd84c1ebaff96f3fc3ad68ef8c48120b59c  kotlinx-serialization-core-jvm-1.9.0.jar' \
+              | sha256sum --strict --check
+          )
           unzip -q "$jvm_tools/kotlin.zip" -d "$jvm_tools"
-          curl -fsSL https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar -o "$jvm_tools/jna-5.17.0.jar"
-          curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar -o "$jvm_tools/kotlinx-coroutines-core-jvm-1.8.0.jar"
-          curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar -o "$jvm_tools/kotlinx-serialization-json-jvm-1.9.0.jar"
-          curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar -o "$jvm_tools/kotlinx-serialization-core-jvm-1.9.0.jar"
       - name: Verify locked third-party notices
         shell: bash
         run: |
@@ -77,7 +91,7 @@ jobs:
           bash scripts/package/dart.sh --web "$out/dart"
           bash scripts/package/javascript.sh "$out/javascript"
           bash scripts/package/dotnet.sh "$out/dotnet"
-          python -m pip install --upgrade maturin==1.10.2 setuptools==80.9.0 auditwheel patchelf
+          python -m pip install --disable-pip-version-check maturin==1.10.2 setuptools==80.9.0 wheel==0.45.1 auditwheel==6.8.2 patchelf==0.19.3.0
           bash scripts/package/python.sh "$out/python"
           bash scripts/package/jvm.sh "$out/jvm"
           bash scripts/package/swift.sh "$out/swift"

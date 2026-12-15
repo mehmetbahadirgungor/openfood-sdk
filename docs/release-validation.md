@@ -1,9 +1,6 @@
 # OpenFood SDK v0.1.0 release validation
 
-M12 is in progress. The [implementation ledger](../IMPLEMENTATION_STATUS.md)
-records the locally verified work for each of the seven SDK ecosystems. The
-[approved checklist](implementation-roadmap.md#release-readiness-checklist-m12)
-governs release acceptance.
+M12 is structured under the maintainer-approved staged release plan into **M12.1 (Public Beta Readiness → M13.1 `0.1.0-beta.1`)** and **M12.2 (Full `0.1.0` Release Readiness → M13.2 `0.1.0`)**. The [implementation ledger](../IMPLEMENTATION_STATUS.md) records the locally and externally verified work for each of the seven SDK ecosystems, and the [Beta Release Manifest](m12-beta-release-manifest.md) defines exact M12.1 verified artifacts and limitations. The [approved checklists](implementation-roadmap.md#release-readiness-checklists-m121-public-beta--m122-full-010) govern release acceptance.
 
 ## 🧪 Python shutdown correction
 
@@ -252,18 +249,16 @@ the next page, and found Rolled oats by record ID. The [example guide](../exampl
 records the physical test procedure. Physical Android ARM64 and iOS runs
 remain open.
 
-## ⏳ Remaining release gates
+## ⏳ Remaining M12.2 full-release gates (deferred from M12.1 public beta; preserved in full)
 
-The [M12 external validation plan](m12-platform-validation.md) maps the
-outstanding requirements to hosts, prepared workflows and physical-device
-procedures. It records validation readiness separately from runtime results.
+M12.1 Public Beta Readiness (`0.1.0-beta.1`) prepares public visibility and transparently scoped beta release documentation without weakening any original full-`0.1.0` requirement. The [M12 external validation plan](m12-platform-validation.md) and [Beta Release Manifest](m12-beta-release-manifest.md) map every deferred full-release requirement to M12.2 hosts, post-public free standard GitHub-hosted runners, Codemagic M2 fallback, and physical-device procedures.
 
-| Gate | Evidence still required |
+| Gate (M12.2 — required before M13.2 `0.1.0`) | Evidence still required |
 | --- | --- |
-| Platforms and devices | Full non-Linux OS, architecture and minimum-runtime matrix (Windows, macOS, iOS, Android AAR), and production Flutter artifacts running on physical Android ARM64 and iOS devices. Android emulator results and Linux packages/examples are recorded in the ledger. |
-| Package distribution | Final multi-platform archives and compatibility checks, versioned SwiftPM/Maven/NuGet/pub/PyPI/npm candidate artifacts with multi-arch binaries, hosted `cargo-deny`, and release checksums/provenance. |
-| Browser deployment | Safari validation and live staging OFF/USDA proxy CORS verification under current provider requirements. |
-| Performance and security | Non-Linux performance baselines, manual hosted workflow verification (within USD 0 policy), and external legal review if required before public release. |
-| Approval | Independent final release review against the full non-Linux/device evidence, followed by explicit maintainer readiness approval (before M13). |
+| Platforms and devices | Complete single-candidate 39/39 multi-arch matrix (Apple ARM64/XCFramework, Intel `x86_64`, Linux ARM64, Windows `x64`/`ARM64`), `x86_64` iOS simulator, minimum-runtime Policy Items #2–#6 sign-offs, and production artifacts running on physical Android ARM64 and physical iPhone devices. |
+| Package distribution | Final combined multi-platform archives across all seven ecosystems (SwiftPM, Maven/Android, NuGet, pub.dev, PyPI incl. multi-CPython ABI decision & Intel wheel tag alignment, npm, crates.io) with clean Rust-free consumer reruns and full release checksums/provenance. |
+| Browser deployment | Public HTTPS live staging OFF/USDA relay CORS, CSP, COOP/COEP verification across Chromium, Firefox, desktop Safari, and physical iOS Safari under current provider requirements. |
+| Performance and security | Full non-Linux performance baseline archive retrieval (Intel `x86_64` sealed upload), near-release dependency/security audit refresh, and external ODbL legal review if required before full `0.1.0`. |
+| Approval | Independent final M12.2 release review against the complete 39/39 + hardware + live-staging evidence, followed by explicit maintainer readiness approval (before M13.2). |
 
 No hosted CI minutes were consumed in this checkpoint.

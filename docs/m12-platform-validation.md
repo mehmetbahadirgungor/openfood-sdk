@@ -1,4 +1,6 @@
-# M12 external platform validation plan
+# M12 external platform validation plan (M12.1 Public Beta & M12.2 Full Release)
+
+Under the maintainer-approved staged public release strategy (**M12.1 Public Beta Readiness → M13.1 `0.1.0-beta.1` → M12.2 Full Release Readiness → M13.2 `0.1.0`**), this plan preserves every original external platform, minimum-runtime, physical-device, and live-staging gate. Incomplete platform-specific gates (26/39 remaining single-candidate slices, physical Android ARM64 & iPhone + iOS Safari, `x86_64` iOS simulator, public HTTPS live staging, and Policy Items #2–#6 sign-offs) are **deferred to M12.2** rather than removed or weakened. See [Beta Release Manifest](m12-beta-release-manifest.md) for M12.1 public beta scope and limitations.
 
 The locally accepted production candidate is `889102a62f838f32af3b6c6c3d2f483ca69e2be6`
 on `implementation/mvp`, superseding prior candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`
@@ -22,7 +24,7 @@ and unresolved floors with the maintainer. Test declared minimums separately
 from newer runners.
 [MVP scope](mvp-scope.md) · [NFR-019](non-functional-requirements.md) ·
 [PoC platform table](binding-packaging-poc.md#-platform-coverage) ·
-[M12 checklist](implementation-roadmap.md#release-readiness-checklist-m12)
+[M12.1 / M12.2 checklists](implementation-roadmap.md#release-readiness-checklists-m121-public-beta--m122-full-010)
 
 | Target | SDKs and required evidence | Minimum or validation boundary | Venue and remaining work |
 | --- | --- | --- | --- |
@@ -316,7 +318,22 @@ before M12 closes:
 | 6 | Numerical Browser WASM floor & COOP/COEP | `packages/javascript/openfood/src/client.ts:450` calls `AbortSignal.any([signal])`, pinning the exact API floor to **Chrome/Edge `>= 116`, Firefox `>= 124` (`128 ESR`), Safari / iOS Safari `>= 17.4`**. Production WASM compiles single-threaded (`wasm32-unknown-unknown`, no `+atomics`/`SharedArrayBuffer`), so COOP/COEP is **not required** by OpenFood WASM while remaining fully compatible when enabled. | **6A (Recommended):** Declare numerical browser minimums **Chrome/Edge `>= 116`, Firefox `>= 124` (`128 ESR`), Safari / iOS Safari `>= 17.4`** and document COOP/COEP as optional/compatible rather than mandatory. | **6B:** Polyfill/replace `AbortSignal.any` (would modify candidate `889102a`) to lower browser floors further. |
 | 7 | Linux ARM64 `.NET SDK 10.0.405` parity | **CLOSED on candidate `889102a`:** `run 49298769732` passed `dotnet 10.0.405 linux-arm64` packaging, 4 Rust-free consumers, 6/6 native ABI tests, `compatibility.sh dotnet`, and `EM_AARCH64` / `<= GLIBC_2.34` integrity (`2m 45s`, USD 0.015 included). | **7A (Completed):** Parity closed directly on `889102a`; no further `.NET` ARM64 rerun needed. | — |
 
-## 💰 Zero-spend batches
+## 🆓 Post-public M12.2 free standard GitHub-hosted runner plan
+
+Once the repository becomes **public** in M13.1 (after explicit maintainer approval), GitHub Actions standard hosted runners are **free for public repositories** under GitHub's current billing policy (USD 0 compute, subject to standard job duration/concurrency/storage limits). This unlocks completing the remaining **26/39** multi-architecture slices on candidate `889102a` (or the final M12.2 candidate) without consuming private included-compute quota:
+
+| M12.2 Batch | Standard Public Runner | Workflow / Script | Slices Closed (toward 39/39) | Notes |
+| --- | --- | --- | ---: | --- |
+| Apple ARM64 desktop + 5-slice XCFramework + ARM64 iOS Simulator | `macos-15` (free public) or Codemagic `mac_mini_m2` (fallback, ~45m / 450 free min) | `m12-apple-runner.sh desktop` / `codemagic.yaml` `m12-macos-arm64`, `m12-ios-simulator`, `m12-safari` | 7 | Re-establishes direct `889102a` provenance for `osx-arm64`, `apple-xcframework`, `ios-flutter-arm64-sim`, and `889102a` Safari |
+| Native Intel `x86_64` macOS continuation (hardened decoupled seal/upload) | `macos-15-intel` (free public) | `binding-poc-native.yml` (`suite=rust-ios`, `60m` cap / `48m` validate / `4m` seal / `5m` upload) | 5 | Closes `osx-x64` across Dart, JS, Python, JVM, .NET + records Mach-O `LC_BUILD_VERSION` wheel metadata |
+| Linux ARM64 remaining ecosystems | `ubuntu-24.04-arm` (free public) | `binding-poc-native.yml` (`suite=dart`) | 4 | Closes single-SHA `889102a` `linux-arm64` for Dart, JS, Python, JVM (`dotnet` & `swift` already sealed on `889102a`) |
+| Windows `x64` single-SHA rebuild | `windows-2025` (free public) | `binding-poc-native.yml` (`suite=windows-jvm`) | 5 | Closes single-SHA `889102a` `win-x64` across Dart, JS, Python, JVM, .NET |
+| Windows ARM64 single-SHA rebuild | `windows-11-arm` (free public) | `binding-poc-native.yml` (`suite=windows-arm`) | 5 | Closes single-SHA `889102a` `win-arm64` across Dart, JS, Python, JVM, .NET |
+| `x86_64` iOS Simulator SwiftPM Release consumers | `macos-15-intel` (free public) | `scripts/test/m12-swift-ios.sh` | runtime gate | Separate simulator runtime gate (4 configs: `core`, `off`, `usda`, `both`) |
+
+All retrieved M12.2 stages will be archived immediately via `scripts/package/m12-preserve-evidence.py preserve-sealed` into `m12-evidence-archive/sealed/` and assembled into final combined multi-architecture packages via `scripts/package/m12-assemble-inventory.py stage-natives`. Physical Android ARM64 (`m12-physical-android.sh`), physical iPhone signed Release (`m12-physical-ios-verify.sh`) + iOS Safari, public HTTPS live staging, and Policy #2–#6 sign-offs remain mandatory M12.2 gates prior to M13.2 (`0.1.0`).
+
+## 💰 Zero-spend batches (private-repository pre-flip accounting)
 
 Pricing and image availability checked December 9, 2026. The GitHub repo is
 private and standard runners draw from the account's included compute value.

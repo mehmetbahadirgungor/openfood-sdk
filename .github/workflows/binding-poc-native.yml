@@ -108,7 +108,7 @@ jobs:
         env:
           PYTHON: python
         run: bash scripts/test/m12-native-finalize.sh target/m12-evidence/native "$M12_CANDIDATE"
-      - name: Retain the verified private evidence briefly
+      - name: Retain verified M12 evidence briefly
         timeout-minutes: 4
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -123,7 +123,7 @@ jobs:
         env:
           SUITE: ${{ inputs.suite }}
         run: python scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
-      - name: Retain private failure diagnostics briefly
+      - name: Retain bounded failure diagnostics briefly
         if: ${{ failure() && !cancelled() }}
         timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -171,7 +171,7 @@ jobs:
         env:
           OPENFOOD_APPLE_SWIFT_IOS: '0'
         run: bash scripts/test/m12-apple-finalize.sh target/m12-evidence/desktop
-      - name: Retain the verified private evidence briefly
+      - name: Retain verified M12 evidence briefly
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         timeout-minutes: 5
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -187,7 +187,7 @@ jobs:
         env:
           SUITE: ${{ inputs.suite }}
         run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
-      - name: Retain private failure diagnostics briefly
+      - name: Retain bounded failure diagnostics briefly
         if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
         timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -228,7 +228,7 @@ jobs:
         timeout-minutes: 19
         shell: bash
         run: bash scripts/test/m12-linux-arm64-swift.sh target/m12-evidence/linux-arm64-swift "$M12_CANDIDATE"
-      - name: Retain the verified private evidence briefly
+      - name: Retain verified M12 evidence briefly
         timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -243,7 +243,7 @@ jobs:
         env:
           SUITE: ${{ inputs.suite }}
         run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
-      - name: Retain private failure diagnostics briefly
+      - name: Retain bounded failure diagnostics briefly
         if: ${{ failure() && !cancelled() }}
         timeout-minutes: 1
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -290,7 +290,7 @@ jobs:
         timeout-minutes: 4
         shell: bash
         run: bash scripts/test/m12-apple-finalize.sh target/m12-evidence/desktop-continuation
-      - name: Retain the verified private evidence briefly
+      - name: Retain verified M12 evidence briefly
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         timeout-minutes: 5
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -306,7 +306,7 @@ jobs:
         env:
           SUITE: ${{ inputs.suite }}
         run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
-      - name: Retain private failure diagnostics briefly
+      - name: Retain bounded failure diagnostics briefly
         if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
         timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

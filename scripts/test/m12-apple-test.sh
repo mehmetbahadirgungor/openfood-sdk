@@ -1014,7 +1014,7 @@ for job_name, max_val_min in (("intel-macos", 80), ("intel-macos-continuation", 
     steps = j["steps"]
     val_steps = [s for s in steps if "--stage-only" in s.get("run", "")]
     seal_steps = [s for s in steps if s.get("id") == "seal"]
-    upload_steps = [s for s in steps if s.get("name") == "Retain the verified private evidence briefly"]
+    upload_steps = [s for s in steps if s.get("name") == "Retain verified M12 evidence briefly"]
     diag_steps = [s for s in steps if s.get("name") == "Stage bounded failure diagnostics"]
     assert len(val_steps) == 1 and val_steps[0]["timeout-minutes"] <= max_val_min, f"{job_name}: bad validation step"
     assert len(seal_steps) == 1 and ".m12-validation-complete" in seal_steps[0].get("if", ""), f"{job_name}: missing seal guard"

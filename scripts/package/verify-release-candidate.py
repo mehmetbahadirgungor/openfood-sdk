@@ -59,6 +59,16 @@ def verify_notice(artifact, expected):
         raise ValueError(f"{artifact.name}: missing or stale third-party notices")
 
 
+def python_pep440_version(version):
+    """Map SemVer 2.0 prerelease versions to canonical PEP 440 wheel versions."""
+    match = re.fullmatch(r"([0-9]+\.[0-9]+\.[0-9]+)-(alpha|beta|rc)\.([0-9]+)", version)
+    if match:
+        base, label, num = match.groups()
+        prefix = {"alpha": "a", "beta": "b", "rc": "rc"}[label]
+        return f"{base}{prefix}{num}"
+    return version
+
+
 def verify(directory, version, *, native_desktop=False, apple_desktop=False):
     files = []
 
@@ -85,15 +95,16 @@ def verify(directory, version, *, native_desktop=False, apple_desktop=False):
         manifest = json.loads(tar_text(archive, "package/package.json"))
         check(archive, name, version, manifest["name"], manifest["version"])
 
-        wheels = list((directory / "python").glob(f"{module}-{version}-*.whl"))
+        py_version = python_pep440_version(version)
+        wheels = list((directory / "python").glob(f"{module}-{py_version}-*.whl"))
         if len(wheels) != 1:
-            raise ValueError(f"Expected one {name} wheel for {version}, found {len(wheels)}")
+            raise ValueError(f"Expected one {name} wheel for {py_version}, found {len(wheels)}")
         archive, = wheels
         files.append(archive)
         with ZipFile(archive) as package:
-            metadata = package.read(f"{module}-{version}.dist-info/METADATA")
+            metadata = package.read(f"{module}-{py_version}.dist-info/METADATA")
         headers = BytesParser().parsebytes(metadata)
-        check(archive, name, version, headers["Name"], headers["Version"])
+        check(archive, name, py_version, headers["Name"], headers["Version"])
 
         maven_name = f"{name}-jvm"
         pom = expect(f"jvm/{maven_name}-{version}.pom")

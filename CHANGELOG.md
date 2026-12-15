@@ -1,54 +1,45 @@
-# OpenFood SDK changelog
+# OpenFood SDK Changelog
 
-## v0.1.0 development
+All notable changes to OpenFood SDK are documented in this file.
+Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
+`0.1.0b1` mapping for Python prerelease packages; see
+[Beta Release Manifest](docs/m12-beta-release-manifest.md)).
 
-Private MVP candidate. Release readiness is tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+## [0.1.0-beta.1] — Public Beta Candidate (M12.1 Ready; Pending M13.1 Approval)
 
-- Set up local Rust verification and manual CI (`5174d5f`)
-- Implement the shared food, nutrition and request models (`4985537`)
-- Define async provider and HTTPS transport contracts (`22ced61`)
-- Implement core routing, lifecycle, and secure HTTPS transports (`904e1e8`)
-- Add provider cache, resilience and localization policies (`d798615`)
-- Exercise the browser Fetch transport in Chromium (`a97e817`)
-- Implement the Open Food Facts and USDA provider adapters (`2ce057a`)
-- Expose the public Rust SDK and verify its crate archives (`2c916a3`)
-- Build the native Dart SDK and custom-provider bridge (`f322498`)
-- Run the production Dart bridge in Chromium (`51eed70`)
-- Add async custom ranking to the Dart SDK (`46f8b69`)
-- Add the standalone Flutter pantry example (`b42ccae`)
-- Load independent native OFF and USDA provider libraries (`bbae83d`)
-- Install independent Dart provider archives on Linux (`962da8a`)
-- Install independent Dart provider modules in browsers (`963f5a1`)
-- Verify prebuilt Dart archives in standalone Flutter (`73c2f8e`)
-- Build the PyO3 core and asyncio provider bridge (`f4b921c`)
-- Install independent OFF and USDA Python wheels (`ae57d4c`)
-- Complete Python policies, ranking and diagnostics (`1affbda`)
-- Add shared TypeScript food and result models (`3f40c94`)
-- Bind the shared OpenFood client to Node.js (`8e1195e`)
-- Package the typed Node.js core with provider and ranking callbacks (`896f9e8`)
-- Retain admitted JavaScript callbacks across provider removal (`79cbba5`)
-- Verify independent OFF and USDA npm installs (`b04f4d0`)
-- Share Python and JavaScript client policies (`56adfa2`)
-- Validate direct browser JavaScript and independent WebAssembly providers (`587e73d`)
-- Bind the shared OpenFood client through UniFFI (`d0529a8`)
-- Expose typed Swift food, nutrition, and query values (`7eba144`)
-- Connect the typed Swift client and provider callbacks (`2248d0b`)
-- Package the SwiftPM core and independent native providers (`34a2d95`)
-- Verify the shared UniFFI bridge from Kotlin and Java (`ffdb51a`)
-- Expose the typed Kotlin and Java food model (`1a4ea3e`)
-- Connect Kotlin coroutines and Java futures to the shared SDK (`89d2066`)
-- Package the JVM core and independent Maven providers (`e048edb`)
-- Bundle the Kotlin and Java SDK and providers for Android (`9a635b5`)
-- Bind the shared Rust SDK through the C# C ABI (`991ec13`)
-- Expose the typed C# food, nutrition, and request model (`d3b32aa`)
-- Connect C# tasks, provider callbacks, and SDK policies (`4461250`)
-- Package and verify the independent OpenFood NuGet providers (`ad9260c`)
+Staged public beta milestone based on verified production candidate
+`889102a62f838f32af3b6c6c3d2f483ca69e2be6`. Full `0.1.0` multi-platform,
+physical-device, and public live-staging certification continues under M12.2
+before M13.2 (`0.1.0`).
 
-### Audit remediation (pre-release hardening)
+### Added
 
-- Implement configurable fallback routing (`FR-028`) in Rust core and all six host SDKs
-- Harden circuit breaker half-open recovery, custom-provider quota accounting, localization selection, cache byte bounds, and OFF/USDA normalization and header-based credential isolation
-- Enforce bounded wire framing and `catch_unwind` ABI guards across native and browser callback bridges
-- Align cross-SDK model validation, public JSON codecs, typed `NutritionSet` accessors, lifecycle cleanup, and error diagnostics across Dart, Python, JS/TS, Swift, Kotlin/Java, and C#
-- Add multi-platform packaging scripts, `deny.toml` / `.cargo/audit.toml`, `THIRD_PARTY_NOTICES.txt` bundling across all seven ecosystems, ODbL/CC0 notices, and manual-dispatch CI workflows
-- Add shared offline ephemeral-TLS cross-language compatibility suite, expand parser/wire fuzzing, verify coverage across all workspace and language SDKs, fix multi-thread benchmark concurrency, and add standalone Swift, JVM, and C# pantry examples
+- **Shared Rust core & official providers (`M01`–`M05`):**
+  - Common food, nutrition, unit, query, error, and provenance models (`openfood-types`, `openfood-provider`, `openfood-core`, `openfood`)
+  - Async provider routing, bounded in-memory LRU caching, retry, timeout, configurable fallback (`FR-028`), circuit breaker half-open recovery, rate limiting, cancellation, deduplication, custom ranking, and localization
+  - Independent Open Food Facts (`openfood-off`, ODbL provenance) and USDA FoodData Central (`openfood-usda`, CC0 1.0 provenance, header-based credential isolation) provider adapters
+  - Native (`reqwest`/`rustls`) and browser (`Fetch`/WASM) HTTPS transports with zero telemetry
+- **Six host-language SDKs (`M06`–`M11`):**
+  - **Dart / Flutter:** Flutter Rust Bridge native & WebAssembly packages plus standalone Flutter Pantry example app
+  - **Python:** PyO3 `asyncio` core package (`openfood`) and independent C-ABI provider wheels (`openfood-off`, `openfood-usda`)
+  - **JavaScript / TypeScript:** NAPI-RS Node.js addon, `wasm-bindgen` browser module, and independent native/WASM provider packages
+  - **Swift:** UniFFI typed Swift 6 client with Apple 5-slice XCFrameworks (`macOS`, `iOS`, `iOS Simulator`) and Linux `x86_64`/`aarch64` SwiftPM packages
+  - **Kotlin / Java (JVM & Android):** UniFFI JVM packages (JNA) and Android AAR packages (`minSdk 24`, `arm64-v8a` & `x86_64`, 16 KiB ELF page alignment)
+  - **C# / .NET:** P/Invoke C ABI bindings and multi-RID NuGet packages targeting `.NET 10.0`
+- **Cross-language verification & release infrastructure (`M12.1`):**
+  - Shared offline ephemeral-TLS cross-language compatibility suite across all seven ecosystems
+  - Multi-platform release benchmarks, fuzzing (`common_model`, `off_parser`, `usda_parser`, `wire_codec`), `cargo audit` / `cargo deny`, and `THIRD_PARTY_NOTICES.txt` bundling across all seven ecosystems
+  - Durable git-ignored evidence preservation (`m12-preserve-evidence.py`) and multi-architecture assembly inventory (`m12-assemble-inventory.py`)
+
+### Fixed (Pre-Beta Hardening)
+
+- **Android API 24 native library unloading crash (`889102a`):** Prevented Android 7.0 (API 24) Bionic `pthread_key_clean_all()` `SIGSEGV` after provider `dlclose()` via Android-scoped `RTLD_NODELETE` in `openfood-provider-native` and defense-in-depth `-Wl,-z,nodelete` (`DF_1_NODELETE`) on Android `.so` builds; verified `5/5` on API 24 and `4/4` on API 36 with bounded repeated load/close `VmRSS`.
+- **Python interpreter shutdown race (`77a7600`):** Eliminated native runtime finalization crash during CPython exit; verified across 6,000 CPython 3.10.22 and 600 CPython 3.15.3 shutdown subprocesses with zero crashes or hangs.
+- **Darwin Swift compatibility stack overflow (`39cd058`):** Switched Darwin compatibility builds to production-equivalent `--release` profile and added constrained-stack (`512 KiB` / `256 KiB`) regressions; verified on both Apple Silicon and native Intel `x86_64`.
+- **Pre-release security & ABI audit remediation:** Enforced bounded wire framing, `catch_unwind` ABI guards, cache byte bounds, and cross-SDK model/error parity across all seven ecosystems.
+
+### Known Beta Limitations (Deferred to M12.2 / `0.1.0`)
+
+- Durable `889102a` sealed artifact coverage is currently **13/39** slices (Linux `x86_64` all 7 SDKs + Cargo + Web WASM, Linux ARM64 `.NET 10.0.405` & `Swift 6.0.3`, Android AARs & Flutter ARM64 APK); the remaining 26/39 single-candidate slices (Apple ARM64/XCFramework, Intel `x86_64`, Windows `x64`/`ARM64`, remaining Linux ARM64) are scheduled on free public GitHub runners + Codemagic M2 in M12.2.
+- Physical Android ARM64 hardware execution, physical iPhone signed Release + iOS Safari, `x86_64` iOS simulator runtime execution, public HTTPS live browser staging, and minimum-runtime Policy Items #2–#6 sign-offs remain M12.2 gates prior to `0.1.0`.
+- Python `openfood` wheels are currently CPython-ABI-specific (`cp310`, `cp311` on `win_arm64`); multi-CPython ABI wheel policy and Intel macOS provider wheel tag (`macosx_15_0` vs `macosx_13_0`) alignment are tracked in M12.2.

@@ -1,42 +1,93 @@
 # OpenFood SDK
 
-OpenFood is a provider-independent food data SDK. The approved v0.1.0 scope
-covers the shared Rust implementation and seven consumer ecosystems. See the
-[implementation roadmap](docs/implementation-roadmap.md) for release criteria
-and the [implementation ledger](IMPLEMENTATION_STATUS.md) for current progress.
+OpenFood is a provider-independent, asynchronous food and nutrition SDK with a
+shared Rust core and idiomatic bindings for seven ecosystems: **Rust**,
+**Dart/Flutter**, **Python**, **JavaScript/TypeScript** (Node.js & Browser WASM),
+**Swift**, **Kotlin/Java** (JVM & Android), and **C#/.NET**.
+
+> **Status: Public Beta Readiness (`0.1.0-beta.1`, M12.1)**
+> OpenFood SDK is preparing for staged public beta release (`M12.1` → `M13.1`
+> `v0.1.0-beta.1`), followed by full multi-platform release certification
+> (`M12.2` → `M13.2` `v0.1.0`). Packages are **not yet published** to public
+> package registries until explicit maintainer release approval. See the
+> [Beta Release Manifest](docs/m12-beta-release-manifest.md) for verified
+> artifacts, versioning rules, and deferred `0.1.0` gates.
+
+## Key principles
+
+- **Shared Rust core, idiomatic host APIs:** Normalization, nutrient unit
+  conversion, deduplication, ranking, caching, resilience (timeout, retry,
+  fallback, circuit breaker, rate limiting, cancellation), and localization live
+  once in Rust.
+- **Independently installable providers:** `openfood` has zero compile-time
+  dependency on any concrete food database. Official adapters (`openfood-off` for
+  Open Food Facts and `openfood-usda` for USDA FoodData Central) and custom
+  host-language providers install and load independently.
+- **Data fidelity & provenance:** Preserves source attribution, valid units and
+  reference bases, missing-versus-zero semantics, and provider license metadata
+  without fabricating nutrition values or silently merging conflicting records.
+- **No central service or telemetry:** Direct HTTPS requests from consumer
+  runtimes (or consumer-managed browser relays for confidential API keys), zero
+  tracking, and dual-licensed under `MIT OR Apache-2.0`.
+
+## Ecosystems & installation
+
+Registry publication occurs in **M13.1** (beta, if separately authorized) and
+**M13.2** (full `0.1.0`). Until publication, build or install directly from a
+source checkout or verified pre-release candidate archives (see each ecosystem's
+API guide and [Beta Release Manifest](docs/m12-beta-release-manifest.md)):
+
+| Ecosystem | Core & official provider packages | Runtime floor (manifest) | Guide & offline example |
+| --- | --- | --- | --- |
+| **Rust** | `openfood`, `openfood-off`, `openfood-usda` (`openfood-types`, `openfood-provider`, `openfood-core`) | Rust `1.91+` (MSRV) | [Rust API guide](crates/openfood/README.md) · `cargo run --manifest-path examples/rust/Cargo.toml` |
+| **Dart / Flutter** | `openfood`, `openfood_off`, `openfood_usda` | Dart `>=3.10.0` (Flutter example `>=3.47.0` / Dart `>=3.13.0`) | [Dart API guide](packages/dart/openfood/README.md) · [Flutter Pantry app](examples/flutter/README.md) |
+| **Python** | `openfood`, `openfood-off`, `openfood-usda` | CPython `>=3.10` (`>=3.11` on Windows ARM64) | [Python API guide](packages/python/openfood/README.md) |
+| **JavaScript / TypeScript** | `openfood`, `openfood-off`, `openfood-usda` | Node.js `>=22` · Browser WASM (`AbortSignal.any`: Chrome/Edge `116+`, Firefox `124+`, Safari `17.4+`) | [JavaScript API guide](packages/javascript/openfood/README.md) |
+| **Swift** | `openfood`, `openfood-off`, `openfood-usda` | Swift tools `6.0+` (`macOS 13+`, `iOS 16+` targets; Linux `x86_64` & `aarch64`) | [Swift API guide](packages/swift/openfood/README.md) |
+| **Kotlin / Java (JVM & Android)** | `openfood-jvm`, `openfood-off-jvm`, `openfood-usda-jvm` · `openfood-android`, `openfood-off-android`, `openfood-usda-android` | JVM `17+` · Android API `24+` (`arm64-v8a`, `x86_64`) | [JVM & Android guide](packages/jvm/README.md) |
+| **C# / .NET** | `OpenFood`, `OpenFood.Off`, `OpenFood.Usda` | `.NET 10.0` | [.NET API guide](packages/dotnet/OpenFood/README.md) |
+
+## Transparent platform support & validation matrix
+
+OpenFood tracks **sealed candidate `889102a` artifacts**, **prior invariant
+candidate `77a7600` runtime validation**, and **deferred M12.2 full-`0.1.0`
+gates** separately without conflating them:
+
+| Platform / Target | `889102a` Sealed Beta Status (M12.1) | Validation Evidence & M12.2 Deferred Gates |
+| --- | --- | --- |
+| **Linux `x86_64` GNU (`glibc >= 2.34`)** | **Verified & sealed (all 7 SDKs, 33 artifacts)** | All 7 ecosystems, 7-SDK compat & benchmarks, 18/18 `EM_X86_64 <= GLIBC_2.34` ELFs, `manylinux_2_34` Docker `37/37` PASS. |
+| **Linux ARM64 GNU (`glibc >= 2.34`)** | **Partial sealed (`.NET 10.0.405` + `Swift 6.0.3`)** | All 7 ecosystems validated (`77a7600` 6-SDK + `889102a` `.NET 10.0.405` & `Swift 6.0.3` + `glibc 2.34` QEMU `37/37`); single-SHA `889102a` rebuild of remaining 4 slices deferred to **M12.2**. |
+| **Android (API `24+`, `arm64-v8a` & `x86_64`)** | **Verified & sealed (3 AARs, 4 JVM APKs, Flutter ARM64 APK)** | API 24 (`5/5`, `RTLD_NODELETE` + `DF_1_NODELETE`) & API 36 (`4/4`) emulator PASS, 53/53 16 KiB ELF aligned. **Physical Android ARM64 hardware execution deferred to M12.2.** |
+| **Windows `x64` & Windows ARM64** | **Deferred to M12.2 for `889102a` archives** | All 6 applicable SDKs validated on invariant candidate `77a7600` (`windows-2025` & `windows-11-arm`; `VCRUNTIME140.dll` required). Single-SHA `889102a` rebuilds deferred to **M12.2**. |
+| **macOS ARM64 & iOS ARM64 Simulator** | **Deferred to M12.2 for `889102a` archives** | All 7 SDKs, 5-slice XCFrameworks, SwiftPM & Flutter ARM64 iOS Simulators, and Safari 26.5 validated on invariant `77a7600`. `889102a` rebuilds & **physical iPhone signed Release + iOS Safari deferred to M12.2**. |
+| **macOS `x86_64` (Intel) & `x86_64` iOS Simulator** | **Diagnostics verified; sealed upload deferred to M12.2** | `889102a` Intel diagnostics (`run 49314527530`) passed all 7-SDK compat (incl. Swift), benchmarks, and 30-archive/15-Mach-O checks; sealed upload & **`x86_64` iOS simulator deferred to M12.2**. |
+| **Browser WASM (JS/TS & Dart Web)** | **Verified & sealed (`889102a` Web/WASM bundles)** | Offline Chromium, Firefox, Safari 26.5 + local HTTPS staging (CSP/COOP/COEP/CORS) PASS. **Public HTTPS live staging & physical iOS Safari deferred to M12.2.** |
+
+For full details, see [Beta Release Manifest](docs/m12-beta-release-manifest.md),
+[External Platform Validation Plan](docs/m12-platform-validation.md), and
+[Release Validation Report](docs/release-validation.md).
 
 ## Local development
 
-Install Rust through rustup and run `bash scripts/test/rust.sh` from a checkout.
-Rustup selects the toolchain and components in `rust-toolchain.toml`. Production
-workspace commands exclude the experiments, which have their own environments.
-The Production Rust GitHub Actions workflow uses the same script and supports
-manual dispatch.
+Install Rust via [rustup](https://rustup.rs/) (`rust-toolchain.toml` selects the
+pinned toolchain and components) and run the core verification suite:
 
-## Rust SDK
+```bash
+bash scripts/test/rust.sh
+```
 
-See the [Rust API guide](crates/openfood/README.md) and run the standalone
-offline consumer with `cargo run --manifest-path examples/rust/Cargo.toml`.
-The [Open Food Facts](crates/providers/openfood-off/README.md) and
-[USDA FoodData Central](crates/providers/openfood-usda/README.md) adapters
-can be installed independently.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for per-ecosystem test commands,
+[SECURITY.md](SECURITY.md) for private vulnerability reporting,
+[CHANGELOG.md](CHANGELOG.md) for release notes, and the
+[Implementation Roadmap](docs/implementation-roadmap.md) for `M12.1` / `M13.1` /
+`M12.2` / `M13.2` milestones.
 
-## Other SDKs
+## Licensing & provider data terms
 
-| Ecosystem | Local package and API guide |
-|---|---|
-| Dart and Flutter | [OpenFood for Dart](packages/dart/openfood/README.md) |
-| Python | [OpenFood for Python](packages/python/openfood/README.md) |
-| JavaScript and TypeScript | [OpenFood for JavaScript](packages/javascript/openfood/README.md) |
-| Swift | [OpenFood for Swift](packages/swift/openfood/README.md) |
-| Kotlin and Java | [OpenFood for the JVM](packages/jvm/README.md) |
-| C# | [OpenFood for .NET](packages/dotnet/OpenFood/README.md) |
-
-See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and the
-[development changelog](CHANGELOG.md). Follow current checks in the
-[release validation report](docs/release-validation.md).
-
-## Licensing
-
-The SDK is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
-Provider data has separate terms. See [security and license compliance](docs/security-license-compliance.md).
+- **SDK source code:** Dual-licensed under [MIT](LICENSE-MIT) or
+  [Apache-2.0](LICENSE-APACHE) (`MIT OR Apache-2.0`). Third-party dependency
+  notices are tracked in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+- **Provider data:** The SDK license does not override upstream food-database
+  terms (for example, Open Food Facts database content under ODbL and product
+  images under separate terms, or USDA FoodData Central under CC0 1.0). See
+  [Security and License Compliance](docs/security-license-compliance.md).

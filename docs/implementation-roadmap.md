@@ -46,8 +46,10 @@ Use the approved [repository structure](repository-module-structure.md) and [bin
 | M09 | Swift SDK | SwiftPM and native integration validated. |
 | M10 | Kotlin / Java SDK | JVM and Android integration validated. |
 | M11 | C# SDK | .NET and NuGet packages validated. |
-| M12 | Release Readiness | All MVP release criteria satisfied. |
-| M13 | Public Release | v0.1.0 published and post-release validation completed. |
+| M12.1 | Public Beta Readiness | Pre-publication security/privacy audit, licensing/notices/dependency verification, public docs & support matrix, `0.1.0-beta.1` release manifest & ecosystem versioning plan, public-repo CI hardening, and independent readiness review. |
+| M13.1 | Public Beta Release (`0.1.0-beta.1`) | Explicit maintainer approval, pre-visibility hygiene, public repository launch, GitHub Prerelease `v0.1.0-beta.1` (and optional rebuilt prerelease packages if separately authorized), and beta smoke checks. |
+| M12.2 | Full Release Readiness | All deferred original M12 criteria satisfied on free public GitHub runners + Codemagic M2 + physical hardware: full 39/39 multi-arch artifact matrix, physical Android ARM64 & iPhone + iOS Safari, `x86_64` iOS simulator, public HTTPS live staging, Policy #2–#6 sign-offs, final multi-arch assembly & Rust-free consumer reruns, near-release audit refresh, independent final review, and explicit maintainer approval. |
+| M13.2 | Full `0.1.0` Release | Final `0.1.0` published across all seven registries in dependency order and post-release smoke tests completed. |
 
 Track work with GitHub Issues and Milestones rather than requiring an additional project management service. Each milestone has an objective, tasks, deliverables, acceptance criteria and dependencies. Do not impose arbitrary dates before measuring actual implementation velocity.
 
@@ -64,7 +66,7 @@ Hierarchy: Roadmap → Milestone → Task (GitHub Issue) → Subtasks (implement
 
 Task template: Task ID; objective; applicable FR/NFR IDs; dependencies; implementation scope; acceptance criteria; test requirements. Use the [Requirements Traceability Matrix](requirements-traceability-matrix.md) to identify planned coverage. Refine task and test identifiers during milestone planning, and attach actual validation evidence before closing a requirement.
 
-Main milestone dependency order: M01 → M02 → M03 → M04 → M05 → M06. M07–M11 can proceed independently after M06 where technical dependencies permit. All seven SDKs and their outstanding validations are prerequisites for M12; M12 precedes M13. Early binding feasibility checks remain allowed. Exact task-level dependencies will be defined when planning each milestone.
+Main milestone dependency order: M01 → M02 → M03 → M04 → M05 → M06. M07–M11 can proceed independently after M06 where technical dependencies permit. Under the maintainer-approved staged public release strategy, M12 and M13 are split into **M12.1 (Public Beta Readiness) → M13.1 (Public Beta Release `0.1.0-beta.1`) → M12.2 (Full Release Readiness) → M13.2 (Full `0.1.0` Release)**. Every original M12 acceptance criterion is preserved; incomplete platform-specific validation gates are deferred to M12.2 rather than removed or weakened. Early binding feasibility checks remain allowed. Exact task-level dependencies will be defined when planning each milestone.
 
 Progressive planning: detail a milestone's tasks before starting it; do not create every future issue now. Do not begin work with unresolved mandatory dependencies. Include tests and documentation within each task; avoid unnecessary tracking overhead. Development loop: plan → implement → local validation → review → CI validation if necessary → commit/push → complete. During a maintainer-authorized autonomous run, routine tasks proceed without per-task approval under [agent instructions](../AGENTS.md). Maintain a persistent implementation ledger and track pending validation separately; continue independent eligible work when a gate is blocked, without bypassing mandatory dependencies. All M12 readiness criteria and the explicit maintainer approval gate remain mandatory. No task or milestone is considered implemented by this document.
 
@@ -95,25 +97,41 @@ Reassess risks at milestone start; use targeted PoCs for critical uncertainty. R
 
 All applicable MVP FRs/NFRs must be satisfied; OFF and USDA providers, host-language custom providers, common functionality and independently installable core/provider packages must work. Post-MVP features are not release blockers. Rust/crates.io, Dart/pub.dev, Python/PyPI, JavaScript/npm, Swift/SwiftPM, Kotlin/Java/Maven Central and C#/NuGet must all be validated for the MVP. Non-Rust consumers must not need a Rust toolchain on supported targets. Maintain semantic parity.
 
-### Release readiness checklist (M12)
+### Release readiness checklists (M12.1 Public Beta & M12.2 Full `0.1.0`)
 
-- [ ] All approved MVP features and required tests pass; coverage targets and supported platform/language matrix validated.
-- [ ] Production benchmark results ready for publication; blocking security issues resolved.
-- [ ] Standalone Flutter example-app integration validated; production release candidates installed and executed on physical Android ARM64 and iOS devices.
-- [ ] README, CONTRIBUTING, SECURITY, LICENSE-MIT, LICENSE-APACHE, CHANGELOG, API documentation, installation guides and examples for every SDK ready.
-- [ ] Provider data licenses and current usage terms reviewed.
-- [ ] All seven ecosystem packages validated, including clean installs, Rust-free non-Rust consumers and core/provider compatibility.
-- [ ] Repository history and CI logs reviewed for secrets/security before public visibility.
-- [ ] Artifact integrity and required release checks verified; final supported platform/package matrix, browser versions and real-provider deployment verified.
-- [ ] Maintainer readiness approval obtained.
+Under the maintainer-approved staged release strategy, release readiness is separated into two sequential gates. **No original M12 requirement is removed or weakened** — every incomplete platform-specific, hardware, or live-staging gate is explicitly preserved under M12.2.
+
+#### M12.1 — Public Beta Readiness checklist (`0.1.0-beta.1`)
+
+- [ ] Comprehensive pre-publication security and privacy audit covering full Git history, branches, tags, workflows, historical CI logs, artifacts, documentation, secrets, credentials, and sensitive metadata completed and reported for maintainer sign-off.
+- [ ] Licensing (`MIT OR Apache-2.0`), `THIRD_PARTY_NOTICES.txt` (including Python mirrors), `cargo audit`, `cargo deny`, provider data terms (OFF ODbL / USDA CC0), coverage baselines, and known production defects verified.
+- [ ] Public repository documentation ready: `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, installation instructions, and transparent platform-support matrix.
+- [ ] Beta release manifest (`docs/m12-beta-release-manifest.md`) prepared with ONLY verified durable artifacts, accurately documented limitations, and consistent 7-ecosystem beta versioning (`0.1.0-beta.1` / PEP 440 `0.1.0b1`) without misrepresenting existing `0.1.0` candidate `889102a` archives.
+- [ ] GitHub Actions hardened for public repository operation and untrusted contributions (`permissions: contents: read`, SHA-pinned actions, `persist-credentials: false`, pinned/checksummed tools, no `pull_request_target`, no fork-accessible secrets).
+- [ ] All existing validation evidence durably preserved outside `target/` and all deferred full-release gates tracked under M12.2 with a post-public free standard GitHub-hosted runner plan.
+- [ ] Independent M12.1 readiness review completed and explicit maintainer approval obtained before any visibility change or beta publication.
+
+#### M12.2 — Full Release Readiness checklist (`0.1.0`, preserving all original M12 criteria)
+
+- [ ] All approved MVP features and required tests pass; coverage targets and full supported platform/language matrix validated across all 39/39 multi-architecture slices on a single final production candidate.
+- [ ] Production benchmark results across all supported platforms ready for publication; blocking security issues resolved and near-release security audit refreshed.
+- [ ] Standalone Flutter example-app integration validated; production release candidates installed and executed on physical Android ARM64 and physical iOS devices (plus `x86_64` iOS simulator runtime execution).
+- [ ] Minimum-runtime and platform-support policy decisions (Policy Items #2–#6, Python multi-CPython ABI matrix, Intel macOS provider wheel tag alignment) finalized with explicit maintainer sign-off and reflected in package READMEs.
+- [ ] Provider data licenses and current usage terms reviewed (including final ODbL compliance confirmation).
+- [ ] All seven ecosystem final combined multi-architecture packages assembled and validated, including clean installs, Rust-free non-Rust consumers, absent-provider single-provider checks, and core/provider compatibility.
+- [ ] Public HTTPS live browser staging verified across Chromium, Firefox, desktop Safari, and physical iOS Safari (CORS, CSP, COOP/COEP, provider relays, second-origin refusal).
+- [ ] Artifact integrity, SHA-256 checksums, and provenance verified across the complete release bundle; independent final release review completed and explicit maintainer readiness approval obtained.
 
 Preserve the detailed checklists in [Testing & Distribution](testing-distribution.md) and [Testing & CI/CD Design](testing-ci-cd-design.md). Completed PoC checks are not substitutes for production release validation.
 
-### First public release (M13)
+### Staged public releases (M13.1 Public Beta & M13.2 Full `0.1.0`)
 
-Target v0.1.0, SemVer 2.0, MIT OR Apache-2.0 SDK license, zero paid CI/CD budget, no mandatory central server or telemetry.
+Target `v0.1.0-beta.1` (M13.1) followed by `v0.1.0` (M13.2), SemVer 2.0 (PEP 440 `0.1.0b1` for PyPI), `MIT OR Apache-2.0` SDK license, zero paid CI/CD budget, no mandatory central server or telemetry.
 
-Release sequence: complete M12 → verify checklist → obtain explicit maintainer approval for visibility change → make repository public → publish validated packages in dependency order → post-release smoke tests → complete M13. No automatic visibility change or package publication is authorized. Handle partial publication according to phase 8.8.
+- **M13.1 sequence:** complete M12.1 → verify pre-visibility checklist → obtain explicit maintainer approval for visibility change → perform pre-visibility repo hygiene (merge `implementation/mvp` → `main`, prune stale PoC branches, purge/audit private Actions runs, execute Git history decision) → make repository public → publish `v0.1.0-beta.1` GitHub Prerelease (and separately rebuilt `0.1.0-beta.1`/`0.1.0b1` prerelease registry packages only if explicitly authorized) → beta smoke checks → enter M12.2 on free public GitHub runners.
+- **M13.2 sequence:** complete M12.2 → verify full 0.1.0 checklist → obtain explicit maintainer approval → publish final `0.1.0` packages across all seven registries in dependency order → post-release smoke tests → complete M13.2.
+
+No automatic visibility change or package publication is authorized. Handle partial publication according to phase 8.8.
 
 ## Completion and next step
 

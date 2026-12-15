@@ -1,18 +1,49 @@
-# Security reporting
+# Security Policy
 
-Report suspected vulnerabilities privately rather than opening a public issue:
+## Supported Versions
 
-- **Primary channel (GitHub Security Advisories):** [Open a private security advisory](https://github.com/mehmetbahadirgungor/openfood-sdk/security/advisories/new).
-- **Private pre-public development:** Use the maintainer's private repository feedback channel directly until public release.
+OpenFood SDK is currently preparing its first public beta release
+(`0.1.0-beta.1`, milestone M12.1 → M13.1). Security fixes are delivered on the
+active release line until `0.1.0` (M13.2) is published:
 
-Include the SDK ecosystem and version, native library version, operating system,
-affected operation, expected and observed behavior, and a sanitized reproduction
-if available. Keep real provider credentials, account data, and original
-third-party payloads out of reports and attachments.
+| Version / Branch | Supported |
+| --- | --- |
+| `0.1.0-beta.x` (upcoming public beta) | Yes |
+| Earlier pre-release development commits | No |
 
-Reports receive an initial acknowledgement within 3 business days and a severity
-assessment with remediation plan within 7 business days once reproduced.
+## Reporting a Vulnerability
 
-The v0.1.0 candidate remains under private development. Security validation
-and release criteria are documented in the [Testing and CI/CD design](docs/testing-ci-cd-design.md)
-and the [Security and License Compliance specification](docs/security-license-compliance.md).
+Please report suspected security vulnerabilities **privately** rather than opening
+a public GitHub issue or pull request:
+
+- **Primary channel (GitHub Security Advisories):**
+  [Report a vulnerability privately](https://github.com/mehmetbahadirgungor/openfood-sdk/security/advisories/new)
+
+Include as much of the following as possible:
+
+- Affected SDK ecosystem(s) and package version (or commit SHA)
+- Native library version, target OS/architecture, and host language runtime
+- Affected operation and expected vs. observed behavior
+- A minimal, sanitized reproduction
+
+**Do not include real provider API keys, personal account data, device
+identifiers, or confidential third-party payloads in reports or attachments.**
+
+## Response Targets
+
+- **Initial acknowledgement:** within 3 business days
+- **Severity assessment and remediation plan:** within 7 business days once reproduced
+- **Coordinated disclosure:** fixes are verified and released before public advisory details are published
+
+## Security Architecture & Credential Guidance
+
+- OpenFood SDK has **no mandatory central server and zero telemetry**.
+- Consumers supply their own provider credentials; keep confidential API keys
+  (such as USDA FoodData Central keys) on a trusted server or consumer-managed
+  HTTPS relay rather than embedding them in client-side browser bundles.
+- Upstream provider responses are treated as untrusted input with bounded wire
+  framing, HTTPS/TLS defaults, and credential redaction in logs/errors.
+- Dependency security (`cargo audit`, `cargo deny`), FFI safety (`Miri`, fuzzing,
+  native ABI tests), and release security gates are documented in
+  [Testing and CI/CD Design](docs/testing-ci-cd-design.md) and
+  [Security and License Compliance](docs/security-license-compliance.md).

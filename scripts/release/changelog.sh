@@ -13,6 +13,6 @@ if ! git merge-base --is-ancestor "$base" "$head"; then
     exit 1
 fi
 
-printf '%s\n\n' '# OpenFood SDK changelog' '## v0.1.0 development'
-printf '%s\n\n' 'Private MVP candidate. Release readiness is tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).'
+printf '%s\n\n' '# OpenFood SDK Changelog' '## Unreleased'
+printf '%s\n\n' 'Release readiness and validation evidence are tracked in [docs/m12-beta-release-manifest.md](docs/m12-beta-release-manifest.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).'
 git log --reverse --no-merges --format='- %s (`%h`)' "$base..$head"

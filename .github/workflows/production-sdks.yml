@@ -19,6 +19,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: production-sdks-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   javascript:
     if: ${{ inputs.ecosystem == 'all' || inputs.ecosystem == 'javascript' }}
@@ -46,7 +50,7 @@ jobs:
           rustc --version | grep -F "1.96.0"
       - name: Install TypeScript
         shell: bash
-        run: npm install --no-save typescript@5.9.3
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund typescript@5.9.3
       - name: Run JavaScript model and native provider checks
         shell: bash
         env:
@@ -79,12 +83,12 @@ jobs:
           rustup toolchain install 1.96.0 --profile minimal
           rustup default 1.96.0
           rustc --version | grep -F "1.96.0"
-          python -m pip install --upgrade maturin==1.10.2 setuptools==80.9.0
+          python -m pip install --disable-pip-version-check maturin==1.10.2 setuptools==80.9.0 wheel==0.45.1
       - name: Verify Python source tests and wheels
         shell: bash
         run: |
           if [[ "${{ runner.os }}" == Linux ]]; then
-            python -m pip install --upgrade auditwheel patchelf
+            python -m pip install --disable-pip-version-check auditwheel==6.8.2 patchelf==0.19.3.0
             bash scripts/test/python.sh --providers
           else
             work="$RUNNER_TEMP/python-check"

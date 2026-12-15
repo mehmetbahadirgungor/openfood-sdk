@@ -351,6 +351,94 @@ class AssembleInventoryTests(unittest.TestCase):
                         if not p.is_symlink():
                             p.chmod(p.stat().st_mode | stat.S_IWUSR)
 
+    def test_verify_release_candidate_beta_pep440_and_workflow_hardening(self) -> None:
+        # 1. Verify verify-release-candidate.py maps 0.1.0-beta.1 -> PEP 440 0.1.0b1 for Python wheels
+        #    and rejects mislabeled 0.1.0 wheels under 0.1.0-beta.1.
+        verifier = ROOT / "scripts" / "package" / "verify-release-candidate.py"
+        notices = (ROOT / "THIRD_PARTY_NOTICES.txt").read_bytes()
+        beta = "0.1.0-beta.1"
+        py_beta = "0.1.0b1"
+        with tempfile.TemporaryDirectory() as td:
+            stage = Path(td)
+            for crate in ("openfood", "openfood-off", "openfood-usda", "openfood-core", "openfood-provider", "openfood-types"):
+                write_tar(
+                    stage / "cargo" / f"{crate}-{beta}.crate",
+                    {f"{crate}-{beta}/Cargo.toml": f'\n[package]\nname = "{crate}"\nversion = "{beta}"\n'.encode()},
+                )
+            for name in ("openfood", "openfood-off", "openfood-usda"):
+                mod = name.replace("-", "_")
+                write_tar(stage / "dart" / f"{mod}-{beta}.tar.gz", {
+                    "./pubspec.yaml": f"name: {mod}\nversion: {beta}\n".encode(),
+                    "./THIRD_PARTY_NOTICES.txt": notices,
+                })
+                write_tar(stage / "javascript" / f"{name}-{beta}.tgz", {
+                    "package/package.json": json.dumps({"name": name, "version": beta}).encode(),
+                    "package/THIRD_PARTY_NOTICES.txt": notices,
+                })
+                write_zip(stage / "python" / f"{mod}-{py_beta}-py3-none-manylinux_2_34_x86_64.whl", {
+                    f"{mod}-{py_beta}.dist-info/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {py_beta}\n".encode(),
+                    f"{mod}-{py_beta}.dist-info/licenses/THIRD_PARTY_NOTICES.txt": notices,
+                })
+                maven = f"{name}-jvm"
+                (stage / "jvm").mkdir(parents=True, exist_ok=True)
+                (stage / "jvm" / f"{maven}-{beta}.pom").write_text(
+                    f"<project><artifactId>{maven}</artifactId><version>{beta}</version></project>\n", encoding="utf-8"
+                )
+                for suffix in ("", "-javadoc", "-sources"):
+                    write_zip(stage / "jvm" / f"{maven}-{beta}{suffix}.jar", {
+                        "META-INF/MANIFEST.MF": f"Manifest-Version: 1.0\nImplementation-Version: {beta}\n".encode(),
+                        f"META-INF/{name}/THIRD_PARTY_NOTICES.txt": notices,
+                    })
+                pc_name = "openfood-swift-" + ("core" if name == "openfood" else name.removeprefix("openfood-"))
+                write_tar(stage / "swift" / f"{name}-swift-{beta}.tar.gz", {
+                    f"{name}/Native/lib/pkgconfig/{pc_name}.pc": f"Name: {pc_name}\nVersion: {beta}\n".encode(),
+                    f"{name}/THIRD_PARTY_NOTICES.txt": notices,
+                })
+            for nuget in ("OpenFood", "OpenFood.Off", "OpenFood.Usda"):
+                write_zip(stage / "dotnet" / f"{nuget}.{beta}.nupkg", {
+                    f"{nuget}.nuspec": f"<package><metadata><id>{nuget}</id><version>{beta}</version></metadata></package>".encode(),
+                    "licenses/THIRD_PARTY_NOTICES.txt": notices,
+                })
+            ok = subprocess.run([sys.executable, str(verifier), beta, str(stage)], capture_output=True, text=True, check=False)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertIn("Verified 33 release candidate 0.1.0-beta.1 artifacts", ok.stdout)
+
+            # Reject a 0.1.0 Python wheel when verifying 0.1.0-beta.1 (no silent relabeling).
+            (stage / "python" / f"openfood-{py_beta}-py3-none-manylinux_2_34_x86_64.whl").unlink()
+            write_zip(stage / "python" / "openfood-0.1.0-py3-none-manylinux_2_34_x86_64.whl", {
+                "openfood-0.1.0.dist-info/METADATA": b"Metadata-Version: 2.1\nName: openfood\nVersion: 0.1.0\n",
+                "openfood-0.1.0.dist-info/licenses/THIRD_PARTY_NOTICES.txt": notices,
+            })
+            bad = subprocess.run([sys.executable, str(verifier), beta, str(stage)], capture_output=True, text=True, check=False)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("Expected one openfood wheel for 0.1.0b1", bad.stderr)
+
+        # 2. Verify all GitHub Actions workflows enforce public-repo security invariants.
+        import re
+        import yaml
+
+        sha_pin = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+        for wf_path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+            wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+            triggers = wf.get("on", wf.get(True))
+            self.assertEqual(list(triggers.keys()), ["workflow_dispatch"], f"{wf_path.name}: unexpected triggers {triggers}")
+            self.assertEqual(wf.get("permissions"), {"contents": "read"}, f"{wf_path.name}: permissions must be read-only")
+            self.assertIn("concurrency", wf, f"{wf_path.name}: missing concurrency group")
+            for job_name, job in wf.get("jobs", {}).items():
+                for step in job.get("steps", []):
+                    uses = step.get("uses")
+                    if uses:
+                        self.assertRegex(uses, sha_pin, f"{wf_path.name}:{job_name}: unpinned action {uses}")
+                        if uses.startswith("actions/checkout@"):
+                            self.assertIs(
+                                step.get("with", {}).get("persist-credentials"),
+                                False,
+                                f"{wf_path.name}:{job_name}: checkout missing persist-credentials: false",
+                            )
+                    run_cmd = step.get("run", "")
+                    if "npm install" in run_cmd:
+                        self.assertIn("--ignore-scripts", run_cmd, f"{wf_path.name}:{job_name}: npm install missing --ignore-scripts")
+
 
 if __name__ == "__main__":
     unittest.main()
