@@ -45,6 +45,7 @@ packages/dotnet/**/obj/
 
 # Packaged artifacts and coverage reports
 /m12-evidence-archive/
+/m13-transition-backup/
 *.whl
 *.tgz
 *.nupkg
