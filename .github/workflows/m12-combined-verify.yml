@@ -416,7 +416,7 @@ jobs:
           IFS=: read -r -a path_parts <<< "$PATH"
           clean_parts=()
           for p in "${path_parts[@]}"; do
-            pl=${p,,}
+            pl=$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')
             if [[ $pl == *".cargo"* || $pl == *"rust"* ]]; then
               continue
             fi

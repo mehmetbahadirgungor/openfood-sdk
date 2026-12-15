@@ -24,10 +24,13 @@ openfood_native_platform() {
                 ;;
             MINGW*|MSYS*|CYGWIN*)
                 local win_arch="${RUNNER_ARCH:-${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$arch}}}"
-                if [[ ${win_arch^^} != ARM64 && ${win_arch^^} != AARCH64 ]] && command -v powershell.exe >/dev/null 2>&1; then
+                local win_arch_up
+                win_arch_up=$(printf '%s' "$win_arch" | tr '[:lower:]' '[:upper:]')
+                if [[ $win_arch_up != ARM64 && $win_arch_up != AARCH64 ]] && command -v powershell.exe >/dev/null 2>&1; then
                     win_arch=$(powershell.exe -NoProfile -Command '[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture' 2>/dev/null | tr -d '\r\n' || printf '%s' "$win_arch")
+                    win_arch_up=$(printf '%s' "$win_arch" | tr '[:lower:]' '[:upper:]')
                 fi
-                case "${win_arch^^}" in
+                case "$win_arch_up" in
                     AMD64|X64|X86_64) native_host=x86_64-pc-windows-msvc ;;
                     ARM64|AARCH64) native_host=aarch64-pc-windows-msvc ;;
                     *) printf 'Unsupported Windows arch: %s\n' "$win_arch" >&2; return 1 ;;
