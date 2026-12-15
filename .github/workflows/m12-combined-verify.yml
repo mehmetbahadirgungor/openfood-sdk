@@ -407,6 +407,7 @@ jobs:
         shell: bash
         env:
           PYTHON: python
+          HOST_PYTHON: python
           OPENFOOD_SKIP_CARGO_LIBRARY_TEST: '1'
         run: |
           # Remove any preinstalled Rust toolchain from PATH in bash-native ':' form

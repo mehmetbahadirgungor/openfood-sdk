@@ -52,7 +52,7 @@ case "$os_name" in
         ;;
     MINGW*|MSYS*|CYGWIN*)
         prefix=; suffix=dll
-        case "${PROCESSOR_ARCHITECTURE:-$arch}" in
+        case "${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$arch}}" in
             ARM64|aarch64) target_label="python-matrix-win-arm64" ;;
             *) target_label="python-matrix-win-x64" ;;
         esac

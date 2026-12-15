@@ -23,10 +23,10 @@ openfood_native_platform() {
                 esac
                 ;;
             MINGW*|MSYS*|CYGWIN*)
-                case "${PROCESSOR_ARCHITECTURE:-$arch}" in
+                case "${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$arch}}" in
                     AMD64|x86_64) native_host=x86_64-pc-windows-msvc ;;
                     ARM64|aarch64) native_host=aarch64-pc-windows-msvc ;;
-                    *) printf 'Unsupported Windows arch: %s\n' "${PROCESSOR_ARCHITECTURE:-$arch}" >&2; return 1 ;;
+                    *) printf 'Unsupported Windows arch: %s\n' "${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$arch}}" >&2; return 1 ;;
                 esac
                 ;;
             *) printf 'Unsupported host OS: %s\n' "$sys" >&2; return 1 ;;

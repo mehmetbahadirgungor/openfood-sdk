@@ -19,10 +19,12 @@ openfood_native_platform
 dart=$(command -v -- "${DART:-dart}")
 python=${HOST_PYTHON:-python3}
 
-core_dependencies=$(cargo tree --locked -p openfood-dart-bridge --edges normal --prefix none)
-if [[ "$core_dependencies" == *'openfood-off '* || "$core_dependencies" == *'openfood-usda '* ]]; then
-    printf '%s\n' 'The core Dart bridge must install independently of official providers.' >&2
-    exit 1
+if [[ ${OPENFOOD_SKIP_CARGO_LIBRARY_TEST:-0} != 1 ]]; then
+    core_dependencies=$(cargo tree --locked -p openfood-dart-bridge --edges normal --prefix none)
+    if [[ "$core_dependencies" == *'openfood-off '* || "$core_dependencies" == *'openfood-usda '* ]]; then
+        printf '%s\n' 'The core Dart bridge must install independently of official providers.' >&2
+        exit 1
+    fi
 fi
 work=$(mktemp -d)
 registry_pid=
