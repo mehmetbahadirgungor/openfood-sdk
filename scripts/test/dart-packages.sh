@@ -91,12 +91,17 @@ YAML
     "$work/runtime/.dart_tool/package_config.json" "$work/graph.json" \
     "$work/port" > "$work/registry.log" 2>&1 &
 registry_pid=$!
-for _ in {1..100}; do
+for _ in {1..600}; do
     if [[ -s "$work/port" ]]; then break; fi
     if ! kill -0 "$registry_pid" 2>/dev/null; then break; fi
     sleep 0.1
 done
 if [[ ! -s "$work/port" ]]; then
+    if kill -0 "$registry_pid" 2>/dev/null; then
+        printf 'Timed out waiting for local Dart registry (pid=%s) to publish port.\n' "$registry_pid" >&2
+    else
+        printf 'Local Dart registry (pid=%s) exited before publishing port.\n' "$registry_pid" >&2
+    fi
     cat "$work/registry.log" >&2
     exit 1
 fi
