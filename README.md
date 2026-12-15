@@ -5,13 +5,17 @@ shared Rust core and idiomatic bindings for seven ecosystems: **Rust**,
 **Dart/Flutter**, **Python**, **JavaScript/TypeScript** (Node.js & Browser WASM),
 **Swift**, **Kotlin/Java** (JVM & Android), and **C#/.NET**.
 
-> **Status: Public Beta Readiness (`0.1.0-beta.1`, M12.1)**
-> OpenFood SDK is preparing for staged public beta release (`M12.1` → `M13.1`
-> `v0.1.0-beta.1`), followed by full multi-platform release certification
-> (`M12.2` → `M13.2` `v0.1.0`). Packages are **not yet published** to public
-> package registries until explicit maintainer release approval. See the
+> **Status: Public Beta (`v0.1.0-beta.1`, M13.1 Published; M12.2 In Progress)**
+> OpenFood SDK `v0.1.0-beta.1` is published as a
+> [GitHub Prerelease](https://github.com/mehmetbahadirgungor/openfood-sdk/releases/tag/v0.1.0-beta.1)
+> (`M13.1`), while full multi-platform, physical-device, and live-staging
+> certification continues under **M12.2**
+> ([#1](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/1)) prior to
+> **M13.2 (`v0.1.0`)**. Package registry publication (`crates.io`, `npm`,
+> `PyPI`, `pub.dev`, `Maven Central`, `NuGet`, `SwiftPM`) is deferred until
+> M12.2 / M13.2 approval. See the
 > [Beta Release Manifest](docs/m12-beta-release-manifest.md) for verified
-> artifacts, versioning rules, and deferred `0.1.0` gates.
+> pre-release bundles, checksums, and deferred `0.1.0` gates.
 
 ## Key principles
 

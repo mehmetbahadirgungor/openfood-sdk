@@ -220,3 +220,20 @@ Comparing exact Git object hashes between pre-rewrite `889102a62f838f32af3b6c6c3
 2. **Option B — Recreate as a clean fresh GitHub repository (guaranteed immediate zero dangling objects; zero wait for GitHub Support):**
    - Rename the existing private repo (e.g. `openfood-sdk-private-archive`, kept permanently private so issues `#1`–`#20` remain preserved for internal reference) OR delete it after confirming the offline encrypted copy of `m13-transition-backup/backup-final-291d5fa/`.
    - Create a brand-new repository `mehmetbahadirgungor/openfood-sdk` and push ONLY the clean rewritten `main` branch (including the `b75a98ca` crosswalk commit). Because the new repository object store has never received a single pre-rewrite Git object, all `7/7` pre-rewrite SHAs are guaranteed `HTTP 404` immediately, allowing immediate completion of M13.1 (visibility -> PVR -> `main` branch protection -> Prerelease `v0.1.0-beta.1`). *(Note: existing issue history `#1`–`#20` would stay in the archived private repo; a fresh M12.2 tracking issue would be opened in the new public repo.)*
+
+---
+
+## 8. Option B Execution & M13.1 Public Completion Record (2026-12-15)
+
+**Status:** **M13.1 (`v0.1.0-beta.1`) COMPLETE AND PUBLICLY VERIFIED (USD 0 spend; 0 hosted dispatches; 0 registry uploads; all M12.2 criteria preserved intact under `#1`).**
+
+| Check / Action | Verified Result |
+| --- | --- |
+| **Private archive preservation** | Original repository renamed to `mehmetbahadirgungor/openfood-sdk-private-archive` (`id=1470135409`, `private: true`, NOT deleted). Anonymous API & web requests return `HTTP 404`. |
+| **Fresh independent repository** | Created fresh `mehmetbahadirgungor/openfood-sdk` (`id=1497366709`, distinct from `1470135409`; `fork: false`, `parent: null`, `source: null`, `network_count: 0`, `default_branch: main`, `has_wiki: false`, `has_projects: false`, `delete_branch_on_merge: true`, `default_workflow_permissions: read`, `can_approve_pull_request_reviews: false`). |
+| **Safeguard #5 on new repo (authenticated & anonymous)** | **9/9** historical unsanitized SHAs (`cf3e356`, `51535fb`, `aefbde7`, `305f479`, `96189cb`, `77a7600`, `889102a`, `5abf600`, `291d5fa`) return **`HTTP 404` (web)** and **`HTTP 404`/`422` (API)**; positive control `b75a98c` returns `HTTP 200` with GitHub noreply email. |
+| **Tar-header privacy remediation (`aafec67`)** | Independent pre-public audit caught workstation username in POSIX tar headers of the 6 locally built Dart & Swift `.tar.gz` packages. Added portable `scripts/package/create-tar-gz.py` (`uid=0, gid=0, uname="", gname=""`, empty gzip `FNAME`) in `scripts/package/dart.sh` & `swift.sh` (zero change to candidate `b75a98ca`), rebuilt and sealed `m12-linux-x86_64-b75a98c` (preserving untouched `m12-linux-x86_64-889102a`), and passed independent re-audit (**PASS, 0 blockers** across `1,566` headers + `1,398` nested members). |
+| **Public visibility, PVR & `main` protection** | Flipped `mehmetbahadirgungor/openfood-sdk` to `public`; enabled GitHub **Private Vulnerability Reporting** (`enabled: true`) and **`main` branch protection** (`allow_force_pushes: false`, `allow_deletions: false`, `required_approving_review_count: 1`). Opened fresh M12.2 tracking issue **`#1`**. |
+| **GitHub Prerelease `v0.1.0-beta.1`** | Annotated tag `v0.1.0-beta.1` -> `aafec67816083ce2328ef82c370d573fd0cd3012`; published as GitHub Prerelease (`prerelease: true`, `draft: false`, `9` assets: `BETA-RELEASE-SHA256SUMS.txt` + 4 audited `.tar.gz` bundles + 4 `.sha256` sidecars; zero logs, zero diagnostics, zero debug APKs, zero backups). |
+| **Anonymous post-publication verification** | Anonymous `git clone` (`232` commits, `gitleaks` `0` leaks) PASS; anonymous download of all 9 release assets verified `4/4 OK` against `BETA-RELEASE-SHA256SUMS.txt` and all 4 `.sha256` sidecars; `Actions runs count: 0`. |
+| **Repository integrations note** | Local `origin` points solely to `https://github.com/mehmetbahadirgungor/openfood-sdk.git`. If Codemagic M2 fallback workflows are needed during M12.2, reconnect Codemagic to the new repository ID (`1497366709`) rather than `openfood-sdk-private-archive`. |
