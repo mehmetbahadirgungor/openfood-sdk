@@ -49,11 +49,13 @@ API guide and [Beta Release Manifest](docs/m12-beta-release-manifest.md)):
 
 ## Transparent platform support & validation matrix
 
-OpenFood tracks **sealed candidate `889102a` artifacts**, **prior invariant
-candidate `77a7600` runtime validation**, and **deferred M12.2 full-`0.1.0`
-gates** separately without conflating them:
+OpenFood tracks **sealed candidate `b75a98c` artifacts** (cryptographically
+source-equivalent to immutable pre-rewrite evidence SHA `889102a` across all 9
+production paths; see [M13.1 Transition Plan](docs/m13-1-transition-plan.md)),
+**prior invariant candidate `77a7600` runtime validation**, and **deferred M12.2
+full-`0.1.0` gates** separately without conflating them:
 
-| Platform / Target | `889102a` Sealed Beta Status (M12.1) | Validation Evidence & M12.2 Deferred Gates |
+| Platform / Target | `b75a98c` (`889102a`) Sealed Beta Status (M12.1) | Validation Evidence & M12.2 Deferred Gates |
 | --- | --- | --- |
 | **Linux `x86_64` GNU (`glibc >= 2.34`)** | **Verified & sealed (all 7 SDKs, 33 artifacts)** | All 7 ecosystems, 7-SDK compat & benchmarks, 18/18 `EM_X86_64 <= GLIBC_2.34` ELFs, `manylinux_2_34` Docker `37/37` PASS. |
 | **Linux ARM64 GNU (`glibc >= 2.34`)** | **Partial sealed (`.NET 10.0.405` + `Swift 6.0.3`)** | All 7 ecosystems validated (`77a7600` 6-SDK + `889102a` `.NET 10.0.405` & `Swift 6.0.3` + `glibc 2.34` QEMU `37/37`); single-SHA `889102a` rebuild of remaining 4 slices deferred to **M12.2**. |

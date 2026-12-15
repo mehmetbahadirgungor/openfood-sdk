@@ -3,7 +3,8 @@
 **Status:** M12.1 Public Beta Readiness candidate — **NOT YET PUBLIC AND NOT YET PUBLISHED**.
 Requires explicit maintainer approval before repository visibility change, tag creation, or any publication under **M13.1**.
 
-- **Production candidate SHA:** `889102a62f838f32af3b6c6c3d2f483ca69e2be6`
+- **Production candidate SHA (`main`):** `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` (100% production tree-hash equivalent to immutable pre-rewrite evidence SHA `889102a62f838f32af3b6c6c3d2f483ca69e2be6`; see [M13.1 Transition Plan](m13-1-transition-plan.md))
+- **Immutable pre-rewrite evidence SHA (in sealed `M12-PROVENANCE.json`):** `889102a62f838f32af3b6c6c3d2f483ca69e2be6`
 - **Cargo.lock SHA-256:** `2c4f8876b405db0e6d3af35d1843efbf3d2f1d6a79a0cbe09d64c2ca452cf2f5`
 - **SDK License:** `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_NOTICES.txt` verified across root + 3 Python mirrors)
 - **Dependency security (`2026-12-15`):** `cargo audit --deny warnings` PASS (`1,650` advisories, `328` crates, `0` vulnerabilities); `cargo deny --locked check` PASS (`advisories ok, bans ok, licenses ok, sources ok`); `gitleaks git --redact --log-opts="--all"` PASS (`226` commits, `0` leaks).
@@ -18,7 +19,7 @@ Every sealed artifact currently archived on candidate `889102a` embeds version *
 - **Never rename or relabel existing `0.1.0` sealed archives as `0.1.0-beta.1` (or `0.1.0b1`).**
 - **M13.1 GitHub Prerelease (`v0.1.0-beta.1`) — recommended beta launch scope:**
   - Publishes the public source repository and GitHub Prerelease tag `v0.1.0-beta.1` referencing the approved candidate-`889102a`-equivalent commit.
-  - Any attached verified binary archives from Section 2 MUST retain their exact original filenames and embedded `0.1.0` metadata, clearly labeled as **`0.1.0` pre-release candidate archives from candidate `889102a`** (not relabeled `0.1.0-beta.1`).
+  - Any attached verified binary archives from Section 2 MUST retain their exact original filenames and embedded `0.1.0` metadata, clearly labeled as **`0.1.0` pre-release candidate archives from candidate `889102a` (`b75a98c` on `main`)** (not relabeled `0.1.0-beta.1`), and MUST bundle **only** recursively audited `packages/` (and Android `aar/`), `packages/SHA256SUMS.txt`, and clean `M12-PROVENANCE.json` — strictly excluding raw local build `logs/`, `platform-benchmark.txt`, and debug-signed `consumers/*.apk` test fixtures (see Safeguard #4 in [M13.1 Transition Plan](m13-1-transition-plan.md)).
 - **M13.1 Optional Registry Beta Publication (only if separately authorized by the maintainer):**
   - Requires a dedicated M13.1 version-bump commit applying the exact table below, rebuilding every published package cleanly from source, and passing `python3 scripts/package/verify-release-candidate.py 0.1.0-beta.1 <stage>` (which enforces exact SemVer + PEP 440 `0.1.0b1` metadata consistency across all 7 ecosystems) BEFORE uploading to any package registry.
 

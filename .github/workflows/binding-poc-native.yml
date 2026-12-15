@@ -1,15 +1,15 @@
 name: M12 native release candidate validation
 
 # Keep this registered workflow path and input name from the manual PoC entry
-# on the default branch. Dispatch only on implementation/mvp for production.
+# on the default branch. Dispatch only on main for production validation.
 on:
   workflow_dispatch:
     inputs:
       suite:
-        description: Select one standard runner batch on implementation/mvp
+        description: Select one standard runner batch on main
         type: choice
         required: true
-        # Registered main-branch choices reused on implementation/mvp:
+        # Registered main-branch choices:
         # - flutter-ios: targeted Linux ARM64 Swift 6.0.3 batch (max USD 0.130; previously used for passed .NET 10.0.405 run 49298769732)
         # - rust-ios: post-reset Intel macOS continuation batch (60m job cap, max USD 3.782; decoupled seal & upload)
         options: [select-one, dart, windows-jvm, windows-arm, swift, flutter-ios, rust-ios]
@@ -23,13 +23,13 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  M12_CANDIDATE: 889102a62f838f32af3b6c6c3d2f483ca69e2be6
+  M12_CANDIDATE: b75a98ca416cdd6f2a08734ccca20b966de5b7c2
   CARGO_INCREMENTAL: '0'
   RUSTUP_TOOLCHAIN: ${{ inputs.suite == 'windows-arm' && '1.96.0-aarch64-pc-windows-msvc' || '1.96.0' }}
 
 jobs:
   native:
-    if: ${{ github.ref == 'refs/heads/implementation/mvp' && contains(fromJSON('["dart","windows-jvm","windows-arm"]'), inputs.suite) }}
+    if: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["dart","windows-jvm","windows-arm"]'), inputs.suite) }}
     runs-on: ${{ fromJSON('{"dart":"ubuntu-24.04-arm","windows-jvm":"windows-2025","windows-arm":"windows-11-arm"}')[inputs.suite] }}
     timeout-minutes: ${{ inputs.suite == 'dart' && 35 || 90 }}
     steps:
@@ -134,7 +134,7 @@ jobs:
           if-no-files-found: ignore
 
   intel-macos:
-    if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'swift' }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.suite == 'swift' }}
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
@@ -200,7 +200,7 @@ jobs:
   linux-arm64-swift:
     # Uses the registered main-branch `flutter-ios` choice for targeted Linux ARM64 Swift 6.0.3 validation
     # (exact .NET SDK 10.0.405 parity already passed in run 49298769732; scripts/test/m12-linux-arm64-dotnet.sh retained).
-    if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'flutter-ios' }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.suite == 'flutter-ios' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
@@ -257,7 +257,7 @@ jobs:
     # Post-reset Option B Intel macOS continuation batch using registered main-branch `rust-ios` choice.
     # 60-minute timeout + 1-minute cleanup ceiling = 61 min * USD 0.062 = USD 3.782 max included compute
     # (expected ~35-37m / ~USD 2.23-2.29 after bindgen reuse; decoupled seal + upload protect verified stages).
-    if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'rust-ios' }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.suite == 'rust-ios' }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:

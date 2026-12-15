@@ -17,7 +17,7 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
 fi
 
 stage_arg=$1
-candidate=${2:-889102a62f838f32af3b6c6c3d2f483ca69e2be6}
+candidate=${2:-b75a98ca416cdd6f2a08734ccca20b966de5b7c2}
 
 if [[ $(uname -s) != Linux || $(uname -m) != aarch64 ]]; then
     printf 'This batch requires native Linux aarch64 (found %s/%s).\n' "$(uname -s)" "$(uname -m)" >&2

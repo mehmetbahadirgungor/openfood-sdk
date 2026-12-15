@@ -8,9 +8,11 @@ Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
 ## [0.1.0-beta.1] — Public Beta Candidate (M12.1 Ready; Pending M13.1 Approval)
 
 Staged public beta milestone based on verified production candidate
-`889102a62f838f32af3b6c6c3d2f483ca69e2be6`. Full `0.1.0` multi-platform,
-physical-device, and public live-staging certification continues under M12.2
-before M13.2 (`0.1.0`).
+`b75a98ca416cdd6f2a08734ccca20b966de5b7c2` on `main` (cryptographically
+source-equivalent to immutable pre-rewrite evidence candidate
+`889102a62f838f32af3b6c6c3d2f483ca69e2be6` across all 9 production paths). Full
+`0.1.0` multi-platform, physical-device, and public live-staging certification
+continues under M12.2 before M13.2 (`0.1.0`).
 
 ### Added
 

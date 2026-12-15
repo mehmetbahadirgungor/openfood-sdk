@@ -1117,7 +1117,7 @@ cat > "$fin_stage/.m12-finalize-meta.json" <<JSON
   "batch": "desktop-continuation",
   "channel": "GitHub-Actions",
   "target": "apple-desktop-continuation-x86_64",
-  "candidate": "889102a62f838f32af3b6c6c3d2f483ca69e2be6",
+  "candidate": "b75a98ca416cdd6f2a08734ccca20b966de5b7c2",
   "revision": "$(git rev-parse HEAD)",
   "toolchains": ["Xcode 16.4", "Rust 1.96.0 x86_64-apple-darwin"]
 }

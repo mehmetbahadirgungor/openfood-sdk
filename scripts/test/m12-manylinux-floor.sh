@@ -14,7 +14,7 @@ fi
 arch=$1
 stage=$(cd -- "$2" && pwd)
 report=${3:-}
-candidate=${4:-889102a62f838f32af3b6c6c3d2f483ca69e2be6}
+candidate=${4:-b75a98ca416cdd6f2a08734ccca20b966de5b7c2}
 
 case "$arch" in
     x86_64)

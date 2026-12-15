@@ -57,7 +57,7 @@ else
 fi
 test "$(git rev-parse HEAD)" = "$revision"
 test -z "$(git status --porcelain)"
-candidate=889102a62f838f32af3b6c6c3d2f483ca69e2be6
+candidate=b75a98ca416cdd6f2a08734ccca20b966de5b7c2
 if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
     git fetch --no-tags --unshallow origin
 fi

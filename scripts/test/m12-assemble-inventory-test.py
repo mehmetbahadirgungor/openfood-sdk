@@ -20,7 +20,8 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "package" / "m12-assemble-inventory.py"
 PRESERVE_SCRIPT = ROOT / "scripts" / "package" / "m12-preserve-evidence.py"
-CANDIDATE = "889102a62f838f32af3b6c6c3d2f483ca69e2be6"
+CANDIDATE = "b75a98ca416cdd6f2a08734ccca20b966de5b7c2"
+PRE_REWRITE_CANDIDATE = "889102a62f838f32af3b6c6c3d2f483ca69e2be6"
 PRIOR = "77a7600cec7d1f25d44202164699ccc48d418bbe"
 
 
@@ -438,6 +439,25 @@ class AssembleInventoryTests(unittest.TestCase):
                     run_cmd = step.get("run", "")
                     if "npm install" in run_cmd:
                         self.assertIn("--ignore-scripts", run_cmd, f"{wf_path.name}:{job_name}: npm install missing --ignore-scripts")
+
+
+    def test_prerewrite_provenance_alias_preserved_without_relabeling(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            stage = root / "m12-linux-x86_64-889102a"
+            populate_desktop_stage(stage, "linux-x64", PRE_REWRITE_CANDIDATE, include_web=True, include_swift_linux=True)
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "inventory", "--roots", str(root), "--json"],
+                capture_output=True, text=True, check=True,
+            )
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["candidate"], CANDIDATE)
+            by_key = {(s["ecosystem"], s["slice"]): s for s in payload["slices"]}
+            cargo = by_key[("cargo", "source")]
+            self.assertEqual(cargo["status"], "SEALED_CANDIDATE")
+            # Immutable pre-rewrite SHA is preserved verbatim, never relabeled.
+            self.assertEqual(cargo["candidate"], PRE_REWRITE_CANDIDATE)
+            self.assertIn("pre-rewrite source-equivalent provenance alias", cargo["note"])
 
 
 if __name__ == "__main__":

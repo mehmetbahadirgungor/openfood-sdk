@@ -23,7 +23,7 @@ fi
 
 app_path=$(cd -- "$1" && pwd)
 out_arg=$2
-candidate=${3:-889102a62f838f32af3b6c6c3d2f483ca69e2be6}
+candidate=${3:-b75a98ca416cdd6f2a08734ccca20b966de5b7c2}
 
 m12_require_commands git python3 codesign xcrun xcodebuild shasum
 

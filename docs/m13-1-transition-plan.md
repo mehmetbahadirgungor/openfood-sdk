@@ -176,3 +176,47 @@ Comparing exact Git object hashes between pre-rewrite `889102a62f838f32af3b6c6c3
     5. `BETA-RELEASE-SHA256SUMS.txt` (combined checksums of the attached prerelease tarballs)
   - **Explicit exclusions & labeling:** Do **NOT** attach `m12-evidence-archive/diagnostics/m12-intel-continuation-49314527530-diag` (diagnostic-only). Release notes MUST explicitly state that the attached archives carry internal `0.1.0` candidate package metadata from `889102a` (source-equivalent to `5458feb` on `main`), that registry publishing is deferred, and that all **26/39** remaining platform slices plus physical hardware and public HTTPS staging checks remain open under **M12.2**.
 - [ ] **Step 11 — Post-publication verification & M12.2 handoff:** Verify public anonymous clone, public Actions tab (`0` legacy runs), Security tab (PVR active), Prerelease `v0.1.0-beta.1` checksums, and begin **M12.2** native platform validation batches on free public standard GitHub-hosted runners (`ubuntu-24.04-arm`, `windows-2025`, `windows-11-arm`, `macos-15`, `macos-15-intel`) + Codemagic M2 fallback + physical Android/iOS hardware.
+
+---
+
+## 7. Live M13.1 Execution Record & Safeguard #5 Stop Gate (2026-12-15)
+
+**Status:** **STOPPED BEFORE PUBLIC EXPOSURE (`private: true`, 0 tags, 0 releases, 0 registry uploads).** All private-phase cleanup and unified-name history rewriting completed cleanly, but **Safeguard #5 failed**: GitHub's backend object store still serves `7/7` probed pre-rewrite unsanitized commits (`HTTP 200`) via `/commits/<sha>` and `/git/commits/<sha>` after force-push, branch deletion, and Actions run deletion.
+
+### Completed Private-Phase Safeguards & Actions
+
+| Gate / Step | Result | Observed Evidence |
+| --- | --- | --- |
+| **Safeguard #1 — Refreshed private backup** | **PASS** | `m13-transition-backup/backup-final-291d5fa/` (`51/51` `BACKUP-SHA256SUMS` OK, `0400` read-only, `4.0 MB`): `openfood-sdk-pre-rewrite-final.bundle` (`git bundle verify` PASS, 18 refs, 3,883 objects), **`40/40`** historical CI log ZIPs, metadata/issues/comments/Actions JSON, `m12-evidence-archive` manifest/checksum copies. |
+| **Safeguard #2 — Unified-name history rewrite** | **PASS** | Unified author display name `Mehmet Bahadır Güngör <124069095+mehmetbahadirgungor@users.noreply.github.com>` across all `230/230` commits (`229` matching committers + `1` `GitHub <noreply@github.com>`). Recomputed commit map saved read-only at `m13-transition-backup/unified-commit-map.txt` (SHA-256 `16d5d4011d968545d9657fa49e20059a9604b19bd588f759ce3c85c1ccc47ff7`). |
+| **Safeguard #3 — Equivalence & independent review** | **PASS** | Production candidate `889102a62f838f32af3b6c6c3d2f483ca69e2be6` maps to **`b75a98ca416cdd6f2a08734ccca20b966de5b7c2`** with **9/9 exact Git object hash matches** (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_NOTICES.txt`, `crates`, `bindings`, `packages`). `291d5fa` -> `f489ae30f0ccd3b464dd0380ff69f7f8ed618d60` matches **100%** on root tree `8e11369391d1092d16bdb78ed02873bfb85c5859`. Independent read-only audit (`Independent Mapping & Bundle Reviewer`): **PASS**. |
+| **Safeguard #4 — Recursive release-bundle audit** | **PASS (with mandatory exclusions)** | Recursively unpacked & scanned all distributable archives (`42` files / `836` nested members / `36` binaries under Linux `packages/`, `12` files / `500` members / `6` binaries under Android `aar/`, plus `4/4` `M12-PROVENANCE.json`): **0 leaks**. Caught local workstation/AI-harness paths inside `m12-linux-x86_64-889102a/logs/*.txt` (`12/20` files) and `platform-benchmark.txt`, and confirmed `5/5` `consumers/*.apk` are Android Debug-signed (`CN=Android Debug`, `4/5` also carrying upstream JNA build paths). **Public prerelease assets MUST include ONLY audited `packages/` (+ Android `aar/`), `packages/SHA256SUMS.txt`, and clean `M12-PROVENANCE.json` — strictly excluding raw `logs/`, `platform-benchmark.txt`, and `consumers/*.apk`.** |
+| **Safeguard #6 — Immutable provenance preserved** | **PASS** | `m12-evidence-archive/` untouched (`m12-preserve-evidence.py verify`: `4` sealed stages, `1` diagnostic bundle, `120` checksummed files, read-only). `m12-assemble-inventory.py` updated with explicit `889102a -> b75a98ca` alias without relabeling. |
+| **Safeguard #7 — CAS remote rewrite & repo cleanup** | **PASS** | Local Git identity switched to `Mehmet Bahadır Güngör <124069095+mehmetbahadirgungor@users.noreply.github.com>`. Pushed `main` (`f489ae30...`) using `--force-with-lease=refs/heads/main:cf3e356...` and deleted all 8 PoC branches + `implementation/mvp` using explicit expected remote SHAs. Only `refs/heads/main` remains on `origin`. Purged **40/40** private GitHub Actions runs (`0` runs, `0` artifacts remaining). Disabled Wiki (`has_wiki: false`) and Projects (`has_projects: false`). Closed completed issues `#6`–`#19` and updated `#20`. |
+| **Safeguard #5 — GitHub commit URL/API unreachability** | **FAIL (HARD STOP)** | Probed `7/7` pre-rewrite unsanitized SHAs (`51535fb`, `aefbde7`, `305f479`, `96189cb`, `889102a`, `5abf600`, `291d5fa`) via `gh api repos/mehmetbahadirgungor/openfood-sdk/commits/<sha>` and `.../git/commits/<sha>` after force-push, branch deletion, and Actions purge: **all 7/7 still returned `HTTP 200`** with the unsanitized personal author email and historical diffs accessible. **Stopped before changing visibility or publishing `v0.1.0-beta.1`.** |
+
+### Updated Final Unified-Name Key Commit Mapping
+
+| Role | Pre-Rewrite SHA | Unified-Name Post-Rewrite SHA (`main`) |
+| --- | --- | --- |
+| Previous `origin/main` tip | `cf3e356cda25ac7ef949c8ac1ace7ed6df1aa013` | `d3e6cb218eab3c11bb8f287a72b8592812f19d5c` |
+| Internal AI harness doc add | `96189cb7a56780cfca79bd2ec6f17027da21b470` | `0000000000000000000000000000000000000000` (pruned) |
+| Prior candidate (`77a7600`) | `77a7600cec7d1f25d44202164699ccc48d418bbe` | `58da1f8a6a7783264dbf34372e5a6eff16f965b7` |
+| **Production candidate (`889102a`)** | **`889102a62f838f32af3b6c6c3d2f483ca69e2be6`** | **`b75a98ca416cdd6f2a08734ccca20b966de5b7c2`** |
+| Linux ARM64 `.NET 10.0.405` validation | `6534a6623049ea6301314da3e73d2c6637afb1db` | `4d76b3d524d3ff2fc9125c90118af322c9fa2318` |
+| Linux ARM64 `Swift 6.0.3` validation | `289067f11acd9b24726cd852b7edd9013d068d6c` | `e542776bf37c398a0d0e26ae8f597b599000e6fa` |
+| Intel macOS continuation (diag only) | `1aa6cadd5f75a8fe2ae8c2e2f1723c22ad480380` | `7dd4fdec877d3d81cb9201204f602a0ca45b63c6` |
+| Local Linux `x86_64` rebuild source rev | `58cdd87110ed4f698cdeafa04661b30aace76f9e` | `8dd4c465be893c364ef9e65d56083207ed46fb1b` |
+| Android `889102a` rebuild source rev | `358b29ac11c96e283b6c1e52da22fb681149b2c2` | `f57096e261889659964d50abe1d41c2562073019` |
+| Durable archive & Android seal | `4be6ec6900fc86266a581cb29cf705f98f6d2a17` | `8b6fc0df07f1295d4eafb24d8d5740ebebb5ed0c` |
+| M12.1 Public Beta Readiness tip | `5abf6002bfa065cd43dd88d4da7704b1b1ab7959` | `c84b47fdc49936a2b63f9f1f799ab564f21af460` |
+| M13.1 transition prep tip | `291d5fac1da6b5c4a807687442cacd45625aaa9a` | `f489ae30f0ccd3b464dd0380ff69f7f8ed618d60` |
+
+### Safeguard #5 Remediation Options (Awaiting Maintainer Decision)
+
+1. **Option A — Request GitHub Support repository garbage collection / cache purge (preserves existing repo & issues `#1`–`#20`):**
+   - Contact GitHub Support (via the "Remove sensitive data / cached views" workflow) requesting immediate GC and cached-commit purge for `mehmetbahadirgungor/openfood-sdk`.
+   - Once GitHub confirms GC completion, re-run the Safeguard #5 API/URL probe (`7/7` pre-rewrite SHAs must return `HTTP 404` / `422`), then resume at Step 8 (visibility flip -> PVR -> `main` branch protection -> GitHub Prerelease `v0.1.0-beta.1` with clean `packages/`-only tarballs).
+2. **Option B — Recreate as a clean fresh GitHub repository (guaranteed immediate zero dangling objects; zero wait for GitHub Support):**
+   - Rename the existing private repo (e.g. `openfood-sdk-private-archive`, kept permanently private so issues `#1`–`#20` remain preserved for internal reference) OR delete it after confirming the offline encrypted copy of `m13-transition-backup/backup-final-291d5fa/`.
+   - Create a brand-new repository `mehmetbahadirgungor/openfood-sdk` and push ONLY the clean rewritten `main` branch (including the `b75a98ca` crosswalk commit). Because the new repository object store has never received a single pre-rewrite Git object, all `7/7` pre-rewrite SHAs are guaranteed `HTTP 404` immediately, allowing immediate completion of M13.1 (visibility -> PVR -> `main` branch protection -> Prerelease `v0.1.0-beta.1`). *(Note: existing issue history `#1`–`#20` would stay in the archived private repo; a fresh M12.2 tracking issue would be opened in the new public repo.)*

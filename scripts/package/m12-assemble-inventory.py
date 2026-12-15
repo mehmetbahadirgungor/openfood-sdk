@@ -19,10 +19,16 @@ import sys
 import tarfile
 from zipfile import ZipFile
 
-DEFAULT_CANDIDATE = "889102a62f838f32af3b6c6c3d2f483ca69e2be6"
+DEFAULT_CANDIDATE = "b75a98ca416cdd6f2a08734ccca20b966de5b7c2"
+DEFAULT_CANDIDATE_ALIASES: dict[str, str] = {
+    # Immutable pre-rewrite Git history candidate proven 100% tree-hash identical
+    # across all 9 production source paths (see docs/m13-1-transition-plan.md).
+    "889102a62f838f32af3b6c6c3d2f483ca69e2be6": "b75a98ca416cdd6f2a08734ccca20b966de5b7c2",
+}
 DEFAULT_SEARCH_ROOTS = (Path("m12-evidence-archive/sealed"), Path("target"))
 SUPERSEDED_ANDROID_CANDIDATES = frozenset({
     "77a7600cec7d1f25d44202164699ccc48d418bbe",
+    "58da1f8a6a7783264dbf34372e5a6eff16f965b7",
 })
 
 DESKTOP_PLATFORMS = (
@@ -405,9 +411,15 @@ def build_inventory(
         direct_hit: SliceMatch | None = None
         prior_hit: SliceMatch | None = None
         for stage in stages:
-            if stage.candidate == candidate:
+            effective_candidate = DEFAULT_CANDIDATE_ALIASES.get(stage.candidate, stage.candidate)
+            if stage.candidate == candidate or effective_candidate == candidate:
                 relpaths = check_slice_in_stage(stage, eco, slice_id)
                 if relpaths is not None and all(rel in stage.checksums for rel in relpaths):
+                    alias_note = (
+                        f"pre-rewrite source-equivalent provenance alias of {candidate[:7]}"
+                        if stage.candidate != candidate
+                        else ""
+                    )
                     direct_hit = SliceMatch(
                         ecosystem=eco,
                         slice_id=slice_id,
@@ -415,6 +427,7 @@ def build_inventory(
                         candidate=stage.candidate,
                         stage_path=stage.path,
                         archive_relpaths=relpaths,
+                        note=alias_note,
                     )
                     break
             elif prior_equivalent and stage.candidate == prior_equivalent:
