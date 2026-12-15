@@ -202,12 +202,14 @@ jobs:
         with:
           sdk: '3.10.0'
           architecture: x64
-      - name: Install isolated .NET 10.0.405 and assembly toolchains
+      - name: Install isolated .NET 10.0.405
+        shell: bash
+        run: bash scripts/test/m12-github-dotnet.sh
+      - name: Install assembly toolchains
         shell: bash
         env:
           RUSTUP_TOOLCHAIN: '1.96.0'
         run: |
-          bash scripts/test/m12-github-dotnet.sh
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
           rustup default "$RUSTUP_TOOLCHAIN"
           mkdir -p target/m12-evidence
