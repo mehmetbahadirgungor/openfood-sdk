@@ -371,9 +371,10 @@ jobs:
           curl --proto '=https' --tlsv1.2 -fsSL \
             https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip \
             -o "$base/kotlin.zip"
-          python -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
+          python scripts/test/m12-zip.py extract \
             "$([[ ${RUNNER_OS:-} == Windows ]] && cygpath -am -- "$base/kotlin.zip" || printf '%s' "$base/kotlin.zip")" \
             "$([[ ${RUNNER_OS:-} == Windows ]] && cygpath -am -- "$base" || printf '%s' "$base")"
+          chmod +x "$base/kotlinc/bin/"* 2>/dev/null || true
           rm -f "$base/kotlin.zip"
           curl --proto '=https' --tlsv1.2 -fsSL \
             "$central/org/apache/maven/apache-maven/3.9.12/apache-maven-3.9.12-bin.tar.gz" \
