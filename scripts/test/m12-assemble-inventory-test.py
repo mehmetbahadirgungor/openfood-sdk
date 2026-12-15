@@ -6,7 +6,10 @@ from __future__ import annotations
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
+import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -16,6 +19,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "package" / "m12-assemble-inventory.py"
+PRESERVE_SCRIPT = ROOT / "scripts" / "package" / "m12-preserve-evidence.py"
 CANDIDATE = "889102a62f838f32af3b6c6c3d2f483ca69e2be6"
 PRIOR = "77a7600cec7d1f25d44202164699ccc48d418bbe"
 
@@ -237,6 +241,115 @@ class AssembleInventoryTests(unittest.TestCase):
             )
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("digest mismatch", bad.stderr)
+
+            # Empty checksum_manifest_sha256 must be rejected by both inventory and preserve-sealed.
+            stage2 = root / "unbound-stage"
+            populate_desktop_stage(stage2, "linux-x64", CANDIDATE, include_web=True)
+            prov_path = stage2 / "M12-PROVENANCE.json"
+            prov = json.loads(prov_path.read_text(encoding="utf-8"))
+            prov["checksum_manifest_sha256"] = ""
+            prov_path.write_text(json.dumps(prov, indent=2) + "\n", encoding="utf-8")
+            # Remove M12-PROVENANCE.json line from M12-SHA256SUMS to simulate unbound manifest.
+            sums_path = stage2 / "M12-SHA256SUMS"
+            sums_lines = [l for l in sums_path.read_text(encoding="utf-8").splitlines() if not l.endswith("  M12-PROVENANCE.json")]
+            sums_path.write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
+            bad_inv = subprocess.run(
+                [sys.executable, str(SCRIPT), "inventory", "--roots", str(stage2)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(bad_inv.returncode, 0)
+            self.assertIn("checksum_manifest_sha256", bad_inv.stderr)
+            bad_pres = subprocess.run(
+                [sys.executable, str(PRESERVE_SCRIPT), "preserve-sealed", str(stage2), "--archive", str(root / "arch")],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(bad_pres.returncode, 0)
+            self.assertIn("checksum_manifest_sha256", bad_pres.stderr)
+
+    def test_durable_archive_preserves_readonly_stages_independently_of_target(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            try:
+                src_target = root / "target"
+                stage = src_target / "m12-linux-x64"
+                populate_desktop_stage(stage, "linux-x64", CANDIDATE, include_web=True, include_swift_linux=True)
+
+                diag = src_target / "m12-diag"
+                diag.mkdir(parents=True)
+                (diag / "validation.log").write_text("diag ok\n", encoding="utf-8")
+                diag_meta = {
+                    "classification": "failed-run diagnostics only",
+                    "validation_revision": CANDIDATE,
+                    "run_id": "123",
+                    "suite": "rust-ios",
+                    "logs": ["validation.log"],
+                }
+                (diag / "M12-DIAGNOSTICS.json").write_text(json.dumps(diag_meta, indent=2) + "\n", encoding="utf-8")
+                diag_sums = [
+                    f"{sha256((diag / n).read_bytes()).hexdigest()}  {n}\n"
+                    for n in ("M12-DIAGNOSTICS.json", "validation.log")
+                ]
+                (diag / "M12-DIAGNOSTIC-SHA256SUMS").write_text("".join(diag_sums), encoding="utf-8")
+
+                archive = root / "m12-evidence-archive"
+                subprocess.run(
+                    [sys.executable, str(PRESERVE_SCRIPT), "preserve-sealed", str(stage), "--archive", str(archive)],
+                    check=True, capture_output=True, text=True,
+                )
+                subprocess.run(
+                    [sys.executable, str(PRESERVE_SCRIPT), "preserve-diagnostics", str(diag), "--archive", str(archive)],
+                    check=True, capture_output=True, text=True,
+                )
+
+                # Refuses to overwrite existing durable archive entry.
+                dup = subprocess.run(
+                    [sys.executable, str(PRESERVE_SCRIPT), "preserve-sealed", str(stage), "--archive", str(archive)],
+                    check=False, capture_output=True, text=True,
+                )
+                self.assertNotEqual(dup.returncode, 0)
+                self.assertIn("Refusing to overwrite", dup.stderr)
+
+                # Refuses archiving diagnostics under sealed/.
+                bad_cls = subprocess.run(
+                    [sys.executable, str(PRESERVE_SCRIPT), "preserve-sealed", str(diag), "--archive", str(archive)],
+                    check=False, capture_output=True, text=True,
+                )
+                self.assertNotEqual(bad_cls.returncode, 0)
+
+                # Verify full durable archive integrity + read-only permissions.
+                ver = subprocess.run(
+                    [sys.executable, str(PRESERVE_SCRIPT), "verify", "--archive", str(archive)],
+                    check=True, capture_output=True, text=True,
+                )
+                self.assertIn("1 sealed stage(s), 1 diagnostic bundle(s)", ver.stdout)
+                archived_prov = archive / "sealed" / "m12-linux-x64" / "M12-PROVENANCE.json"
+                self.assertEqual(archived_prov.stat().st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH), 0)
+
+                # Delete source target/ completely and prove inventory still finds all 9 slices from durable archive.
+                shutil.rmtree(src_target)
+                inv = subprocess.run(
+                    [
+                        sys.executable, str(SCRIPT), "inventory",
+                        "--roots", str(archive / "sealed"), str(src_target), "--json",
+                    ],
+                    check=True, capture_output=True, text=True,
+                )
+                by_key = {(s["ecosystem"], s["slice"]): s for s in json.loads(inv.stdout)["slices"]}
+                for key in (
+                    ("cargo", "source"), ("dart", "linux-x64"), ("dart", "web"),
+                    ("javascript", "linux-x64"), ("javascript", "wasm"), ("python", "linux-x64"),
+                    ("swift", "linux-x64"), ("jvm", "linux-x64"), ("dotnet", "linux-x64"),
+                ):
+                    self.assertEqual(by_key[key]["status"], "SEALED_CANDIDATE", key)
+            finally:
+                # Restore write bits so TemporaryDirectory cleanup can remove read-only test fixtures.
+                for dirpath, _, filenames in os.walk(root):
+                    d = Path(dirpath)
+                    d.chmod(d.stat().st_mode | stat.S_IWUSR)
+                    for name in filenames:
+                        p = d / name
+                        if not p.is_symlink():
+                            p.chmod(p.stat().st_mode | stat.S_IWUSR)
 
 
 if __name__ == "__main__":

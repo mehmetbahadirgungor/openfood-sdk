@@ -20,6 +20,7 @@ import tarfile
 from zipfile import ZipFile
 
 DEFAULT_CANDIDATE = "889102a62f838f32af3b6c6c3d2f483ca69e2be6"
+DEFAULT_SEARCH_ROOTS = (Path("m12-evidence-archive/sealed"), Path("target"))
 SUPERSEDED_ANDROID_CANDIDATES = frozenset({
     "77a7600cec7d1f25d44202164699ccc48d418bbe",
 })
@@ -125,9 +126,13 @@ def load_sealed_stage(stage_dir: Path, verify_hashes: bool = True) -> SealedStag
         return None
 
     sums_bytes = sums_path.read_bytes()
-    manifest_digest = prov.get("checksum_manifest_sha256")
-    if isinstance(manifest_digest, str) and manifest_digest:
-        if sha256(sums_bytes).hexdigest() != manifest_digest:
+    actual_manifest_sha = sha256(sums_bytes).hexdigest()
+    has_manifest_digest = "checksum_manifest_sha256" in prov
+    if has_manifest_digest:
+        manifest_digest = prov["checksum_manifest_sha256"]
+        if not isinstance(manifest_digest, str) or not manifest_digest:
+            raise ValueError(f"{prov_path}: invalid empty or non-string checksum_manifest_sha256")
+        if actual_manifest_sha != manifest_digest:
             raise ValueError(f"{prov_path}: checksum_manifest_sha256 mismatch for {sums_path.name}")
 
     stage_root = stage_dir.resolve()
@@ -155,6 +160,8 @@ def load_sealed_stage(stage_dir: Path, verify_hashes: bool = True) -> SealedStag
 
     if not checksums:
         raise ValueError(f"{sums_path}: empty checksum manifest")
+    if not has_manifest_digest and "M12-PROVENANCE.json" not in checksums:
+        raise ValueError(f"{prov_path}: provenance is not bound to {sums_path.name}")
 
     toolchains = tuple(str(t) for t in prov.get("toolchains", ()))
     return SealedStage(
@@ -595,7 +602,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     inv = sub.add_parser("inventory", help="Inventory sealed stages across all 7 ecosystems")
-    inv.add_argument("--roots", nargs="+", type=Path, default=[Path("target")])
+    inv.add_argument("--roots", nargs="+", type=Path, default=list(DEFAULT_SEARCH_ROOTS))
     inv.add_argument("--candidate", default=DEFAULT_CANDIDATE)
     inv.add_argument("--prior-equivalent", default=None)
     inv.add_argument("--json", action="store_true", dest="as_json")
@@ -603,7 +610,7 @@ def main() -> int:
     inv.add_argument("--skip-hash-check", action="store_true")
 
     stg = sub.add_parser("stage-natives", help="Stage verified multi-architecture native merge trees")
-    stg.add_argument("--roots", nargs="+", type=Path, default=[Path("target")])
+    stg.add_argument("--roots", nargs="+", type=Path, default=list(DEFAULT_SEARCH_ROOTS))
     stg.add_argument("--candidate", default=DEFAULT_CANDIDATE)
     stg.add_argument("--prior-equivalent", default=None)
     stg.add_argument("--allow-prior-equivalent", action="store_true")
