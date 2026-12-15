@@ -368,7 +368,7 @@ jobs:
           fi
           mkdir -p "$base"
           central=https://repo.maven.apache.org/maven2
-          curl --proto '=https' --tlsv1.2 -fsSL \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-delay 5 --retry-all-errors -fsSL \
             https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip \
             -o "$base/kotlin.zip"
           python scripts/test/m12-zip.py extract \
@@ -376,15 +376,15 @@ jobs:
             "$([[ ${RUNNER_OS:-} == Windows ]] && cygpath -am -- "$base" || printf '%s' "$base")"
           chmod +x "$base/kotlinc/bin/"* 2>/dev/null || true
           rm -f "$base/kotlin.zip"
-          curl --proto '=https' --tlsv1.2 -fsSL \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-delay 5 --retry-all-errors -fsSL \
             "$central/org/apache/maven/apache-maven/3.9.12/apache-maven-3.9.12-bin.tar.gz" \
             -o "$base/maven.tar.gz"
           tar -xzf "$base/maven.tar.gz" -C "$base"
           rm -f "$base/maven.tar.gz"
-          curl --proto '=https' --tlsv1.2 -fsSL "$central/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar" -o "$base/jna-5.17.0.jar"
-          curl --proto '=https' --tlsv1.2 -fsSL "$central/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar" -o "$base/kotlinx-coroutines-core-jvm-1.8.0.jar"
-          curl --proto '=https' --tlsv1.2 -fsSL "$central/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar" -o "$base/kotlinx-serialization-json-jvm-1.9.0.jar"
-          curl --proto '=https' --tlsv1.2 -fsSL "$central/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar" -o "$base/kotlinx-serialization-core-jvm-1.9.0.jar"
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-delay 5 --retry-all-errors -fsSL "$central/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar" -o "$base/jna-5.17.0.jar"
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-delay 5 --retry-all-errors -fsSL "$central/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar" -o "$base/kotlinx-coroutines-core-jvm-1.8.0.jar"
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-delay 5 --retry-all-errors -fsSL "$central/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar" -o "$base/kotlinx-serialization-json-jvm-1.9.0.jar"
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-delay 5 --retry-all-errors -fsSL "$central/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar" -o "$base/kotlinx-serialization-core-jvm-1.9.0.jar"
           if [[ ${RUNNER_OS:-} == Windows ]]; then
             cygpath -w -- "$base/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
             printf 'JAVA_HOME=%s\n' "$(cygpath -w -- "$JAVA_HOME")" >> "$GITHUB_ENV"
@@ -418,6 +418,9 @@ jobs:
           for p in "${path_parts[@]}"; do
             pl=$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')
             if [[ $pl == *".cargo"* || $pl == *"rust"* ]]; then
+              continue
+            fi
+            if [[ $p != /usr/bin && $p != /bin && ( -x "$p/cargo" || -x "$p/rustc" || -x "$p/rustup" ) ]]; then
               continue
             fi
             clean_parts+=("$p")
