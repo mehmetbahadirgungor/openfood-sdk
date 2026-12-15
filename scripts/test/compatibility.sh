@@ -70,15 +70,17 @@ mkdir -p "$work/tls"
 host_python=$(resolve_tool "${HOST_PYTHON:-python3}")
 "$host_python" "$root/tests/compatibility/server.py" "$work/tls" > "$work/server.log" 2>&1 &
 server_pid=$!
-for _ in {1..100}; do
+for _ in {1..600}; do
     if [[ -s "$work/tls/port" && -s "$work/tls/cert.der" ]]; then break; fi
     if ! kill -0 "$server_pid" 2>/dev/null; then
+        printf 'Compatibility HTTPS fixture server (pid=%s) exited before ready.\n' "$server_pid" >&2
         cat "$work/server.log" >&2
         exit 1
     fi
-    sleep 0.05
+    sleep 0.1
 done
-if [[ ! -s "$work/tls/port" ]]; then
+if [[ ! -s "$work/tls/port" || ! -s "$work/tls/cert.der" ]]; then
+    printf 'Timed out waiting for compatibility HTTPS fixture server (pid=%s).\n' "$server_pid" >&2
     cat "$work/server.log" >&2
     exit 1
 fi

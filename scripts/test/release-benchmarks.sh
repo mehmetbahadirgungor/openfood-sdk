@@ -115,10 +115,20 @@ echo "=== 3. Rust multi-thread core + controlled loopback HTTPS E2E ==="
 mkdir -p "$work/tls"
 "$PYTHON" "$root/tests/compatibility/server.py" "$work/tls" > "$work/server.log" 2>&1 &
 server_pid=$!
-for _ in {1..100}; do
+for _ in {1..600}; do
     if [[ -s "$work/tls/port" && -s "$work/tls/cert.der" ]]; then break; fi
-    sleep 0.05
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+        printf 'Benchmark HTTPS fixture server (pid=%s) exited before ready.\n' "$server_pid" >&2
+        cat "$work/server.log" >&2
+        exit 1
+    fi
+    sleep 0.1
 done
+if [[ ! -s "$work/tls/port" || ! -s "$work/tls/cert.der" ]]; then
+    printf 'Timed out waiting for benchmark HTTPS fixture server (pid=%s).\n' "$server_pid" >&2
+    cat "$work/server.log" >&2
+    exit 1
+fi
 CARGO_TARGET_DIR="$target/bench-tls" \
 OPENFOOD_BENCH_HTTPS_BASE="https://127.0.0.1:$(cat "$work/tls/port")" \
 OPENFOOD_INTERNAL_TEST_CA_DER=$(openfood_native_path "$work/tls/cert.der") \
