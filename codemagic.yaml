@@ -12,6 +12,8 @@ workflows:
     artifacts:
       - target/m12-evidence/m12-apple-desktop-*.tar.gz
       - target/m12-evidence/m12-apple-desktop-*.tar.gz.sha256
+      - target/m12-diagnostics/m12-diagnostics-desktop-*.tar.gz
+      - target/m12-diagnostics/m12-diagnostics-desktop-*.tar.gz.sha256
 
   m12-ios-simulator:
     name: M12 Flutter iOS ARM64 simulator
@@ -26,6 +28,8 @@ workflows:
     artifacts:
       - target/m12-evidence/m12-apple-simulator-*.tar.gz
       - target/m12-evidence/m12-apple-simulator-*.tar.gz.sha256
+      - target/m12-diagnostics/m12-diagnostics-simulator-*.tar.gz
+      - target/m12-diagnostics/m12-diagnostics-simulator-*.tar.gz.sha256
 
   m12-safari:
     name: M12 desktop Safari installed Web SDKs

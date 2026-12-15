@@ -28,10 +28,13 @@ def collect(source, destination):
         "desktop-continuation/toolchains.txt",
         "desktop-continuation/validation.log",
         "desktop-continuation/platform-benchmark.txt",
+        "simulator/toolchains.txt",
+        "simulator/validation.log",
+        "simulator/flutter-ios-simulator-result.txt",
         "linux-arm64-dotnet/phase-timings.tsv",
         "linux-arm64-swift/phase-timings.tsv",
     ]
-    for prefix in ("native", "desktop", "desktop-continuation", "linux-arm64-dotnet", "linux-arm64-swift"):
+    for prefix in ("native", "desktop", "desktop-continuation", "simulator", "linux-arm64-dotnet", "linux-arm64-swift"):
         files.extend(f"{prefix}/logs/{phase}.txt" for phase in PHASES)
     retained = []
     seen = set()
@@ -43,7 +46,7 @@ def collect(source, destination):
             stream.seek(max(0, path.stat().st_size - LOG_LIMIT))
             payload = stream.read(LOG_LIMIT)
         relative = name
-        for prefix in ("native/", "desktop-continuation/", "desktop/", "linux-arm64-dotnet/", "linux-arm64-swift/"):
+        for prefix in ("native/", "desktop-continuation/", "desktop/", "simulator/", "linux-arm64-dotnet/", "linux-arm64-swift/"):
             if relative.startswith(prefix):
                 relative = relative.removeprefix(prefix)
                 break
@@ -57,8 +60,8 @@ def collect(source, destination):
     metadata = destination / "M12-DIAGNOSTICS.json"
     metadata.write_text(json.dumps({
         "classification": "failed-run diagnostics only",
-        "validation_revision": os.environ.get("GITHUB_SHA"),
-        "run_id": os.environ.get("GITHUB_RUN_ID"),
+        "validation_revision": os.environ.get("GITHUB_SHA") or os.environ.get("CM_COMMIT"),
+        "run_id": os.environ.get("GITHUB_RUN_ID") or os.environ.get("CM_BUILD_ID"),
         "suite": os.environ.get("SUITE"),
         "log_tail_limit_bytes": LOG_LIMIT,
         "logs": [path.name for path in retained],

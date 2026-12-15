@@ -11,7 +11,7 @@ on:
         required: true
         # Registered main-branch choices reused on implementation/mvp:
         # - flutter-ios: targeted Linux ARM64 Swift 6.0.3 batch (max USD 0.130; previously used for passed .NET 10.0.405 run 49298769732)
-        # - rust-ios: bounded Intel macOS continuation batch (max USD 2.852)
+        # - rust-ios: post-reset Intel macOS continuation batch (60m job cap, max USD 3.782; decoupled seal & upload)
         options: [select-one, dart, windows-jvm, windows-arm, swift, flutter-ios, rust-ios]
         default: select-one
 
@@ -158,13 +158,22 @@ jobs:
           python-version: '3.10'
           architecture: x64
       - name: Validate native Intel packages and SwiftPM consumers
-        timeout-minutes: 80
+        timeout-minutes: 78
         shell: bash
         env:
           OPENFOOD_APPLE_SWIFT_IOS: '0'
-        run: bash scripts/test/m12-apple-runner.sh desktop
-      - name: Retain the verified private evidence briefly
+        run: bash scripts/test/m12-apple-runner.sh desktop --stage-only
+      - name: Verify packages and seal provenance
+        id: seal
+        if: ${{ !cancelled() && (success() || hashFiles('target/m12-evidence/desktop/.m12-validation-complete') != '') }}
         timeout-minutes: 4
+        shell: bash
+        env:
+          OPENFOOD_APPLE_SWIFT_IOS: '0'
+        run: bash scripts/test/m12-apple-finalize.sh target/m12-evidence/desktop
+      - name: Retain the verified private evidence briefly
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        timeout-minutes: 5
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: m12-macos-intel-${{ github.sha }}
@@ -172,14 +181,14 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Stage bounded failure diagnostics
-        if: ${{ failure() && !cancelled() }}
+        if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
         timeout-minutes: 1
         shell: bash
         env:
           SUITE: ${{ inputs.suite }}
         run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
       - name: Retain private failure diagnostics briefly
-        if: ${{ failure() && !cancelled() }}
+        if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
         timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -245,11 +254,12 @@ jobs:
           if-no-files-found: ignore
 
   intel-macos-continuation:
-    # Option B bounded Intel macOS continuation batch using registered main-branch `rust-ios` choice.
-    # 45-minute timeout + 1-minute cleanup ceiling = 46 min * USD 0.062 = USD 2.852 max included compute.
+    # Post-reset Option B Intel macOS continuation batch using registered main-branch `rust-ios` choice.
+    # 60-minute timeout + 1-minute cleanup ceiling = 61 min * USD 0.062 = USD 3.782 max included compute
+    # (expected ~35-37m / ~USD 2.23-2.29 after bindgen reuse; decoupled seal + upload protect verified stages).
     if: ${{ github.ref == 'refs/heads/implementation/mvp' && inputs.suite == 'rust-ios' }}
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -270,12 +280,19 @@ jobs:
         with:
           python-version: '3.10'
           architecture: x64
-      - name: Run bounded Intel macOS 7-SDK compatibility, benchmarks, integrity and provenance
-        timeout-minutes: 40
+      - name: Run bounded Intel macOS 7-SDK compatibility, benchmarks and package integrity
+        timeout-minutes: 48
         shell: bash
-        run: bash scripts/test/m12-apple-runner.sh desktop-continuation
-      - name: Retain the verified private evidence briefly
+        run: bash scripts/test/m12-apple-runner.sh desktop-continuation --stage-only
+      - name: Verify packages and seal provenance
+        id: seal
+        if: ${{ !cancelled() && (success() || hashFiles('target/m12-evidence/desktop-continuation/.m12-validation-complete') != '') }}
         timeout-minutes: 4
+        shell: bash
+        run: bash scripts/test/m12-apple-finalize.sh target/m12-evidence/desktop-continuation
+      - name: Retain the verified private evidence briefly
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        timeout-minutes: 5
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: m12-macos-intel-continuation-${{ github.sha }}
@@ -283,14 +300,14 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Stage bounded failure diagnostics
-        if: ${{ failure() && !cancelled() }}
+        if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
         timeout-minutes: 1
         shell: bash
         env:
           SUITE: ${{ inputs.suite }}
         run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
       - name: Retain private failure diagnostics briefly
-        if: ${{ failure() && !cancelled() }}
+        if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
         timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

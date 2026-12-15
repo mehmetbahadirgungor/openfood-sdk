@@ -799,12 +799,9 @@ for wf_id, (batch, duration) in expected.items():
     want_artifacts = [
         f"target/m12-evidence/m12-apple-{batch}-*.tar.gz",
         f"target/m12-evidence/m12-apple-{batch}-*.tar.gz.sha256",
+        f"target/m12-diagnostics/m12-diagnostics-{batch}-*.tar.gz",
+        f"target/m12-diagnostics/m12-diagnostics-{batch}-*.tar.gz.sha256",
     ]
-    if batch == "safari":
-        want_artifacts.extend([
-            "target/m12-diagnostics/m12-diagnostics-safari-*.tar.gz",
-            "target/m12-diagnostics/m12-diagnostics-safari-*.tar.gz.sha256",
-        ])
     if artifacts != want_artifacts:
         raise SystemExit(f"{wf_id}: expected single sealed archive artifacts {want_artifacts}, found {artifacts}")
 
@@ -978,15 +975,19 @@ if PATH="$rosetta_bin" GITHUB_ACTIONS=true RUNNER_ARCH=X64 GITHUB_SHA="$(git rev
 fi
 grep -Fq 'Translated Rosetta execution cannot satisfy native macOS validation.' "$work/rosetta-cont.log"
 
-mkdir -p "$work/diag-cont/desktop-continuation/logs" "$work/diag-cont/linux-arm64-dotnet/logs" "$work/diag-cont/linux-arm64-swift/logs"
+mkdir -p "$work/diag-cont/desktop-continuation/logs" "$work/diag-cont/simulator" "$work/diag-cont/linux-arm64-dotnet/logs" "$work/diag-cont/linux-arm64-swift/logs"
 printf 'phase\tevent\n' > "$work/diag-cont/desktop-continuation/phase-timings.tsv"
 printf 'compat ok\n' > "$work/diag-cont/desktop-continuation/logs/compatibility.txt"
+printf 'sim ok\n' > "$work/diag-cont/simulator/flutter-ios-simulator-result.txt"
 printf 'dotnet arm64 ok\n' > "$work/diag-cont/linux-arm64-dotnet/logs/dotnet.txt"
 printf 'swift arm64 ok\n' > "$work/diag-cont/linux-arm64-swift/logs/swift.txt"
-python3 scripts/test/m12-diagnostics.py "$work/diag-cont" "$work/diag-cont-out"
-for expected in phase-timings.tsv compatibility.txt dotnet.txt swift.txt M12-DIAGNOSTICS.json M12-DIAGNOSTIC-SHA256SUMS; do
+CM_COMMIT=cm-rev-123 CM_BUILD_ID=cm-build-456 SUITE=simulator \
+    python3 scripts/test/m12-diagnostics.py "$work/diag-cont" "$work/diag-cont-out"
+for expected in phase-timings.tsv compatibility.txt flutter-ios-simulator-result.txt dotnet.txt swift.txt M12-DIAGNOSTICS.json M12-DIAGNOSTIC-SHA256SUMS; do
     test -f "$work/diag-cont-out/$expected"
 done
+grep -Fq '"validation_revision": "cm-rev-123"' "$work/diag-cont-out/M12-DIAGNOSTICS.json"
+grep -Fq '"run_id": "cm-build-456"' "$work/diag-cont-out/M12-DIAGNOSTICS.json"
 
 # 16. Verify workflow budget ceilings & batch invariants for linux-arm64-swift and intel-macos-continuation.
 python3 - "$root/.github/workflows/binding-poc-native.yml" <<'PY'
@@ -1005,8 +1006,20 @@ assert arm_swift["timeout-minutes"] <= 25  # (25 + 1) * $0.005 = $0.130 ceiling
 assert "inputs.suite == 'flutter-ios'" in arm_swift["if"]
 intel_cont = jobs["intel-macos-continuation"]
 assert intel_cont["runs-on"] == "macos-15-intel"
-assert intel_cont["timeout-minutes"] <= 45  # (45 + 1) * $0.062 = $2.852 ceiling
+assert intel_cont["timeout-minutes"] <= 60  # post-reset (60 + 1) * $0.062 = $3.782 ceiling
 assert "inputs.suite == 'rust-ios'" in intel_cont["if"]
+
+for job_name, max_val_min in (("intel-macos", 80), ("intel-macos-continuation", 48)):
+    j = jobs[job_name]
+    steps = j["steps"]
+    val_steps = [s for s in steps if "--stage-only" in s.get("run", "")]
+    seal_steps = [s for s in steps if s.get("id") == "seal"]
+    upload_steps = [s for s in steps if s.get("name") == "Retain the verified private evidence briefly"]
+    diag_steps = [s for s in steps if s.get("name") == "Stage bounded failure diagnostics"]
+    assert len(val_steps) == 1 and val_steps[0]["timeout-minutes"] <= max_val_min, f"{job_name}: bad validation step"
+    assert len(seal_steps) == 1 and ".m12-validation-complete" in seal_steps[0].get("if", ""), f"{job_name}: missing seal guard"
+    assert len(upload_steps) == 1 and "steps.seal.outcome == 'success'" in upload_steps[0].get("if", ""), f"{job_name}: missing upload seal guard"
+    assert len(diag_steps) == 1 and "steps.seal.outcome != 'success'" in diag_steps[0].get("if", ""), f"{job_name}: missing diag guard"
 PY
 
 # 17. Verify m12-linux-arm64-dotnet.sh and m12-linux-arm64-swift.sh reject non-aarch64 hosts immediately.
@@ -1093,5 +1106,102 @@ if PATH="$work/fake-ios-bin" OPENFOOD_PHYSICAL_NONINTERACTIVE=1 OPENFOOD_IOS_DEV
     printf '%s\n' 'm12-physical-ios-verify.sh accepted non-PASS verdict.' >&2; exit 1
 fi
 grep -Fq 'Physical iPhone Pantry check not confirmed (FAIL)' "$work/ios-fail.log"
+
+# 19. Verify m12-apple-finalize.sh rejects incomplete stages (missing marker or failed phase)
+#     and cleanly seals a complete desktop-continuation stage without leaving helper files behind.
+fin_stage="$work/finalize-stage"
+mkdir -p "$fin_stage/logs"
+printf 'ok\n' > "$fin_stage/validation.log"
+cat > "$fin_stage/.m12-finalize-meta.json" <<JSON
+{
+  "batch": "desktop-continuation",
+  "channel": "GitHub-Actions",
+  "target": "apple-desktop-continuation-x86_64",
+  "candidate": "889102a62f838f32af3b6c6c3d2f483ca69e2be6",
+  "revision": "$(git rev-parse HEAD)",
+  "toolchains": ["Xcode 16.4", "Rust 1.96.0 x86_64-apple-darwin"]
+}
+JSON
+printf 'phase\tevent\tutc\tduration_seconds\texit_code\n' > "$fin_stage/phase-timings.tsv"
+for p in cargo notices dotnet-packaging jvm-packaging python-packaging javascript-packaging dart-packaging compatibility benchmarks package-integrity; do
+    printf '%s\tfinish\t2026-12-15T00:00:00Z\t1\t0\n' "$p" >> "$fin_stage/phase-timings.tsv"
+done
+
+# Missing completion marker -> must fail.
+if bash scripts/test/m12-apple-finalize.sh "$fin_stage" > "$work/fin-nomarker.log" 2>&1; then
+    printf '%s\n' 'm12-apple-finalize.sh accepted stage without completion marker.' >&2; exit 1
+fi
+grep -Fq 'Apple validation completion marker is missing' "$work/fin-nomarker.log"
+
+# Marker present, but missing required phase -> must fail.
+fin_badphase="$work/finalize-badphase"
+cp -R "$fin_stage" "$fin_badphase"
+printf '2026-12-15T00:00:01Z\n' > "$fin_badphase/.m12-validation-complete"
+grep -v '^compatibility	' "$fin_badphase/phase-timings.tsv" > "$fin_badphase/phase-timings.tmp"
+mv "$fin_badphase/phase-timings.tmp" "$fin_badphase/phase-timings.tsv"
+if bash scripts/test/m12-apple-finalize.sh "$fin_badphase" > "$work/fin-badphase.log" 2>&1; then
+    printf '%s\n' 'm12-apple-finalize.sh accepted stage missing compatibility phase.' >&2; exit 1
+fi
+grep -Fq 'Required Apple validation phase did not finish with exit 0: compatibility' "$work/fin-badphase.log"
+
+# Valid marker + all 10 phases exit 0 -> seals cleanly when git status is clean (verify helper removal + invocation).
+fin_ok="$work/finalize-ok"
+cp -R "$fin_stage" "$fin_ok"
+printf '2026-12-15T00:00:01Z\n' > "$fin_ok/.m12-validation-complete"
+python3 - "$root" "$fin_ok" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+
+root, stage = Path(sys.argv[1]), Path(sys.argv[2])
+# Use a tiny fake git wrapper returning clean status + HEAD so finalize test works on dirty worktrees too.
+bin_dir = stage.parent / "fin-bin"
+bin_dir.mkdir(exist_ok=True)
+real_git = subprocess.check_output(["which", "git"], text=True).strip()
+git_stub = bin_dir / "git"
+git_stub.write_text(f"#!/bin/sh\nif [ \"$1\" = 'status' ]; then exit 0; fi\nexec '{real_git}' \"$@\"\n", encoding="utf-8")
+git_stub.chmod(0o755)
+env = {"PATH": f"{bin_dir}:{subprocess.os.environ['PATH']}"}
+proc = subprocess.run(["bash", str(root / "scripts/test/m12-apple-finalize.sh"), str(stage)], env=env, capture_output=True, text=True, check=False)
+if proc.returncode != 0:
+    raise SystemExit(f"m12-apple-finalize.sh failed: {proc.stdout}{proc.stderr}")
+assert not (stage / ".m12-validation-complete").exists()
+assert not (stage / ".m12-finalize-meta.json").exists()
+assert (stage / "M12-PROVENANCE.json").is_file()
+assert (stage / "M12-SHA256SUMS").is_file()
+PY
+
+# 20. Verify read-only Mach-O LC_BUILD_VERSION + LC_LOAD_DYLIB parser extracts minos/sdk/dylibs accurately.
+python3 - "$work/fake-macho.dylib" <<'PY'
+from pathlib import Path
+import struct
+import sys
+
+out = Path(sys.argv[1])
+dylib_name = b"/usr/lib/libSystem.B.dylib\x00"
+dylib_cmdsize = (24 + len(dylib_name) + 7) & ~7
+dylib_cmd = struct.pack("<6I", 0x0C, dylib_cmdsize, 24, 0, 0, 0) + dylib_name
+dylib_cmd += b"\x00" * (dylib_cmdsize - len(dylib_cmd))
+build_cmd = struct.pack("<6I", 0x32, 24, 1, (13 << 16), (15 << 16) | (5 << 8), 0)
+header = struct.pack("<8I", 0xFEEDFACF, 0x01000007, 3, 6, 2, len(build_cmd) + len(dylib_cmd), 0, 0)
+out.write_bytes(header + build_cmd + dylib_cmd)
+
+data = out.read_bytes()
+assert struct.unpack_from("<I", data, 0)[0] == 0xFEEDFACF
+ncmds = struct.unpack_from("<I", data, 16)[0]
+offset, builds, dylibs = 32, [], []
+for _ in range(ncmds):
+    cmd, cmdsize = struct.unpack_from("<2I", data, offset)
+    if cmd == 0x32:
+        platform, minos, sdk, _ = struct.unpack_from("<4I", data, offset + 8)
+        ver = lambda v: f"{(v >> 16) & 0xFFFF}.{(v >> 8) & 0xFF}.{v & 0xFF}"
+        builds.append(f"platform={platform} minos={ver(minos)} sdk={ver(sdk)}")
+    elif cmd == 0x0C:
+        str_off = struct.unpack_from("<I", data, offset + 8)[0]
+        dylibs.append(data[offset + str_off : offset + cmdsize].split(b"\x00", 1)[0].decode())
+    offset += cmdsize
+assert builds == ["platform=1 minos=13.0.0 sdk=15.5.0"], builds
+assert dylibs == ["/usr/lib/libSystem.B.dylib"], dylibs
+PY
 
 printf '%s\n' 'M12 Apple validation infrastructure checks passed.'

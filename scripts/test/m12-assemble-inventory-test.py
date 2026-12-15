@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Regression tests for scripts/package/m12-assemble-inventory.py."""
+
+from __future__ import annotations
+
+from hashlib import sha256
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "package" / "m12-assemble-inventory.py"
+CANDIDATE = "889102a62f838f32af3b6c6c3d2f483ca69e2be6"
+PRIOR = "77a7600cec7d1f25d44202164699ccc48d418bbe"
+
+
+def write_tar(path: Path, entries: dict[str, bytes]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(path, "w:gz") as tf:
+        for name, data in entries.items():
+            info = tarfile.TarInfo(name=name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+
+
+def write_zip(path: Path, entries: dict[str, bytes]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(path, "w") as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+
+
+def seal_stage(stage: Path, candidate: str, target: str, toolchains: list[str]) -> None:
+    files = sorted(
+        p for p in stage.rglob("*")
+        if p.is_file() and p.name not in ("M12-PROVENANCE.json", "M12-SHA256SUMS")
+    )
+    prov = {
+        "schema": 1,
+        "candidate": candidate,
+        "validation_revision": candidate,
+        "channel": "Test",
+        "target": target,
+        "toolchains": toolchains,
+    }
+    (stage / "M12-PROVENANCE.json").write_text(json.dumps(prov, indent=2) + "\n", encoding="utf-8")
+    all_files = sorted([*files, stage / "M12-PROVENANCE.json"])
+    sums = [
+        f"{sha256(p.read_bytes()).hexdigest()}  {p.relative_to(stage).as_posix()}\n"
+        for p in all_files
+    ]
+    (stage / "M12-SHA256SUMS").write_text("".join(sums), encoding="utf-8")
+
+
+def populate_desktop_stage(stage: Path, plat: str, candidate: str, *, include_web: bool = False, include_swift_linux: bool = False, include_apple_xcfw: bool = False) -> None:
+    dart_map = {
+        "linux-x64": ("linux_x64", "lib", "so"),
+        "linux-arm64": ("linux_arm64", "lib", "so"),
+        "win-x64": ("windows_x64", "", "dll"),
+        "win-arm64": ("windows_arm64", "", "dll"),
+        "osx-x64": ("macos_x64", "lib", "dylib"),
+        "osx-arm64": ("macos_arm64", "lib", "dylib"),
+    }
+    js_map = {
+        "linux-x64": ("linux-x64", "lib", "so"),
+        "linux-arm64": ("linux-arm64", "lib", "so"),
+        "win-x64": ("win32-x64", "", "dll"),
+        "win-arm64": ("win32-arm64", "", "dll"),
+        "osx-x64": ("darwin-x64", "lib", "dylib"),
+        "osx-arm64": ("darwin-arm64", "lib", "dylib"),
+    }
+    jvm_map = {
+        "linux-x64": ("linux-x86-64", "lib", "so"),
+        "linux-arm64": ("linux-aarch64", "lib", "so"),
+        "win-x64": ("win32-x86-64", "", "dll"),
+        "win-arm64": ("win32-aarch64", "", "dll"),
+        "osx-x64": ("darwin-x86-64", "lib", "dylib"),
+        "osx-arm64": ("darwin-aarch64", "lib", "dylib"),
+    }
+    py_map = {
+        "linux-x64": ("cp310-cp310", "manylinux_2_34_x86_64"),
+        "linux-arm64": ("cp310-cp310", "manylinux_2_34_aarch64"),
+        "win-x64": ("cp310-cp310", "win_amd64"),
+        "win-arm64": ("cp311-cp311", "win_arm64"),
+        "osx-x64": ("cp310-cp310", "macosx_13_0_x86_64"),
+        "osx-arm64": ("cp310-cp310", "macosx_13_0_arm64"),
+    }
+    for crate in ("openfood", "openfood-core", "openfood-provider", "openfood-types", "openfood-off", "openfood-usda"):
+        write_tar(stage / "packages" / "cargo" / f"{crate}-0.1.0.crate", {f"{crate}-0.1.0/Cargo.toml": b"ok"})
+
+    d_abi, pfx, sfx = dart_map[plat]
+    for pkg, stem in (("openfood", "openfood_dart_bridge"), ("openfood_off", "openfood_off_native"), ("openfood_usda", "openfood_usda_native")):
+        entries = {f"./lib/src/native/{d_abi}/{pfx}{stem}.{sfx}": f"dart-{plat}-{pkg}".encode()}
+        if include_web:
+            entries[f"./web/{stem}.wasm"] = b"wasm"
+        write_tar(stage / "packages" / "dart" / f"{pkg}-0.1.0.tar.gz", entries)
+
+    j_plat, pfx, sfx = js_map[plat]
+    for pkg, lib in (("openfood", "openfood.node"), ("openfood-off", f"{pfx}openfood_off_native.{sfx}"), ("openfood-usda", f"{pfx}openfood_usda_native.{sfx}")):
+        write_tar(
+            stage / "packages" / "javascript" / f"{pkg}-0.1.0.tgz",
+            {f"package/native/{j_plat}/{lib}": f"js-{plat}-{pkg}".encode(), f"package/wasm/{pkg}.wasm": b"wasm"},
+        )
+
+    py_abi, py_plat = py_map[plat]
+    write_zip(stage / "packages" / "python" / f"openfood-0.1.0-{py_abi}-{py_plat}.whl", {"openfood/__init__.py": b""})
+    write_zip(stage / "packages" / "python" / f"openfood_off-0.1.0-py3-none-{py_plat}.whl", {"openfood_off/__init__.py": b""})
+    write_zip(stage / "packages" / "python" / f"openfood_usda-0.1.0-py3-none-{py_plat}.whl", {"openfood_usda/__init__.py": b""})
+
+    jna, pfx, sfx = jvm_map[plat]
+    for pkg, stem in (("openfood-jvm", "openfood_uniffi"), ("openfood-off-jvm", "openfood_off_native"), ("openfood-usda-jvm", "openfood_usda_native")):
+        write_zip(stage / "packages" / "jvm" / f"{pkg}-0.1.0.jar", {f"{jna}/{pfx}{stem}.{sfx}": f"jvm-{plat}-{pkg}".encode()})
+
+    _, pfx, sfx = dart_map[plat]
+    for pkg, stem in (("OpenFood", "openfood_csharp"), ("OpenFood.Off", "openfood_off_native"), ("OpenFood.Usda", "openfood_usda_native")):
+        write_zip(stage / "packages" / "dotnet" / f"{pkg}.0.1.0.nupkg", {f"runtimes/{plat}/native/{pfx}{stem}.{sfx}": f"dn-{plat}-{pkg}".encode()})
+
+    if include_swift_linux:
+        for pkg in ("openfood", "openfood-off", "openfood-usda"):
+            write_tar(stage / "packages" / "swift" / f"{pkg}-swift-0.1.0.tar.gz", {f"{pkg}/Native/lib/pkgconfig/{pkg}.pc": b"Version: 0.1.0\n"})
+    if include_apple_xcfw:
+        for pkg in ("openfood", "openfood-off", "openfood-usda"):
+            write_tar(stage / "packages" / "swift" / f"{pkg}-swift-0.1.0.tar.gz", {f"{pkg}/Native/Mod.xcframework/Info.plist": b"<plist/>"})
+
+    seal_stage(stage, candidate, plat, [f"dotnet 10.0.405 {plat}"])
+
+
+class AssembleInventoryTests(unittest.TestCase):
+    def test_ignores_unsealed_and_rejects_superseded_android_77a7600(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # Unsealed legacy directory should be ignored completely.
+            write_tar(root / "legacy" / "packages" / "cargo" / "openfood-0.1.0.crate", {"a": b"b"})
+            # Superseded Android 77a7600 stage must be rejected even with --prior-equivalent.
+            bad_android = root / "android-77a7600"
+            for p in ("openfood", "openfood-off", "openfood-usda"):
+                write_zip(
+                    bad_android / "aar" / f"{p}-android-0.1.0.aar",
+                    {"jni/arm64-v8a/libx.so": b"a", "jni/x86_64/libx.so": b"b"},
+                )
+            (bad_android / "consumers").mkdir(parents=True, exist_ok=True)
+            (bad_android / "consumers" / "openfood-pantry-android-arm64.apk").write_bytes(b"apk")
+            seal_stage(bad_android, PRIOR, "android-arm64-x64", ["NDK 28"])
+
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "inventory", "--roots", str(root), "--prior-equivalent", PRIOR, "--json"],
+                capture_output=True, text=True, check=True,
+            )
+            data = json.loads(proc.stdout)
+            by_key = {(s["ecosystem"], s["slice"]): s for s in data["slices"]}
+            self.assertEqual(by_key[("android", "aar-arm64-x86_64")]["status"], "MISSING")
+            self.assertEqual(by_key[("dart", "android-flutter-arm64")]["status"], "MISSING")
+
+    def test_strict_staging_blocks_missing_slice_and_succeeds_when_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            stages_dir = root / "stages"
+            for plat in ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-arm64"):
+                populate_desktop_stage(
+                    stages_dir / plat,
+                    plat,
+                    CANDIDATE,
+                    include_web=(plat == "linux-x64"),
+                    include_swift_linux=(plat in ("linux-x64", "linux-arm64")),
+                    include_apple_xcfw=(plat == "osx-arm64"),
+                )
+            # Android 889102a + iOS simulator 889102a
+            and_stage = stages_dir / "android"
+            for p in ("openfood", "openfood-off", "openfood-usda"):
+                write_zip(and_stage / "aar" / f"{p}-android-0.1.0.aar", {"jni/arm64-v8a/libx.so": b"a", "jni/x86_64/libx.so": b"b"})
+            (and_stage / "consumers").mkdir(parents=True, exist_ok=True)
+            (and_stage / "consumers" / "openfood-pantry-android-arm64.apk").write_bytes(b"apk")
+            seal_stage(and_stage, CANDIDATE, "android-arm64-x64", ["NDK 28"])
+
+            ios_stage = stages_dir / "ios-sim"
+            write_tar(ios_stage / "openfood-pantry-ios-simulator.app.tar.gz", {"Runner.app/Runner": b"bin"})
+            seal_stage(ios_stage, CANDIDATE, "apple-simulator-arm64", ["Xcode 26.6"])
+
+            # Missing osx-x64 -> must refuse staging!
+            out_fail = root / "out-fail"
+            fail = subprocess.run(
+                [sys.executable, str(SCRIPT), "stage-natives", "--roots", str(stages_dir), "--output", str(out_fail)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(fail.returncode, 0)
+            self.assertIn("dart/osx-x64: MISSING", fail.stderr)
+            self.assertIn("dotnet/osx-x64: MISSING", fail.stderr)
+
+            # Add osx-x64 -> full assembly staging must succeed!
+            populate_desktop_stage(stages_dir / "osx-x64", "osx-x64", CANDIDATE)
+            out_ok = root / "out-ok"
+            ok = subprocess.run(
+                [sys.executable, str(SCRIPT), "stage-natives", "--roots", str(stages_dir), "--output", str(out_ok)],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertIn("Staged", ok.stdout)
+            prov = json.loads((out_ok / "ASSEMBLY-PROVENANCE.json").read_text(encoding="utf-8"))
+            self.assertEqual(prov["target_candidate"], CANDIDATE)
+            self.assertTrue((out_ok / "natives" / "dart" / "openfood" / "macos_x64" / "libopenfood_dart_bridge.dylib").is_file())
+            self.assertTrue((out_ok / "natives" / "javascript" / "openfood" / "darwin-x64" / "openfood.node").is_file())
+            self.assertTrue((out_ok / "natives" / "jvm" / "openfood-jvm" / "darwin-x86-64" / "libopenfood_uniffi.dylib").is_file())
+            self.assertTrue((out_ok / "natives" / "dotnet" / "OpenFood" / "runtimes" / "osx-x64" / "native" / "libopenfood_csharp.dylib").is_file())
+            self.assertTrue((out_ok / "collected" / "android" / "openfood-android-0.1.0.aar").is_file())
+
+    def test_rejects_unsealed_dropped_archive_and_digest_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            stage = root / "sealed-stage"
+            populate_desktop_stage(stage, "linux-x64", CANDIDATE, include_web=True)
+
+            # Drop an unsealed swift archive into the sealed stage without recording it in M12-SHA256SUMS.
+            for pkg in ("openfood", "openfood-off", "openfood-usda"):
+                write_tar(
+                    stage / "packages" / "swift" / f"{pkg}-swift-0.1.0.tar.gz",
+                    {f"{pkg}/Native/lib/pkgconfig/{pkg}.pc": b"Version: 0.1.0\n"},
+                )
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "inventory", "--roots", str(root), "--json"],
+                capture_output=True, text=True, check=True,
+            )
+            by_key = {(s["ecosystem"], s["slice"]): s for s in json.loads(proc.stdout)["slices"]}
+            self.assertEqual(by_key[("swift", "linux-x64")]["status"], "MISSING")
+            self.assertEqual(by_key[("cargo", "source")]["status"], "SEALED_CANDIDATE")
+
+            # Tamper with a sealed archive -> inventory must fail with digest mismatch.
+            tampered = stage / "packages" / "cargo" / "openfood-0.1.0.crate"
+            tampered.write_bytes(tampered.read_bytes() + b"tampered")
+            bad = subprocess.run(
+                [sys.executable, str(SCRIPT), "inventory", "--roots", str(root)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("digest mismatch", bad.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

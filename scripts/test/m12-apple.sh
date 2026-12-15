@@ -79,6 +79,7 @@ case "$batch" in
             "$python" - "$packages" "$inspect_dir" "$host_arch" <<'PY' || status=$?
 from pathlib import Path
 import plistlib
+import struct
 import subprocess
 import sys
 import tarfile
@@ -88,6 +89,32 @@ packages = Path(sys.argv[1])
 inspect = Path(sys.argv[2])
 host_arch = sys.argv[3]
 native_counts = {}
+
+def report_macho_deployment(path: Path, label: str) -> None:
+    data = path.read_bytes()
+    if len(data) < 32 or struct.unpack_from("<I", data, 0)[0] != 0xFEEDFACF:
+        return
+    ncmds = struct.unpack_from("<I", data, 16)[0]
+    offset = 32
+    builds, dylibs = [], []
+    for _ in range(ncmds):
+        if offset + 8 > len(data):
+            break
+        cmd, cmdsize = struct.unpack_from("<2I", data, offset)
+        if cmdsize < 8 or offset + cmdsize > len(data):
+            break
+        if cmd == 0x32 and cmdsize >= 24:  # LC_BUILD_VERSION
+            platform, minos, sdk, _ = struct.unpack_from("<4I", data, offset + 8)
+            ver = lambda v: f"{(v >> 16) & 0xFFFF}.{(v >> 8) & 0xFF}.{v & 0xFF}"
+            builds.append(f"platform={platform} minos={ver(minos)} sdk={ver(sdk)}")
+        elif cmd in (0x0C, 0x80000018, 0x8000001F, 0x80000022) and cmdsize >= 12:
+            str_off = struct.unpack_from("<I", data, offset + 8)[0]
+            if str_off < cmdsize:
+                name = data[offset + str_off : offset + cmdsize].split(b"\x00", 1)[0].decode("utf-8", "replace")
+                if name:
+                    dylibs.append(name)
+        offset += cmdsize
+    print(f"Mach-O metadata {label}: build=[{', '.join(builds)}] dylibs=[{', '.join(dylibs)}]")
 
 def check_lipo(path: Path, expected_archs: set[str], label: str) -> None:
     out = subprocess.check_output(["xcrun", "lipo", "-archs", str(path)], text=True).strip()
@@ -112,6 +139,8 @@ def extract_and_check(ecosystem: str, archive: Path, suffix: str) -> None:
                     out = inspect / f"{ecosystem}-{archive.stem}-{count}-{Path(name).name}"
                     out.write_bytes(zf.read(name))
                     check_lipo(out, {host_arch}, f"{archive.name}:{name}")
+                    if ecosystem == "python":
+                        report_macho_deployment(out, f"{archive.name}:{name}")
                     count += 1
     native_counts[ecosystem] = native_counts.get(ecosystem, 0) + count
 
@@ -216,6 +245,7 @@ PY
             inspect_dir=$(mktemp -d)
             "$python" - "$packages" "$inspect_dir" "$host_arch" <<'PY' || status=$?
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tarfile
@@ -225,6 +255,32 @@ packages = Path(sys.argv[1])
 inspect = Path(sys.argv[2])
 host_arch = sys.argv[3]
 native_counts = {}
+
+def report_macho_deployment(path: Path, label: str) -> None:
+    data = path.read_bytes()
+    if len(data) < 32 or struct.unpack_from("<I", data, 0)[0] != 0xFEEDFACF:
+        return
+    ncmds = struct.unpack_from("<I", data, 16)[0]
+    offset = 32
+    builds, dylibs = [], []
+    for _ in range(ncmds):
+        if offset + 8 > len(data):
+            break
+        cmd, cmdsize = struct.unpack_from("<2I", data, offset)
+        if cmdsize < 8 or offset + cmdsize > len(data):
+            break
+        if cmd == 0x32 and cmdsize >= 24:  # LC_BUILD_VERSION
+            platform, minos, sdk, _ = struct.unpack_from("<4I", data, offset + 8)
+            ver = lambda v: f"{(v >> 16) & 0xFFFF}.{(v >> 8) & 0xFF}.{v & 0xFF}"
+            builds.append(f"platform={platform} minos={ver(minos)} sdk={ver(sdk)}")
+        elif cmd in (0x0C, 0x80000018, 0x8000001F, 0x80000022) and cmdsize >= 12:
+            str_off = struct.unpack_from("<I", data, offset + 8)[0]
+            if str_off < cmdsize:
+                name = data[offset + str_off : offset + cmdsize].split(b"\x00", 1)[0].decode("utf-8", "replace")
+                if name:
+                    dylibs.append(name)
+        offset += cmdsize
+    print(f"Mach-O metadata {label}: build=[{', '.join(builds)}] dylibs=[{', '.join(dylibs)}]")
 
 def check_lipo(path: Path, expected_archs: set[str], label: str) -> None:
     out = subprocess.check_output(["xcrun", "lipo", "-archs", str(path)], text=True).strip()
@@ -249,6 +305,8 @@ def extract_and_check(ecosystem: str, archive: Path, suffix: str) -> None:
                     out = inspect / f"{ecosystem}-{archive.stem}-{count}-{Path(name).name}"
                     out.write_bytes(zf.read(name))
                     check_lipo(out, {host_arch}, f"{archive.name}:{name}")
+                    if ecosystem == "python":
+                        report_macho_deployment(out, f"{archive.name}:{name}")
                     count += 1
     native_counts[ecosystem] = native_counts.get(ecosystem, 0) + count
 

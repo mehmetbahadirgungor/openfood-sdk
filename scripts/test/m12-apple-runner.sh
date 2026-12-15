@@ -6,11 +6,15 @@ root=$PWD
 source scripts/package/new-output-directory.sh
 source scripts/test/m12-tools.sh
 source scripts/test/m12-dotnet.sh
-if [[ $# != 1 || $(uname -s) != Darwin ]]; then
-    printf '%s\n' 'This runner requires an authorized manual macOS build.' >&2
+if [[ ( $# != 1 && !( $# == 2 && $2 == --stage-only ) ) || $(uname -s) != Darwin ]]; then
+    printf '%s\n' 'This runner requires an authorized manual macOS build (usage: m12-apple-runner.sh <batch> [--stage-only]).' >&2
     exit 2
 fi
 batch=$1
+stage_only=0
+if [[ ${2:-} == --stage-only ]]; then
+    stage_only=1
+fi
 case "$batch" in desktop|desktop-continuation|swift-ios|simulator|safari) ;; *) exit 2 ;; esac
 m12_require_commands git curl tar python3 xcodebuild xcrun swiftc sw_vers shasum
 case "$batch" in
@@ -75,15 +79,17 @@ diag_root="$root/target/m12-diagnostics"
 safari_diag_dir="$diag_root/safari"
 cleanup_runner() {
     local rc=$?
-    if [[ $rc -ne 0 && $channel == Codemagic && $batch == safari ]]; then
-        mkdir -p "$safari_diag_dir"
-        if [[ -f $stage/toolchains.txt ]]; then
-            cp -- "$stage/toolchains.txt" "$safari_diag_dir/toolchains.txt" || true
-        fi
-        if [[ -f $stage/validation.log ]]; then
-            tail -c 65536 "$stage/validation.log" > "$safari_diag_dir/validation.log" || true
-        fi
-        "${PYTHON:-python3}" - "$safari_diag_dir" "$revision" "$batch" "$arch" <<'PY' || true
+    if [[ $rc -ne 0 && $channel == Codemagic ]]; then
+        local diag_bundle="m12-diagnostics-$batch-$arch-$revision.tar.gz"
+        if [[ $batch == safari ]]; then
+            mkdir -p "$safari_diag_dir"
+            if [[ -f $stage/toolchains.txt ]]; then
+                cp -- "$stage/toolchains.txt" "$safari_diag_dir/toolchains.txt" || true
+            fi
+            if [[ -f $stage/validation.log ]]; then
+                tail -c 65536 "$stage/validation.log" > "$safari_diag_dir/validation.log" || true
+            fi
+            "${PYTHON:-python3}" - "$safari_diag_dir" "$revision" "$batch" "$arch" <<'PY' || true
 import hashlib
 import json
 from pathlib import Path
@@ -110,11 +116,23 @@ sums.write_text(
     encoding="utf-8",
 )
 PY
-        local diag_bundle="m12-diagnostics-$batch-$arch-$revision.tar.gz"
-        COPYFILE_DISABLE=1 tar -czf "$diag_root/$diag_bundle" -C "$diag_root" "$batch" || true
-        (cd -- "$diag_root" && shasum -a 256 "$diag_bundle" > "$diag_bundle.sha256" && shasum -a 256 -c "$diag_bundle.sha256") || true
+            COPYFILE_DISABLE=1 tar -czf "$diag_root/$diag_bundle" -C "$diag_root" "$batch" || true
+            (cd -- "$diag_root" && shasum -a 256 "$diag_bundle" > "$diag_bundle.sha256" && shasum -a 256 -c "$diag_bundle.sha256") || true
+        else
+            local batch_diag_dir="$diag_root/$batch"
+            rm -rf -- "$batch_diag_dir"
+            SUITE="$batch" "${PYTHON:-python3}" scripts/test/m12-diagnostics.py "$root/target/m12-evidence" "$batch_diag_dir" || true
+            if [[ -d $batch_diag_dir ]]; then
+                COPYFILE_DISABLE=1 tar -czf "$diag_root/$diag_bundle" -C "$diag_root" "$batch" || true
+                (cd -- "$diag_root" && shasum -a 256 "$diag_bundle" > "$diag_bundle.sha256" && shasum -a 256 -c "$diag_bundle.sha256") || true
+            fi
+        fi
     fi
-    rm -rf -- "$tools"
+    # Ephemeral CI VMs are destroyed after the job; skip recursive temp deletion on success
+    # so a completed validation cannot time out during post-run cleanup.
+    if [[ ( ${GITHUB_ACTIONS:-} != true && -z ${CM_COMMIT:-} ) || ${OPENFOOD_APPLE_CLEAN_TOOLS:-0} == 1 || $rc -ne 0 ]]; then
+        rm -rf -- "$tools"
+    fi
     return "$rc"
 }
 trap cleanup_runner EXIT
@@ -286,6 +304,32 @@ if [[ $batch == desktop || $batch == desktop-continuation ]]; then
     while IFS= read -r label; do
         provenance_toolchains+=(--toolchain "$label")
     done < "$stage/logs/toolchains.txt"
+fi
+
+if [[ $stage_only == 1 ]]; then
+    "${PYTHON:-python3}" - "$stage/.m12-finalize-meta.json" "$batch" "$channel" "apple-$batch-$arch" "$candidate" "$revision" \
+        "${OPENFOOD_APPLE_SWIFT_IOS:-0}" "${provenance_toolchains[@]}" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+out = Path(sys.argv[1])
+batch, channel, target, candidate, revision, swift_ios = sys.argv[2:8]
+raw = sys.argv[8:]
+toolchains = [raw[i + 1] for i in range(0, len(raw), 2) if raw[i] == "--toolchain"]
+out.write_text(json.dumps({
+    "batch": batch,
+    "channel": channel,
+    "target": target,
+    "candidate": candidate,
+    "revision": revision,
+    "swift_ios": swift_ios == "1",
+    "toolchains": toolchains,
+}, indent=2) + "\n", encoding="utf-8")
+PY
+    bash scripts/test/m12-apple.sh "$batch" "$stage" 2>&1 | tee "$stage/validation.log"
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$stage/.m12-validation-complete"
+    exit 0
 fi
 
 bash scripts/test/m12-apple.sh "$batch" "$stage" 2>&1 | tee "$stage/validation.log"
