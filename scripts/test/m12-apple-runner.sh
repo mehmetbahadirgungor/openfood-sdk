@@ -37,6 +37,16 @@ if [[ $arch == arm64 && -n ${CM_COMMIT:-} ]]; then
     wasm_bindgen_release=wasm-bindgen-0.2.130-aarch64-apple-darwin
     wasm_bindgen_sha=b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444
     export OPENFOOD_APPLE_SWIFT_IOS="${OPENFOOD_APPLE_SWIFT_IOS:-1}"
+elif [[ $arch == arm64 && ${GITHUB_ACTIONS:-} == true && ${RUNNER_ARCH:-} == ARM64 ]]; then
+    channel=GitHub-Actions
+    revision=${OPENFOOD_VALIDATION_REVISION:-${GITHUB_SHA:?GitHub checkout SHA is required}}
+    dart_arch=arm64
+    rust_arch=aarch64
+    jna_arch=aarch64
+    wasm_bindgen_release=wasm-bindgen-0.2.130-aarch64-apple-darwin
+    wasm_bindgen_sha=b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444
+    export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+    export OPENFOOD_APPLE_SWIFT_IOS="${OPENFOOD_APPLE_SWIFT_IOS:-1}"
 elif [[ $arch == x86_64 && ( $batch == desktop || $batch == desktop-continuation || $batch == swift-ios ) && ${GITHUB_ACTIONS:-} == true && ${RUNNER_ARCH:-} == X64 ]]; then
     channel=GitHub-Actions
     revision=${OPENFOOD_VALIDATION_REVISION:-${GITHUB_SHA:?GitHub checkout SHA is required}}
@@ -218,6 +228,8 @@ PY
 
     if [[ $arch == x86_64 && -n ${JAVA_HOME_17_X64:-} && -x $JAVA_HOME_17_X64/bin/java ]]; then
         export JAVA_HOME="$JAVA_HOME_17_X64"
+    elif [[ $arch == arm64 && -n ${JAVA_HOME_17_ARM64:-} && -x $JAVA_HOME_17_ARM64/bin/java ]]; then
+        export JAVA_HOME="$JAVA_HOME_17_ARM64"
     else
         export JAVA_HOME
         JAVA_HOME=$(/usr/libexec/java_home -v 17)

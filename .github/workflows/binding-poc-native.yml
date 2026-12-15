@@ -12,14 +12,25 @@ on:
         # Registered main-branch choices:
         # - flutter-ios: targeted Linux ARM64 Swift 6.0.3 batch (max USD 0.130; previously used for passed .NET 10.0.405 run 49298769732)
         # - rust-ios: post-reset Intel macOS continuation batch (60m job cap, max USD 3.782; decoupled seal & upload)
-        options: [select-one, dart, windows-jvm, windows-arm, swift, flutter-ios, rust-ios]
+        options:
+          - select-one
+          - dart
+          - windows-jvm
+          - windows-arm
+          - swift
+          - flutter-ios
+          - rust-ios
+          - macos-arm64
+          - ios-simulator-arm64
+          - safari-macos
+          - intel-swift-ios
         default: select-one
 
 permissions:
   contents: read
 
 concurrency:
-  group: m12-standard-native-${{ github.repository }}
+  group: m12-standard-native-${{ github.repository }}-${{ inputs.suite }}
   cancel-in-progress: false
 
 env:
@@ -312,6 +323,214 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: m12-diagnostics-intel-continuation-${{ github.sha }}
+          path: target/m12-diagnostics/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  macos-arm64:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.suite == 'macos-arm64' }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the validation revision and native Apple Silicon runner
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = 'macOS:ARM64:arm64'
+          test "$(sysctl -in sysctl.proc_translated 2>/dev/null || printf '0')" != '1'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.0.0'
+          architecture: arm64
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.10'
+          architecture: arm64
+      - name: Validate native Apple Silicon packages, XCFrameworks and ARM64 SwiftPM iOS simulator
+        timeout-minutes: 78
+        shell: bash
+        env:
+          OPENFOOD_APPLE_SWIFT_IOS: '1'
+        run: bash scripts/test/m12-apple-runner.sh desktop --stage-only
+      - name: Verify packages and seal provenance
+        id: seal
+        if: ${{ !cancelled() && (success() || hashFiles('target/m12-evidence/desktop/.m12-validation-complete') != '') }}
+        timeout-minutes: 4
+        shell: bash
+        env:
+          OPENFOOD_APPLE_SWIFT_IOS: '1'
+        run: bash scripts/test/m12-apple-finalize.sh target/m12-evidence/desktop
+      - name: Retain verified M12 evidence briefly
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        timeout-minutes: 5
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-macos-arm64-${{ github.sha }}
+          path: target/m12-evidence/desktop/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage bounded failure diagnostics
+        if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
+      - name: Retain bounded failure diagnostics briefly
+        if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-diagnostics-macos-arm64-${{ github.sha }}
+          path: target/m12-diagnostics/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  ios-simulator-arm64:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.suite == 'ios-simulator-arm64' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the validation revision and native Apple Silicon runner
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = 'macOS:ARM64:arm64'
+      - name: Install official Flutter SDK if absent
+        shell: bash
+        run: |
+          if ! command -v flutter >/dev/null 2>&1; then
+            git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+            printf '%s\n' "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Validate Flutter iOS ARM64 simulator consumer
+        timeout-minutes: 48
+        shell: bash
+        run: bash scripts/test/m12-apple-runner.sh simulator
+      - name: Retain verified M12 evidence briefly
+        timeout-minutes: 5
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-ios-simulator-arm64-${{ github.sha }}
+          path: target/m12-evidence/simulator/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage bounded failure diagnostics
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
+      - name: Retain bounded failure diagnostics briefly
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-diagnostics-ios-simulator-arm64-${{ github.sha }}
+          path: target/m12-diagnostics/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  safari-macos:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.suite == 'safari-macos' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the validation revision and native Apple Silicon runner
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = 'macOS:ARM64:arm64'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.0.0'
+          architecture: arm64
+      - name: Validate JS/TS and Dart Web SDKs in genuine Safari
+        timeout-minutes: 35
+        shell: bash
+        run: bash scripts/test/m12-apple-runner.sh safari
+      - name: Retain verified M12 evidence briefly
+        timeout-minutes: 4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-safari-macos-${{ github.sha }}
+          path: target/m12-evidence/safari/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Retain Safari failure diagnostics briefly
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-diagnostics-safari-macos-${{ github.sha }}
+          path: target/m12-diagnostics/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  intel-swift-ios:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.suite == 'intel-swift-ios' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the validation revision and native Intel macOS runner
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = 'macOS:X64:x86_64'
+          test "$(sysctl -in sysctl.proc_translated 2>/dev/null || printf '0')" != '1'
+      - name: Validate native x86_64 SwiftPM iOS Simulator consumers
+        timeout-minutes: 48
+        shell: bash
+        run: bash scripts/test/m12-apple-runner.sh swift-ios --stage-only
+      - name: Verify packages and seal provenance
+        id: seal
+        if: ${{ !cancelled() && (success() || hashFiles('target/m12-evidence/swift-ios/.m12-validation-complete') != '') }}
+        timeout-minutes: 4
+        shell: bash
+        run: bash scripts/test/m12-apple-finalize.sh target/m12-evidence/swift-ios
+      - name: Retain verified M12 evidence briefly
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        timeout-minutes: 5
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-intel-swift-ios-${{ github.sha }}
+          path: target/m12-evidence/swift-ios/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage bounded failure diagnostics
+        if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: python3 scripts/test/m12-diagnostics.py target/m12-evidence target/m12-diagnostics
+      - name: Retain bounded failure diagnostics briefly
+        if: ${{ !cancelled() && steps.seal.outcome != 'success' }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-diagnostics-intel-swift-ios-${{ github.sha }}
           path: target/m12-diagnostics/
           retention-days: 1
           if-no-files-found: ignore
