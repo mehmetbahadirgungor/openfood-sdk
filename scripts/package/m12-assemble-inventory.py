@@ -81,7 +81,7 @@ PYTHON_WHEEL_PLAT_HINTS = {
     "linux-arm64": ("manylinux_2_34_aarch64",),
     "win-x64": ("win_amd64",),
     "win-arm64": ("win_arm64",),
-    "osx-x64": ("macosx_13_0_x86_64", "macosx_15_0_x86_64"),
+    "osx-x64": ("macosx_13_0_x86_64",),
     "osx-arm64": ("macosx_13_0_arm64",),
 }
 

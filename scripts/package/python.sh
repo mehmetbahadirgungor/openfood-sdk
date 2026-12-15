@@ -40,6 +40,16 @@ case "$(uname -s)" in
     *) printf '%s\n' 'Unsupported Python packaging host.' >&2; exit 1 ;;
 esac
 
+pip_plat_args=()
+darwin_expected_tag=''
+if [[ $(uname -s) == Darwin ]]; then
+    deploy_target=${MACOSX_DEPLOYMENT_TARGET:-13.0}
+    export MACOSX_DEPLOYMENT_TARGET="$deploy_target"
+    deploy_tag=${deploy_target//./_}
+    darwin_expected_tag="macosx_${deploy_tag}_$(uname -m)"
+    pip_plat_args=(--config-settings="--build-option=--plat-name=${darwin_expected_tag}")
+fi
+
 for provider in off usda; do
     package="$work/staging/openfood-$provider"
     lib="$target/release/${prefix}openfood_${provider}_native.$suffix"
@@ -47,6 +57,7 @@ for provider in off usda; do
     mkdir -p "$package/openfood_$provider/_native"
     cp "$lib" "$package/openfood_$provider/_native/"
     "$build_python" -m pip wheel --no-index --no-deps --no-build-isolation \
+        "${pip_plat_args[@]}" \
         --wheel-dir "$work/raw-wheels" "$package"
 done
 
@@ -58,4 +69,14 @@ if [[ $(uname -s) == Linux ]] && command -v "${AUDITWHEEL:-auditwheel}" >/dev/nu
     done
 else
     cp "$work/raw-wheels/"*.whl "$output/"
+fi
+
+if [[ -n $darwin_expected_tag ]]; then
+    for whl in "$output/"*.whl; do
+        base=$(basename -- "$whl")
+        if [[ $base == *universal2* || $base != *"-${darwin_expected_tag}.whl" ]]; then
+            printf 'Unexpected macOS wheel platform tag in %s (expected %s)\n' "$base" "$darwin_expected_tag" >&2
+            exit 1
+        fi
+    done
 fi

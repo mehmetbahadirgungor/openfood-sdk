@@ -24,6 +24,8 @@ on:
           - ios-simulator-arm64
           - safari-macos
           - intel-swift-ios
+          - macos-python-arm64
+          - macos-python-x64
         default: select-one
 
 permissions:
@@ -534,3 +536,41 @@ jobs:
           path: target/m12-diagnostics/
           retention-days: 1
           if-no-files-found: ignore
+
+  macos-python:
+    if: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["macos-python-arm64","macos-python-x64"]'), inputs.suite) }}
+    runs-on: ${{ inputs.suite == 'macos-python-arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the validation revision and native macOS runner
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$SUITE:$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" in
+            macos-python-arm64:macOS:ARM64:arm64|macos-python-x64:macOS:X64:x86_64) ;;
+            *) printf '%s\n' 'Unexpected macOS runner architecture' >&2; exit 1 ;;
+          esac
+          test "$(sysctl -in sysctl.proc_translated 2>/dev/null || printf '0')" != '1'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.10'
+          architecture: ${{ inputs.suite == 'macos-python-arm64' && 'arm64' || 'x64' }}
+      - name: Build, verify and seal macOS Python wheels (macosx_13_0_<arch>)
+        timeout-minutes: 18
+        shell: bash
+        run: bash scripts/test/m12-macos-python.sh target/m12-evidence/macos-python "$M12_CANDIDATE"
+      - name: Retain verified M12 evidence briefly
+        timeout-minutes: 3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-${{ inputs.suite }}-${{ github.sha }}
+          path: target/m12-evidence/macos-python/
+          retention-days: 1
+          if-no-files-found: error
