@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 from hashlib import md5, sha1, sha256
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -121,10 +122,13 @@ def validate_archive_notices(archive_path: Path, package_name: str, is_aar: bool
 def sign_file(path: Path, gpg_key: str | None) -> Path:
     asc = Path(f"{path}.asc")
     cmd = ["gpg", "--batch", "--yes", "--armor", "--detach-sign"]
+    passphrase = os.environ.get("MAVEN_GPG_PASSPHRASE")
+    if passphrase:
+        cmd.extend(["--pinentry-mode", "loopback", "--passphrase-fd", "0"])
     if gpg_key:
         cmd.extend(["--local-user", gpg_key])
     cmd.extend(["--output", str(asc), str(path)])
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, input=passphrase.encode("utf-8") if passphrase else None, check=True)
     return asc
 
 

@@ -56,16 +56,20 @@ jobs:
           persist-credentials: false
       - name: Verify production candidate invariance and release inputs
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          TARGET: ${{ inputs.target }}
         run: |
           git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --quiet "$M12_CANDIDATE" HEAD -- \
             Cargo.toml Cargo.lock rust-toolchain.toml LICENSE-APACHE LICENSE-MIT THIRD_PARTY_NOTICES.txt \
             crates bindings packages ':(exclude,glob)packages/**/tests/**'
-          test "${{ inputs.release_tag }}" = "v${RELEASE_VERSION}"
+          test "$RELEASE_TAG" = "v${RELEASE_VERSION}"
           python3 scripts/package/third-party-notices.py --check
           python3 -m unittest scripts/test/m12-assemble-inventory-test.py scripts/test/m13-2-release-scripts-test.py
-          echo "Preflight PASSED (dry_run=${{ inputs.dry_run }}, target=${{ inputs.target }})"
+          echo "Preflight PASSED (dry_run=${DRY_RUN}, target=${TARGET})"
 
   publish-crates:
     needs: preflight
@@ -137,15 +141,16 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           mkdir -p target/release-wheels/core target/release-wheels/providers
           if [[ "${{ inputs.dry_run }}" == "true" ]]; then
             echo "DRY-RUN PASS: PyPI OIDC Trusted Publishing job configured for 29 core + 12 provider wheels."
             exit 0
           fi
-          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" \
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
             --pattern 'openfood-0.1.0-*.whl' --dir target/release-wheels/core
-          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" \
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
             --pattern 'openfood_off-0.1.0-*.whl' --pattern 'openfood_usda-0.1.0-*.whl' --dir target/release-wheels/providers
           test "$(find target/release-wheels/core -name '*.whl' | wc -l)" -eq 29
           test "$(find target/release-wheels/providers -name '*.whl' | wc -l)" -eq 12
@@ -182,6 +187,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           NODE_AUTH_TOKEN: ${{ inputs.use_bootstrap_token && secrets.NPM_BOOTSTRAP_TOKEN || '' }}
         run: |
           if [[ "${{ inputs.dry_run }}" == "true" ]]; then
@@ -189,7 +195,7 @@ jobs:
             exit 0
           fi
           mkdir -p target/release-npm
-          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" \
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
             --pattern 'openfood-0.1.0.tgz' --pattern 'openfood-off-0.1.0.tgz' --pattern 'openfood-usda-0.1.0.tgz' \
             --dir target/release-npm
           npm publish target/release-npm/openfood-0.1.0.tgz --access public --provenance
@@ -218,13 +224,14 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           if [[ "${{ inputs.dry_run }}" == "true" ]]; then
             echo "DRY-RUN PASS: pub.dev OIDC job configured. Note: first-time 0.1.0 package creation requires interactive local 'dart pub publish' per pub.dev policy."
             exit 0
           fi
           mkdir -p target/release-dart
-          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" \
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
             --pattern 'openfood-0.1.0.tar.gz' --pattern 'openfood_off-0.1.0.tar.gz' --pattern 'openfood_usda-0.1.0.tar.gz' \
             --dir target/release-dart
           for pkg in openfood openfood_off openfood_usda; do
@@ -262,6 +269,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           NUGET_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
         run: |
           if [[ "${{ inputs.dry_run }}" == "true" ]]; then
@@ -269,7 +277,7 @@ jobs:
             exit 0
           fi
           mkdir -p target/release-nuget
-          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" \
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
             --pattern 'OpenFood.0.1.0.nupkg' --pattern 'OpenFood.Off.0.1.0.nupkg' --pattern 'OpenFood.Usda.0.1.0.nupkg' \
             --dir target/release-nuget
           dotnet nuget push target/release-nuget/OpenFood.0.1.0.nupkg \
@@ -297,10 +305,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           CENTRAL_USER: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           CENTRAL_PASS: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           GPG_KEY_ARMOR: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
         run: |
           if [[ "${{ inputs.dry_run }}" == "true" ]]; then
             echo "DRY-RUN PASS: Maven Central Portal bundle job configured for groupId ${MAVEN_GROUP_ID}."
@@ -308,29 +317,17 @@ jobs:
           fi
           test -n "$CENTRAL_USER" && test -n "$CENTRAL_PASS" && test -n "$GPG_KEY_ARMOR"
           mkdir -p target/release-maven/jvm target/release-maven/android
-          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" \
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
             --pattern 'openfood*-jvm-0.1.0*' --dir target/release-maven/jvm
-          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" \
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
             --pattern 'openfood*-android-0.1.0*' --dir target/release-maven/android
           export GNUPGHOME="$RUNNER_TEMP/gnupg"
           mkdir -p "$GNUPGHOME"
           chmod 700 "$GNUPGHOME"
           printf '%s' "$GPG_KEY_ARMOR" | gpg --batch --import
-          if [[ -n "$GPG_PASSPHRASE" ]]; then
+          if [[ -n "$MAVEN_GPG_PASSPHRASE" ]]; then
             printf 'allow-loopback-pinentry\n' > "$GNUPGHOME/gpg-agent.conf"
             gpgconf --reload gpg-agent || true
-            # Pre-unlock signing key via loopback pinentry without printing passphrase
-            fpr=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
-            python3 - "$fpr" <<'PY'
-          import os, subprocess, sys
-          fpr = sys.argv[1]
-          passphrase = os.environ["GPG_PASSPHRASE"]
-          subprocess.run(
-              ["gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
-               "--local-user", fpr, "--armor", "--detach-sign", "--output", "/dev/null", "/dev/null"],
-              input=passphrase.encode("utf-8"), check=True,
-          )
-          PY
           fi
           python3 scripts/release/prepare-maven-central.py build \
             --jvm-dir target/release-maven/jvm \

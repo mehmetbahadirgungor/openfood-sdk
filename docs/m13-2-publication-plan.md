@@ -1,144 +1,119 @@
-# M13.2 Full `v0.1.0` Registry Publication Plan
+# M13.2 Full `v0.1.0` Registry Publication Plan & Preparation Ledger
 
-> **Execution Status: PLAN ONLY — DO NOT EXECUTE WITHOUT EXPLICIT MAINTAINER PUBLICATION AUTHORIZATION.**
-> No packages have been published to any registry and no `v0.1.0` Git tag or GitHub Release has been created.
+> **Execution Status: PREPARED & DRY-RUN VERIFIED — AWAITING MAINTAINER ACCOUNT/OIDC ONBOARDING & EXPLICIT FINAL PUBLICATION AUTHORIZATION.**
+> No packages have been published to any registry, no `v0.1.0` Git tag or GitHub Release has been created, and no external SwiftPM repositories have been created.
 
-This plan governs **M13.2 (`v0.1.0`)** publication of accepted production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` (source-equivalent to immutable pre-rewrite evidence SHA `889102a62f838f32af3b6c6c3d2f483ca69e2be6`) across all seven supported ecosystems and GitHub Releases, preserving strict **USD 0.00** cost and dependency-safe publication ordering.
+This plan governs **M13.2 (`v0.1.0`)** publication of accepted production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` (source-equivalent across all production paths to immutable pre-rewrite evidence SHA `889102a62f838f32af3b6c6c3d2f483ca69e2be6`) across all seven ecosystems and GitHub Releases, preserving strict **USD 0.00** cost and dependency-safe publication ordering.
 
 ---
 
-## 1. Cost Summary (USD 0.00 Total)
+## 1. Approved Publication Decisions & Cost Summary (USD 0.00 Total)
 
-| Target Registry / Channel | Open-Source Publishing Cost | Size Limits vs Actual `0.1.0` Artifacts | Notes |
+- **Decision A = A1 (Approved):** Maven Central `groupId` updated to **`io.github.mehmetbahadirgungor`** (free GitHub-verified Central Portal namespace, USD 0.00) with Central Portal-compliant POM `<scm><developerConnection>`. JVM and Android artifacts regenerated, revalidated across all 6 desktop platforms and Android dual-ABI offline Gradle consumers, and resealed on invariant candidate `b75a98ca`.
+- **Decision B = B2 (Approved):** Full remote SwiftPM distribution via three independent repositories (`openfood-swift`, `openfood-off-swift`, `openfood-usda-swift`) tagged `0.1.0`, referencing immutable GitHub Release `v0.1.0` `.xcframework.zip` assets with `swift package compute-checksum`-verified SHA-256 checksums.
+
+| Target Registry / Channel | Open-Source Cost | Size Limits vs Actual `0.1.0` Artifacts | Availability & Dry-Run Status (2026-12-18) |
 | --- | ---: | --- | --- |
-| **GitHub Releases (`v0.1.0`)** | **USD 0.00** | 2 GiB/file vs max `60.17 MiB` (`openfood-swift`) | Public repository (`mehmetbahadirgungor/openfood-sdk`) |
-| **crates.io (Rust)** | **USD 0.00** | 10 MiB/crate vs `16.6–71.0 KiB` (6 crates, `178.2 KiB` total) | All 6 crate names verified **AVAILABLE** (HTTP 404, 2026-12-18) |
-| **PyPI (Python)** | **USD 0.00** | 100 MiB/file, 10 GiB/project vs max `3.60 MiB`/wheel (`105.75 MiB` total across 41 wheels) | All 3 names (`openfood`, `openfood-off`, `openfood-usda`) verified **AVAILABLE** |
-| **npm (JavaScript / TypeScript)** | **USD 0.00** | 500 MiB/pkg vs `20 MiB`, `5.2 MiB`, `5.2 MiB` | All 3 names (`openfood`, `openfood-off`, `openfood-usda`) verified **AVAILABLE** |
-| **pub.dev (Dart / Flutter)** | **USD 0.00** | 100 MiB/pkg vs `20 MiB`, `5.1 MiB`, `5.1 MiB` | All 3 names (`openfood`, `openfood_off`, `openfood_usda`) verified **AVAILABLE** |
-| **NuGet.org (C# / .NET)** | **USD 0.00** | 250 MiB/pkg vs `19 MiB`, `4.9 MiB`, `4.9 MiB` | All 3 IDs (`OpenFood`, `OpenFood.Off`, `OpenFood.Usda`) verified **AVAILABLE** |
-| **Maven Central Portal (JVM & Android)** | **USD 0.00** *(under `io.github.mehmetbahadirgungor`)* | No hard size block (`20 MiB` JVM, `7.5 MiB` AAR) | **Namespace prerequisite below:** `io.github.mehmetbahadirgungor` is USD 0 via GitHub OAuth; `org.openfood` requires owning `openfood.org` DNS |
-| **SwiftPM (GitHub Release XCFrameworks)** | **USD 0.00** | 2 GiB/asset vs `60.17 MiB`, `3.98 MiB`, `3.98 MiB` | **SwiftPM distribution prerequisite below** |
+| **GitHub Releases (`v0.1.0`)** | **USD 0.00** | 2 GiB/file vs max `60.5 MiB` (`OpenFoodBridgeFFI-0.1.0.xcframework.zip`) | Public repo `mehmetbahadirgungor/openfood-sdk` (`id=1497366709`) |
+| **crates.io (Rust)** | **USD 0.00** | 10 MiB/crate vs `16.6–71.0 KiB` (`6` crates) | All 6 names **AVAILABLE**; `cargo package --list` (6/6) + `cargo publish --dry-run --locked -p openfood-types` **PASS** |
+| **PyPI (Python)** | **USD 0.00** | 100 MiB/file vs max `3.60 MiB`/wheel (`41` wheels) | All 3 names **AVAILABLE**; `41/41` wheels `METADATA` (v2.4) & `RECORD` SHA-256 **PASS** |
+| **npm (JavaScript / TypeScript)** | **USD 0.00** | 500 MiB/pkg vs `19.6 MiB`, `5.2 MiB`, `5.2 MiB` | All 3 names **AVAILABLE**; `3/3` combined 6-ABI + WASM tarballs **PASS** |
+| **pub.dev (Dart / Flutter)** | **USD 0.00** | 100 MiB/pkg vs `20 MiB`, `5.1 MiB`, `5.1 MiB` | All 3 names **AVAILABLE**; `dart pub publish --dry-run` on `openfood` **PASS** (`0` errors; 1 expected warning on intentional exact `flutter_rust_bridge: 2.13.0` ABI pin) |
+| **NuGet.org (C# / .NET)** | **USD 0.00** | 250 MiB/pkg vs `18.9 MiB`, `4.8 MiB`, `4.8 MiB` | All 3 IDs **AVAILABLE**; `3/3` combined 6-RID `.nupkg` `.nuspec` checks **PASS** |
+| **Maven Central Portal (JVM & Android)** | **USD 0.00** | No hard size block (`20 MiB` JVM, `7.5 MiB` AAR) | Namespace `io.github.mehmetbahadirgungor`; `6/6` POM + MD5/SHA1 + notice bundle checks **PASS** (`openfood-maven-central-0.1.0-unsigned-dryrun.zip`) |
+| **SwiftPM (Decision B2 Remote)** | **USD 0.00** | 2 GiB/asset vs `60.5 MiB`, `3.95 MiB`, `3.95 MiB` | Real Apple `macos-15` Swift 6 run [`50262953061`](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/50262953061) **PASS** (`compute-checksum`, `dump-package`, `ditto` symlinks/codesign, Rust-free `.git` `0.1.0` consumers) |
 | **Total Expected Expenditure** | **USD 0.00** | — | Zero paid plans, domains, or signing certificates required |
 
 ---
 
-## 2. Two Concrete Pre-Publication Decisions Required Before Executing Maven Central & SwiftPM
+## 2. Regenerated, Revalidated & Resealed M13.2 Artifacts (`m12-evidence-archive/sealed/`)
 
-All five other registries (`crates.io`, `PyPI`, `npm`, `pub.dev`, `NuGet`) are **immediately publishable** with our existing verified `0.1.0` coordinates and sealed artifacts (`m12-evidence-archive/sealed/`). Two registries require an explicit maintainer decision before Step 7 & Step 8:
+All production SDK sources remain **0 bytes diff** against accepted production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2`.
 
-### Decision A — Maven Central `groupId` (`org.openfood` vs `io.github.mehmetbahadirgungor`)
-
-- **Current state:** `scripts/package/jvm.sh` and Android AAR POMs emit `<groupId>org.openfood</groupId>` (`openfood-jvm`, `openfood-off-jvm`, `openfood-usda-jvm`, `openfood-android`, `openfood-off-android`, `openfood-usda-android`).
-- **Registry rule:** Sonatype Central Portal (`central.sonatype.com`) requires verified reverse-DNS domain ownership of `openfood.org` to publish under `org.openfood`.
-- **Options:**
-  - **Option A1 (Recommended, USD 0):** Claim the free GitHub-verified namespace **`io.github.mehmetbahadirgungor`** on Central Portal (instant via GitHub login), make a targeted coordinate-only packaging update (`org.openfood` -> `io.github.mehmetbahadirgungor` in JVM/Android POM generation), re-seal & smoke-test the JVM/Android archives, GPG-sign (`*.asc`), and upload the Central Portal bundle.
-  - **Option A2 (If maintainer owns `openfood.org`):** Verify DNS TXT record for `openfood.org` on Central Portal and publish existing `org.openfood` coordinates directly after GPG signing.
-  - **Option A3 (Defer Central Portal only):** Publish JVM JARs & Android AARs on GitHub Release `v0.1.0` immediately and follow up with Central Portal once namespace verification completes.
-
-### Decision B — SwiftPM Distribution Mode (Tarball Release vs Remote Git `.binaryTarget`)
-
-- **Current state:** Sealed archives (`openfood-swift-0.1.0.tar.gz`, `openfood-off-swift-0.1.0.tar.gz`, `openfood-usda-swift-0.1.0.tar.gz`) contain local `path: "Native/*.xcframework"` manifests for offline/archive installation and Linux `pkgConfig` tarballs.
-- **Options:**
-  - **Option B1 (Immediate, USD 0, zero candidate change):** Publish the verified Swift tarballs + zipped `.xcframework.zip` bundles (`OpenFoodBridgeFFI.xcframework.zip`, `OpenFoodOffNative.xcframework.zip`, `OpenFoodUsdaNative.xcframework.zip`) with `swift package compute-checksum` SHA-256 values on GitHub Release `v0.1.0`.
-  - **Option B2 (Full `Package.swift` remote URL resolution, USD 0):** In addition to Option B1, publish three lightweight SwiftPM distribution repos (or tags) whose `Package.swift` updates both `.binaryTarget(url: ..., checksum: ...)` to the immutable GitHub Release `v0.1.0` `.xcframework.zip` URLs and provider `.package(path: "../openfood")` dependencies to `.package(url: ..., from: "0.1.0")` so Xcode / `swift package` resolves remotely.
-
----
-
-## 3. Required Accounts, Authentication & Credentials
-
-Never commit credentials to Git, print tokens in logs, or share keys across registries. Prefer **OIDC Trusted Publishing** or **short-lived, single-package scoped tokens** stored locally (or in protected GitHub release environments with manual maintainer approval):
-
-| Registry | Account & Verification Needed | Recommended Auth / Signing Method | 2FA Required |
-| --- | --- | --- | --- |
-| **GitHub** | Maintainer GitHub account (`mehmetbahadirgungor`) | Existing `gh` CLI OAuth (or signed Git tag `v0.1.0`) | Yes |
-| **crates.io** | `crates.io` account (linked to GitHub) | Short-lived API token with `publish-new` + `publish-update` scope (or crates.io Trusted Publishing via GitHub Actions OIDC) | Recommended |
-| **PyPI** | `pypi.org` account | **PyPI Trusted Publishing (OIDC)** via a manual `workflow_dispatch` release workflow, or scoped upload token with `twine` | Mandatory |
-| **npm** | `npmjs.com` account | Granular Access Token (publish-only, 7-day expiry) or npm OIDC Provenance (`npm publish --provenance`) | Mandatory |
-| **pub.dev** | Google account (verified publisher optional) | Interactive `dart pub login` (or pub.dev Automated Publishing via GitHub Actions OIDC) | Mandatory |
-| **NuGet.org** | Microsoft account on `nuget.org` | Scoped API key (`Push new packages and package versions`, glob `OpenFood*`, short expiry) | Mandatory |
-| **Maven Central Portal** | `central.sonatype.com` account (GitHub sign-in) | Central Portal User Token + **Ed25519/RSA-4096 GPG signing key** (public key uploaded to `keys.openpgp.org` / `keyserver.ubuntu.com`) for `*.asc` signatures + `.md5`/`.sha1` | Mandatory |
-
----
-
-## 4. Exact Sealed Artifact Inventory (`m12-evidence-archive/sealed/`)
-
-All `0.1.0` release artifacts are already built, verified, and preserved read-only on candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2`:
-
-| Ecosystem | Durable Archive Source | Exact Files to Publish |
+| Ecosystem / Stage | Sealed Archive Directory (`m12-evidence-archive/sealed/`) | Verification Evidence |
 | --- | --- | --- |
-| **Rust (6 crates)** | `m12-evidence-archive/sealed/m12-linux-x86_64-b75a98c/packages/cargo/` (or fresh `cargo publish --locked` from tag `v0.1.0`) | `openfood-types`, `openfood-provider`, `openfood-core`, `openfood`, `openfood-off`, `openfood-usda` (`0.1.0`) |
-| **Python (41 wheels)** | `m12-evidence-archive/sealed/m12-python-matrix-{linux-x64,linux-arm64,win-x64,win-arm64,osx-x64,osx-arm64}-49590983810/packages/python/` | `29` `openfood-0.1.0-cp31{0..4}-*.whl` + `12` `openfood_{off,usda}-0.1.0-py3-none-*.whl` (plus optional source sdist only if verified) |
-| **JavaScript / TypeScript (3 combined 6-ABI + WASM tarballs)** | `m12-evidence-archive/sealed/m12-combined-multiarch-49614867645/javascript/` | `openfood-0.1.0.tgz`, `openfood-off-0.1.0.tgz`, `openfood-usda-0.1.0.tgz` |
-| **Dart / Flutter (3 combined 6-ABI + WASM archives)** | `m12-evidence-archive/sealed/m12-combined-multiarch-49614867645/dart/` | `openfood-0.1.0.tar.gz`, `openfood_off-0.1.0.tar.gz`, `openfood_usda-0.1.0.tar.gz` |
-| **C# / .NET (3 combined 6-RID NuGet packages)** | `m12-evidence-archive/sealed/m12-combined-multiarch-49614867645/dotnet/` | `OpenFood.0.1.0.nupkg`, `OpenFood.Off.0.1.0.nupkg`, `OpenFood.Usda.0.1.0.nupkg` |
-| **Kotlin / Java JVM (3 combined 6-ABI JARs + sources + javadoc + POM)** | `m12-evidence-archive/sealed/m12-combined-multiarch-49614867645/jvm/` | `openfood-jvm-0.1.0.*`, `openfood-off-jvm-0.1.0.*`, `openfood-usda-jvm-0.1.0.*` |
-| **Android (3 dual-ABI AARs + sources + javadoc + POM)** | `m12-evidence-archive/sealed/m12-android-889102a/aar/` | `openfood-android-0.1.0.*`, `openfood-off-android-0.1.0.*`, `openfood-usda-android-0.1.0.*` |
-| **Swift (3 Apple 5-slice XCFramework + Linux tarballs)** | `m12-evidence-archive/sealed/m12-macos-arm64-49505385199/packages/swift/` & `m12-linux-{x86_64-b75a98c,arm64-swift-49306942106}/packages/swift/` | `openfood-swift-0.1.0.tar.gz`, `openfood-off-swift-0.1.0.tar.gz`, `openfood-usda-swift-0.1.0.tar.gz` |
+| **Combined 6-ABI (Dart, JS, JVM `io.github.mehmetbahadirgungor`, .NET)** | `m13-2-combined-multiarch-50262947451` | GitHub Actions run [`50262947451`](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/50262947451) (`13/13` PASS: 6/6 native builds, `72/72` embedded binaries, POM `io.github.mehmetbahadirgungor` + `<developerConnection>`, 6/6 Rust-free desktop consumers) |
+| **Android Dual-ABI AARs (`io.github.mehmetbahadirgungor`)** | `m13-2-android-io-github` | Local `m12-android-stage.sh`: 3 AARs + POMs (`io.github.mehmetbahadirgungor` + `<developerConnection>`), 4 offline Gradle consumer APKs (`core`, `off`, `usda`, `both`), Flutter ARM64 release APK, `53/53` 16 KiB ELF alignment + `DF_1_NODELETE` + `zipalign` + `apksigner` PASS |
+| **SwiftPM Remote B2 (XCFramework ZIPs + Remote Repos)** | `m13-2-swiftpm-remote-50262953061` | GitHub Actions `macos-15` run [`50262953061`](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/50262953061): `swift package compute-checksum`, `swift package dump-package`, `ditto -xk` symlink & codesign checks, Mach-O 5-slice checks, and 4/4 Rust-free `.git` `0.1.0` consumers PASS |
+| **Python 41-Wheel Matrix** | `m12-python-matrix-{linux-x64,linux-arm64,win-x64,win-arm64,osx-x64,osx-arm64}-49590983810` | GitHub Actions run [`49590983810`](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49590983810) (`6/6` PASS; `29` core + `12` provider wheels; `41/41` `RECORD` SHA-256 verified) |
+| **Rust Crates & Linux/Apple Swift Tarballs** | `m12-linux-x86_64-b75a98c`, `m12-linux-arm64-swift-49306942106`, `m12-macos-arm64-49505385199` | Sealed candidate archives verified read-only (`28` sealed stages, `1` diagnostic bundle, `722` checksummed files in `m12-evidence-archive/`) |
+
+### Verified SwiftPM Decision B2 XCFramework Checksums (`m13-2-swiftpm-remote-50262953061`)
+
+Verified byte-for-byte with real Apple `swift package compute-checksum` on `macos-15` (run `50262953061`):
+
+| GitHub Release `v0.1.0` Asset | SHA-256 (`swift package compute-checksum`) | Target Remote Repo (`0.1.0`) |
+| --- | --- | --- |
+| `OpenFoodBridgeFFI-0.1.0.xcframework.zip` | `eb12f1d42904e460c10121ea5e5c89a73fcc7d3f4b88f165f63509bc8d2aa5f4` | `https://github.com/mehmetbahadirgungor/openfood-swift.git` |
+| `OpenFoodOffNative-0.1.0.xcframework.zip` | `be349fd7875453b077234551cca972266e27a28e71afa6b9437d25e3d3994656` | `https://github.com/mehmetbahadirgungor/openfood-off-swift.git` |
+| `OpenFoodUsdaNative-0.1.0.xcframework.zip` | `911390327434361d051575b2d2b6fb122e9fdb6fbf66fa0e8094dd3b39bb4712` | `https://github.com/mehmetbahadirgungor/openfood-usda-swift.git` |
 
 ---
 
-## 5. Step-by-Step Dependency-Safe Publication Order
+## 3. Release Infrastructure & OIDC Automation Prepared
 
-Execute strictly in dependency order (**core before providers** in every ecosystem), running a dry-run check before each live push and waiting for registry index propagation between core and provider uploads:
-
-### Step 0 — Pre-Publication Final Integrity Gate (Local, 0 external mutations)
-1. Confirm clean `main` checkout, `b75a98ca` production invariance (`0` diffs), `python3 scripts/package/m12-preserve-evidence.py verify` (`25/25` stages PASS), `cargo audit --deny warnings`, `cargo deny --locked check`, `python3 scripts/package/third-party-notices.py --check`, and `gitleaks git --redact --log-opts="--all"`.
-2. Stage all verified distributable archives into a clean temporary `target/m13-2-release-bundle/` directory (excluding raw logs, debug-signed APKs, and private backups), generate unified `OPENFOOD-0.1.0-SHA256SUMS.txt`, and run a recursive privacy scan (`0` hits).
-
-### Step 1 — Annotated Tag & GitHub Release `v0.1.0`
-1. Create annotated tag `v0.1.0` on the approved `main` commit (`git tag -a v0.1.0 -m "OpenFood SDK v0.1.0"`) and push tag `v0.1.0`.
-2. Publish GitHub Release `v0.1.0` (full release, not prerelease) with `CHANGELOG.md` `0.1.0` release notes (explicitly including the `Known 0.1.0 Limitations` & tested-vs-declared matrix), attaching the audited combined archives, 41 Python wheels (or bundle), Swift XCFramework zips + checksums, Android AARs, and `OPENFOOD-0.1.0-SHA256SUMS.txt`.
-
-### Step 2 — Rust (`crates.io`) — Strict Topological Order
-Dry-run (`--dry-run --locked`), then publish in exact crate dependency order (waiting ~30–60s for index visibility after each tier):
-1. `cargo publish --locked -p openfood-types`
-2. `cargo publish --locked -p openfood-provider`
-3. `cargo publish --locked -p openfood-core`
-4. `cargo publish --locked -p openfood`
-5. `cargo publish --locked -p openfood-off` and `cargo publish --locked -p openfood-usda`
-
-### Step 3 — Python (`PyPI`)
-1. Run `twine check` across all 41 verified `.whl` files.
-2. Upload the `29` `openfood-0.1.0-*.whl` wheels first (`twine upload` or PyPI Trusted Publishing), verify `openfood==0.1.0` resolves on PyPI.
-3. Upload the `6` `openfood_off-0.1.0-*.whl` and `6` `openfood_usda-0.1.0-*.whl` wheels.
-
-### Step 4 — JavaScript / TypeScript (`npm`)
-1. Verify `npm publish --dry-run` on each sealed combined `.tgz`.
-2. Publish `openfood-0.1.0.tgz` (`npm publish --access public`), wait for registry resolution.
-3. Publish `openfood-off-0.1.0.tgz` and `openfood-usda-0.1.0.tgz` (`npm publish --access public`).
-
-### Step 5 — Dart / Flutter (`pub.dev`)
-1. Extract each combined archive (`openfood-0.1.0.tar.gz`, `openfood_off-0.1.0.tar.gz`, `openfood_usda-0.1.0.tar.gz`) into clean temporary directories and run `dart pub publish --dry-run` (note: combined archives embed all 6 desktop ABIs + Web WASM and pass under the 100 MB limit).
-2. Publish `openfood` first; wait for `pub.dev` index resolution (`openfood: ^0.1.0`).
-3. Publish `openfood_off` and `openfood_usda`.
-
-### Step 6 — C# / .NET (`NuGet.org`)
-1. Push `OpenFood.0.1.0.nupkg` (`dotnet nuget push ... --source https://api.nuget.org/v3/index.json`), wait for NuGet indexing (~5–15 min).
-2. Push `OpenFood.Off.0.1.0.nupkg` and `OpenFood.Usda.0.1.0.nupkg`.
-
-### Step 7 — Kotlin / Java JVM & Android (`Maven Central Portal`)
-*(Following Decision A above)*
-1. Confirm Central Portal verified namespace (`io.github.mehmetbahadirgungor` or `org.openfood`).
-2. Generate GPG `.asc` signatures plus `.md5`/`.sha1` checksums for all 6 artifacts (`openfood-jvm`, `openfood-off-jvm`, `openfood-usda-jvm`, `openfood-android`, `openfood-off-android`, `openfood-usda-android` — each with `.jar`/`.aar`, `-sources.jar`, `-javadoc.jar`, `.pom`).
-3. Upload deployment bundle ZIP to Central Portal (`central.sonatype.com`), confirm automated validation passes, and release to Maven Central.
-
-### Step 8 — Swift (`SwiftPM`)
-*(Following Decision B above)*
-1. Confirm GitHub Release `v0.1.0` hosts the signed/checksummed Swift archives and `.xcframework.zip` files with `swift package compute-checksum` outputs published in the release notes.
-2. If Option B2 is selected, publish the remote-URL `Package.swift` tags referencing those exact immutable `v0.1.0` GitHub Release URLs and checksums.
+- **Local Dry-Run & Staging Scripts:**
+  - `scripts/release/prepare-m13-2-bundle.py` — Stages all `123` distributable files across all 7 ecosystems from `m12-evidence-archive/sealed/`, validates 72/72 combined binaries, 41/41 Python wheel `RECORD` digests, Maven Central bundle, SwiftPM B2 manifests, recursive privacy hygiene (`595` entries scanned, `0` leaks), local registry dry-runs, and emits `OPENFOOD-0.1.0-SHA256SUMS.txt` + `RELEASE-MANIFEST-0.1.0.json`.
+  - `scripts/release/prepare-maven-central.py` — Validates Central Portal POMs (`io.github.mehmetbahadirgungor`, `<developerConnection>`, dual licenses, notices), generates `.md5`/`.sha1` (and optional `--sign` GPG `.asc`), and packs the Central Portal ZIP bundle.
+  - `scripts/release/prepare-swiftpm-release.py` — Builds and verifies symlink-preserving `.xcframework.zip` archives and standalone remote-URL SwiftPM repos (`openfood-swift`, `openfood-off-swift`, `openfood-usda-swift`).
+  - `scripts/release/publish-swiftpm-repos.sh` — Dry-run-by-default helper to verify live GitHub Release `v0.1.0` HTTP 200 URLs and push the three remote SwiftPM repos in dependency order (`--execute` required for live push).
+- **OIDC Release Workflow (`.github/workflows/release-m13-2.yml`):**
+  - Strictly `workflow_dispatch`-only, `dry_run: true` by default, top-level `permissions: { contents: read }`, SHA-pinned actions (`pypa/gh-action-pypi-publish`, `NuGet/login`, `rust-lang/crates-io-auth-action`), and gated by protected GitHub Environment **`release-v0-1-0`**.
+  - Verified live in dry-run preflight mode (run [`50262968235`](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/50262968235): **PASS**, zero remote mutations).
 
 ---
 
-## 6. Post-Publication Verification & Partial-Failure Recovery
+## 4. Manual Maintainer Onboarding Checklist (Accounts, OIDC & GPG)
 
-1. **Clean-room post-publish smoke tests (zero local caches, zero Rust toolchain for non-Rust SDKs):**
-   - Install `openfood`, `openfood-off`, and `openfood-usda` directly from live `crates.io`, `PyPI`, `npm`, `pub.dev`, `NuGet`, and `Maven Central` in clean temporary projects (core-only Pantry + independent provider loading + version check `0.1.0`).
-2. **Partial publication handling (per `docs/testing-ci-cd-design.md` §8.8):**
-   - Never overwrite or reuse an already-published `0.1.0` version number on any registry.
-   - If a transient upload failure occurs mid-ecosystem, retry idempotently for the remaining unpublished packages of `0.1.0`.
-   - If a packaging defect is discovered after any package is live, yank/deprecate the affected `0.1.0` package where supported (`cargo yank`, `npm deprecate`, PyPI yank, NuGet unlist, `pub.dev` retract within 7 days) and release a clean `0.1.1` patch rather than mutating `0.1.0`.
-3. **Credential hygiene after M13.2:**
-   - Immediately revoke any temporary upload tokens created for `v0.1.0` publication and confirm `gitleaks git --redact --log-opts="--all"` reports `0` leaks.
-4. **`v0.1.x` follow-up tracking:**
-   - Open/keep a dedicated `v0.1.x` follow-up issue tracking physical Android ARM64 hardware (`scripts/test/m12-physical-android.sh`), physical iPhone signed Release (`scripts/test/m12-physical-ios-verify.sh`), and optional `abi3-py310` wheel consolidation.
+All registries prioritize **keyless OIDC Trusted Publishing**. Note the documented registry-specific rule for **initial `0.1.0` creation** (where registries that do not support "pending publishers" require a one-time bootstrap token or initial interactive publish, after which OIDC is bound for all future releases):
+
+### Step A — Create Protected GitHub Environment (`release-v0-1-0`)
+1. In GitHub repo Settings -> **Environments** -> create **`release-v0-1-0`**.
+2. Enable **Required reviewers** (add `mehmetbahadirgungor`) and restrict **Deployment branches** to **`main`** only.
+
+### Step B — Pure Keyless OIDC Registries (Zero API Tokens Needed Even for `0.1.0`!)
+1. **PyPI (`https://pypi.org`):**
+   - Sign in (2FA enabled) -> **Your account -> Publishing -> Add a new pending publisher** (`3` entries):
+     - Project names: `openfood`, `openfood-off`, `openfood-usda`
+     - Owner: `mehmetbahadirgungor` · Repository: `openfood-sdk` · Workflow: `release-m13-2.yml` · Environment: `release-v0-1-0`
+2. **NuGet.org (`https://www.nuget.org`):**
+   - Sign in with Microsoft account (2FA enabled) -> **Trusted Publishing** -> add GitHub Actions policy:
+     - Owner: `mehmetbahadirgungor` · Repository: `openfood-sdk` · Workflow: `release-m13-2.yml` · Environment: `release-v0-1-0`
+   - Add non-secret Environment **variable** `NUGET_USERNAME` in GitHub Environment `release-v0-1-0`.
+
+### Step C — Registries Requiring One-Time First-Publish Bootstrap (Then OIDC for `0.1.x+`)
+1. **crates.io (`https://crates.io`):**
+   - Sign in with GitHub (`mehmetbahadirgungor`) and verify email.
+   - Because `crates.io` Trusted Publishing binds to existing crates, create a single short-lived token (7-day expiry, scopes `publish-new` + `publish-update`) and store as Environment secret `CRATES_IO_BOOTSTRAP_TOKEN` in `release-v0-1-0` (or publish locally). Immediately after `0.1.0` is live, enable **Trusted Publishing** (`mehmetbahadirgungor/openfood-sdk`, `release-m13-2.yml`, `release-v0-1-0`) on all 6 crates and revoke the bootstrap token.
+2. **npm (`https://www.npmjs.com`):**
+   - Sign in (2FA enabled). Create a short-lived **Granular Access Token** (7-day expiry, publish-only, 2FA bypass for CI publish) and store as Environment secret `NPM_BOOTSTRAP_TOKEN` in `release-v0-1-0`. The workflow still publishes with `--provenance` via OIDC (`id-token: write`). Immediately after `0.1.0` is live, configure **Trusted Publisher** on `openfood`, `openfood-off`, `openfood-usda` and revoke the bootstrap token.
+3. **pub.dev (`https://pub.dev`):**
+   - Sign in with Google account. Per official Dart/pub.dev policy, **creating a brand-new package (`0.1.0`) must be run interactively once via `dart pub publish`** from a local machine (`openfood`, then wait ~45s, then `openfood_off` and `openfood_usda`, extracting from the audited `target/m13-2-release-bundle/dart/*.tar.gz` archives). Immediately after `0.1.0` is live, enable **Automated publishing from GitHub Actions** (`mehmetbahadirgungor/openfood-sdk`) in each package's Admin tab for `0.1.x+`.
+
+### Step D — Maven Central Portal (`io.github.mehmetbahadirgungor`) & GPG Signing
+1. Sign in to [Sonatype Central Portal](https://central.sonatype.com) via **GitHub OAuth** (`mehmetbahadirgungor`). Your namespace **`io.github.mehmetbahadirgungor`** is verified automatically at **USD 0.00**.
+2. Generate a **Central Portal User Token** (Account -> View Account -> Generate User Token) and store `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` in GitHub Environment `release-v0-1-0` (or upload the signed ZIP manually in Central Portal).
+3. Generate an Ed25519 or RSA-4096 GPG release signing key locally (never commit private keys!), publish the **public key** to `keyserver.ubuntu.com` and `keys.openpgp.org`:
+   ```bash
+   gpg --full-generate-key
+   gpg --keyserver keyserver.ubuntu.com --send-keys <KEY_FPR>
+   gpg --keyserver keys.openpgp.org --send-keys <KEY_FPR>
+   ```
+   Either sign locally (`python3 scripts/release/prepare-maven-central.py build ... --sign`) or export armored private key + passphrase into protected GitHub Environment `release-v0-1-0` secrets `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE`.
+
+---
+
+## 5. Dependency-Safe Execution Order (Upon Explicit Final Publication Authorization)
+
+Execute strictly in order (**core before providers** in every ecosystem):
+
+1. **Step 0 — Final Local Bundle & Integrity Gate:** Run `python3 scripts/release/prepare-m13-2-bundle.py --output target/m13-2-release-bundle-final --run-registry-dry-runs` (`0` privacy leaks, `123` files, `OPENFOOD-0.1.0-SHA256SUMS.txt`).
+2. **Step 1 — Tag `v0.1.0` & GitHub Release `v0.1.0`:** Create annotated tag `v0.1.0` on `main`, publish full GitHub Release `v0.1.0` attaching all audited combined packages, 41 Python wheels, 3 Swift `.xcframework.zip` archives + `XCFRAMEWORK-SHA256SUMS.txt`, Swift platform tarballs, Android AARs + JVM JARs (`io.github.mehmetbahadirgungor`), and `OPENFOOD-0.1.0-SHA256SUMS.txt`.
+3. **Step 2 — Rust (`crates.io`):** Dispatch `release-m13-2.yml` (`target=crates`, `dry_run=false`, `use_bootstrap_token=true`): `openfood-types` -> `openfood-provider` -> `openfood-core` -> `openfood` -> `openfood-off` & `openfood-usda`. Bind OIDC Trusted Publishing and revoke bootstrap token.
+4. **Step 3 — Python (`PyPI`):** Dispatch `release-m13-2.yml` (`target=pypi`, `dry_run=false`) — 100% keyless OIDC (`29` core wheels, then `12` provider wheels).
+5. **Step 4 — JavaScript / TypeScript (`npm`):** Dispatch `release-m13-2.yml` (`target=npm`, `dry_run=false`, `use_bootstrap_token=true`) — `openfood` -> `openfood-off`, `openfood-usda` with `--provenance`. Bind OIDC Trusted Publisher and revoke bootstrap token.
+6. **Step 5 — Dart / Flutter (`pub.dev`):** Local interactive `dart pub publish` from extracted `openfood-0.1.0.tar.gz`, then `openfood_off-0.1.0.tar.gz` and `openfood_usda-0.1.0.tar.gz`. Enable GitHub Actions OIDC automated publishing in each package Admin tab.
+7. **Step 6 — C# / .NET (`NuGet.org`):** Dispatch `release-m13-2.yml` (`target=nuget`, `dry_run=false`) — 100% keyless OIDC (`OpenFood` -> `OpenFood.Off`, `OpenFood.Usda`).
+8. **Step 7 — Kotlin / Java JVM & Android (`Maven Central Portal`):** Dispatch `release-m13-2.yml` (`target=maven`, `dry_run=false`) (or upload GPG-signed bundle ZIP in Central Portal) for `io.github.mehmetbahadirgungor:openfood{,-off,-usda}-{jvm,android}:0.1.0`, inspect validation, and click **Publish** in Central Portal.
+9. **Step 8 — Swift (`SwiftPM` Decision B2):** Run `bash scripts/release/publish-swiftpm-repos.sh --stage target/m13-2-release-bundle-final/swift --check-urls --execute` (`openfood-swift` -> `openfood-off-swift`, `openfood-usda-swift` at tag `0.1.0`).
+10. **Step 9 — Post-Publication Clean-Room Smoke Tests & Token Revocation:** Verify clean installs from all 7 live registries (zero local caches, zero Rust for non-Rust SDKs), confirm every temporary bootstrap token is revoked, confirm `gitleaks` reports `0` leaks, and retain `v0.1.x` follow-up tracking for physical Android ARM64 & physical iOS native Release validation.
