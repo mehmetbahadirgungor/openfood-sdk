@@ -5,14 +5,38 @@ Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
 `0.1.0b1` mapping for Python prerelease packages; see
 [Beta Release Manifest](docs/m12-beta-release-manifest.md)).
 
-## [0.1.0-beta.1] — Public Beta Candidate (M12.1 Ready; Pending M13.1 Approval)
+## [0.1.0] — M12.2 Release Candidate Ready (Pending Explicit M13.2 Publication Authorization)
+
+Production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` on `main`
+(cryptographically source-equivalent to immutable pre-rewrite evidence SHA
+`889102a62f838f32af3b6c6c3d2f483ca69e2be6` across all 9 production paths).
+
+### Verified for `0.1.0` (M12.2 Completion)
+
+- **Complete 39/39 multi-architecture artifact matrix (`108/108` staged files):** All 6 desktop ABIs (`linux-x64`, `linux-arm64`, `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`), 5-slice Apple XCFrameworks, `arm64` & `x86_64` iOS Simulators, Android AARs (`arm64-v8a` & `x86_64`, 53/53 16 KiB ELF aligned), and Browser WASM sealed and preserved read-only (`25` sealed stages, `644` checksummed files).
+- **Final combined 6-ABI packages & 6/6 truly Rust-free verification (`m12-combined-verify.yml` run `49614867645`, 13/13 PASS):** Assembled all 12 combined packages across Dart (+ Web WASM), JavaScript/TypeScript (+ Web WASM), JVM, and .NET with `72/72` embedded desktop native binaries verified (`24/24` Linux ELF `<= GLIBC_2.34`, `24/24` single-arch macOS Mach-O `minos 13.0.0`, `24/24` Windows PE32+ `0x8664`/`0xAA64`, `12/12` `THIRD_PARTY_NOTICES.txt`) and verified clean Rust-free consumer execution across all 6 desktop runners.
+- **Complete multi-CPython wheel matrix (`m12-python-matrix.yml` run `49590983810`, 6/6 PASS):** Built, clean-venv tested, and sealed **41/41 Python wheels** (`29` core `openfood` wheels covering CPython `3.10`–`3.14` on Linux `x86_64`/`aarch64`, Windows `x64`, macOS `x86_64`/`arm64` and CPython `3.11`–`3.14` on Windows `ARM64`, plus `12` CPython-independent `py3-none` provider wheels; single-arch `macosx_13_0_<arch>` `minos 13.0` on macOS).
+- **Live public HTTPS browser staging verified across all 4 browser families (Cloudflare Pages + Workers Free plan, real OFF & proxied USDA, USD 0):** Verified Chromium `159`, Firefox `162`, genuine macOS Safari `27.2` (run `50238477453`), and physical iPhone 15 Pro Safari (`Origin A` `PASS/PASS`, `Origin B` `FAIL/FAIL`, `crossOriginIsolated: true`, strict `COOP`/`COEP`/`CORP`/`CSP`/`CORS`, client credential refusal `400`, origin refusal `403`, route/method/size restrictions `404`/`405`/`413`, server-side encrypted `USDA_API_KEY`, and HTTP `429` rate limiting + recovery). Temporary Cloudflare staging resources were deleted and verified torn down immediately after validation.
+- **Refreshed MSRV, coverage, security, license & privacy gates:** Rust `1.91.0` MSRV passed; Rust production line coverage `94.25%` across 9 core/provider/wire crates + `91.00%` on `bindings/provider-native/src/host.rs`; `cargo audit --deny warnings` (0 vulnerabilities across 328 crates), `cargo deny --locked check`, `third-party-notices.py --check`, and `gitleaks git` (0 leaks) all passed.
+
+### Known `0.1.0` Limitations & Deferred `0.1.x` Validation
+
+- **Physical Android ARM64 and physical iOS native Release execution deferred to `0.1.x`:** Approved by maintainer release policy for `0.1.0`. Android (`API 24` & `API 36`) and iOS (`arm64` & `x86_64` SwiftPM + Flutter `arm64`) native binaries are emulator/simulator-verified only in `0.1.0` (physical iPhone 15 Pro **Safari** WebAssembly was verified live). Physical device runbooks remain ready in `docs/m12-physical-device-runbook.md`.
+- **Empirically tested vs declared compatibility floors (Policy Items #2–#6 approved):**
+  - *Linux:* Empirically tested on `glibc 2.34` (`manylinux_2_34` containers) and Ubuntu `24.04` / Arch Linux; `musl`/Alpine is unsupported in `0.1.0`.
+  - *Windows:* Empirically tested on Windows Server `2025` (`x64`) and Windows `11` (`ARM64`). Consumer Windows `10`/`11` `x64` and Server `2022` are ABI-inferred, not directly runtime-tested. All Windows native binaries require the Microsoft VC++ v14 Redistributable (`VCRUNTIME140.dll`). Windows ARM64 Python wheels support CPython `>=3.11` (python.org never shipped a CPython `3.10` ARM64 installer).
+  - *Apple:* Empirically tested on `macOS 15` (`x86_64` & `arm64`) and `iOS Simulator` (`arm64` & `x86_64`). `macOS 13`/`14` and `iOS 16` floors are binary-enforced via `LC_BUILD_VERSION` (`minos 13.0` / `16.0`), not directly runtime-tested on those older OS releases.
+  - *Browsers:* Empirically tested on Chromium `159`, Firefox `162`, macOS Safari `27.2`, and physical iPhone 15 Pro Safari. Minimum browser floors (`Chrome/Edge >=116`, `Firefox >=124`, `Safari / iOS Safari >=17.4`) are API-inferred from `AbortSignal.any`; COOP/COEP is optional and verified compatible.
+- **Registry publication notes (see `docs/m13-2-publication-plan.md`):** Registry uploads await explicit maintainer M13.2 authorization, including Maven Central namespace confirmation (`io.github.mehmetbahadirgungor` free GitHub namespace vs `org.openfood` DNS verification) and SwiftPM remote GitHub Release XCFramework checksum distribution.
+
+---
+
+## [0.1.0-beta.1] — Public Beta Release (M13.1 Published 2026-12-15)
 
 Staged public beta milestone based on verified production candidate
 `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` on `main` (cryptographically
 source-equivalent to immutable pre-rewrite evidence candidate
-`889102a62f838f32af3b6c6c3d2f483ca69e2be6` across all 9 production paths). Full
-`0.1.0` multi-platform, physical-device, and public live-staging certification
-continues under M12.2 before M13.2 (`0.1.0`).
+`889102a62f838f32af3b6c6c3d2f483ca69e2be6` across all 9 production paths).
 
 ### Added
 
@@ -40,8 +64,6 @@ continues under M12.2 before M13.2 (`0.1.0`).
 - **Darwin Swift compatibility stack overflow (`39cd058`):** Switched Darwin compatibility builds to production-equivalent `--release` profile and added constrained-stack (`512 KiB` / `256 KiB`) regressions; verified on both Apple Silicon and native Intel `x86_64`.
 - **Pre-release security & ABI audit remediation:** Enforced bounded wire framing, `catch_unwind` ABI guards, cache byte bounds, and cross-SDK model/error parity across all seven ecosystems.
 
-### Known Beta Limitations (Deferred to M12.2 / `0.1.0`)
+### Historical Beta Limitations (Resolved in `0.1.0` above unless noted under `0.1.0` Known Limitations)
 
-- Durable `889102a` sealed artifact coverage is currently **13/39** slices (Linux `x86_64` all 7 SDKs + Cargo + Web WASM, Linux ARM64 `.NET 10.0.405` & `Swift 6.0.3`, Android AARs & Flutter ARM64 APK); the remaining 26/39 single-candidate slices (Apple ARM64/XCFramework, Intel `x86_64`, Windows `x64`/`ARM64`, remaining Linux ARM64) are scheduled on free public GitHub runners + Codemagic M2 in M12.2.
-- Physical Android ARM64 hardware execution, physical iPhone signed Release + iOS Safari, `x86_64` iOS simulator runtime execution, public HTTPS live browser staging, and minimum-runtime Policy Items #2–#6 sign-offs remain M12.2 gates prior to `0.1.0`.
-- Python `openfood` wheels are currently CPython-ABI-specific (`cp310`, `cp311` on `win_arm64`); multi-CPython ABI wheel policy and Intel macOS provider wheel tag (`macosx_15_0` vs `macosx_13_0`) alignment are tracked in M12.2.
+- `v0.1.0-beta.1` shipped initially with 13/39 sealed slices as a GitHub Prerelease; all 39/39 slices, 12 combined 6-ABI packages, 41 Python wheels, and 4-browser live public HTTPS staging were completed in M12.2 above.

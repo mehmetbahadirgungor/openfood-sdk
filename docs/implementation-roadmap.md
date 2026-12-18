@@ -48,7 +48,7 @@ Use the approved [repository structure](repository-module-structure.md) and [bin
 | M11 | C# SDK | .NET and NuGet packages validated. |
 | M12.1 | Public Beta Readiness | Pre-publication security/privacy audit, licensing/notices/dependency verification, public docs & support matrix, `0.1.0-beta.1` release manifest & ecosystem versioning plan, public-repo CI hardening, and independent readiness review. |
 | M13.1 | Public Beta Release (`0.1.0-beta.1`) | Explicit maintainer approval, pre-visibility hygiene, public repository launch, GitHub Prerelease `v0.1.0-beta.1` (and optional rebuilt prerelease packages if separately authorized), and beta smoke checks. |
-| M12.2 | Full Release Readiness | All deferred original M12 criteria satisfied on free public GitHub runners + Codemagic M2 + physical hardware: full 39/39 multi-arch artifact matrix, physical Android ARM64 & iPhone + iOS Safari, `x86_64` iOS simulator, public HTTPS live staging, Policy #2–#6 sign-offs, final multi-arch assembly & Rust-free consumer reruns, near-release audit refresh, independent final review, and explicit maintainer approval. |
+| M12.2 | Full Release Readiness | All full-release M12 criteria satisfied on free public GitHub runners + Cloudflare Free staging: full 39/39 multi-arch artifact matrix, `x86_64` & `arm64` iOS simulators, Android API 24 & 36 emulators, 4-browser live public HTTPS staging (incl. physical iPhone 15 Pro Safari), Policy #2–#6 sign-offs, 41/41 multi-CPython wheels, final combined 6-ABI assembly & 6/6 Rust-free consumer reruns, near-release audit refresh, and independent final review (physical Android ARM64 & physical iOS native Release explicitly deferred to `v0.1.x` per 2026-12-18 maintainer approval). |
 | M13.2 | Full `0.1.0` Release | Final `0.1.0` published across all seven registries in dependency order and post-release smoke tests completed. |
 
 Track work with GitHub Issues and Milestones rather than requiring an additional project management service. Each milestone has an objective, tasks, deliverables, acceptance criteria and dependencies. Do not impose arbitrary dates before measuring actual implementation velocity.
@@ -101,26 +101,26 @@ All applicable MVP FRs/NFRs must be satisfied; OFF and USDA providers, host-lang
 
 Under the maintainer-approved staged release strategy, release readiness is separated into two sequential gates. **No original M12 requirement is removed or weakened** — every incomplete platform-specific, hardware, or live-staging gate is explicitly preserved under M12.2.
 
-#### M12.1 — Public Beta Readiness checklist (`0.1.0-beta.1`)
+#### M12.1 — Public Beta Readiness checklist (`0.1.0-beta.1` — COMPLETED & PUBLISHED IN M13.1)
 
-- [ ] Comprehensive pre-publication security and privacy audit covering full Git history, branches, tags, workflows, historical CI logs, artifacts, documentation, secrets, credentials, and sensitive metadata completed and reported for maintainer sign-off.
-- [ ] Licensing (`MIT OR Apache-2.0`), `THIRD_PARTY_NOTICES.txt` (including Python mirrors), `cargo audit`, `cargo deny`, provider data terms (OFF ODbL / USDA CC0), coverage baselines, and known production defects verified.
-- [ ] Public repository documentation ready: `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, installation instructions, and transparent platform-support matrix.
-- [ ] Beta release manifest (`docs/m12-beta-release-manifest.md`) prepared with ONLY verified durable artifacts, accurately documented limitations, and consistent 7-ecosystem beta versioning (`0.1.0-beta.1` / PEP 440 `0.1.0b1`) without misrepresenting existing `0.1.0` candidate `889102a` archives.
-- [ ] GitHub Actions hardened for public repository operation and untrusted contributions (`permissions: contents: read`, SHA-pinned actions, `persist-credentials: false`, pinned/checksummed tools, no `pull_request_target`, no fork-accessible secrets).
-- [ ] All existing validation evidence durably preserved outside `target/` and all deferred full-release gates tracked under M12.2 with a post-public free standard GitHub-hosted runner plan.
-- [ ] Independent M12.1 readiness review completed and explicit maintainer approval obtained before any visibility change or beta publication.
+- [x] Comprehensive pre-publication security and privacy audit covering full Git history, branches, tags, workflows, historical CI logs, artifacts, documentation, secrets, credentials, and sensitive metadata completed and reported for maintainer sign-off.
+- [x] Licensing (`MIT OR Apache-2.0`), `THIRD_PARTY_NOTICES.txt` (including Python mirrors), `cargo audit`, `cargo deny`, provider data terms (OFF ODbL / USDA CC0), coverage baselines, and known production defects verified.
+- [x] Public repository documentation ready: `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, installation instructions, and transparent platform-support matrix.
+- [x] Beta release manifest (`docs/m12-beta-release-manifest.md`) prepared with ONLY verified durable artifacts, accurately documented limitations, and consistent 7-ecosystem beta versioning (`0.1.0-beta.1` / PEP 440 `0.1.0b1`) without misrepresenting existing `0.1.0` candidate `889102a` archives.
+- [x] GitHub Actions hardened for public repository operation and untrusted contributions (`permissions: contents: read`, SHA-pinned actions, `persist-credentials: false`, pinned/checksummed tools, no `pull_request_target`, no fork-accessible secrets).
+- [x] All existing validation evidence durably preserved outside `target/` and all deferred full-release gates tracked under M12.2 with a post-public free standard GitHub-hosted runner plan.
+- [x] Independent M12.1 readiness review completed and explicit maintainer approval obtained before visibility change and `v0.1.0-beta.1` GitHub Prerelease publication (`M13.1`).
 
-#### M12.2 — Full Release Readiness checklist (`0.1.0`, preserving all original M12 criteria)
+#### M12.2 — Full Release Readiness checklist (`0.1.0`, reconciled with 2026-12-18 maintainer release-policy approval)
 
-- [ ] All approved MVP features and required tests pass; coverage targets and full supported platform/language matrix validated across all 39/39 multi-architecture slices on a single final production candidate.
-- [ ] Production benchmark results across all supported platforms ready for publication; blocking security issues resolved and near-release security audit refreshed.
-- [ ] Standalone Flutter example-app integration validated; production release candidates installed and executed on physical Android ARM64 and physical iOS devices (plus `x86_64` iOS simulator runtime execution).
-- [ ] Minimum-runtime and platform-support policy decisions (Policy Items #2–#6, Python multi-CPython ABI matrix, Intel macOS provider wheel tag alignment) finalized with explicit maintainer sign-off and reflected in package READMEs.
-- [ ] Provider data licenses and current usage terms reviewed (including final ODbL compliance confirmation).
-- [ ] All seven ecosystem final combined multi-architecture packages assembled and validated, including clean installs, Rust-free non-Rust consumers, absent-provider single-provider checks, and core/provider compatibility.
-- [ ] Public HTTPS live browser staging verified across Chromium, Firefox, desktop Safari, and physical iOS Safari (CORS, CSP, COOP/COEP, provider relays, second-origin refusal).
-- [ ] Artifact integrity, SHA-256 checksums, and provenance verified across the complete release bundle; independent final release review completed and explicit maintainer readiness approval obtained.
+- [x] All approved MVP features and required tests pass; coverage targets (`94.25%` Rust core/provider/wire lines, `91.00%` `provider-native/host.rs`) and full supported platform/language matrix validated across all **39/39** multi-architecture slices (`108/108` staged files) on candidate `b75a98ca` (source-equivalent to immutable pre-rewrite `889102a`).
+- [x] Production benchmark results across all supported platforms verified and preserved; blocking security issues resolved and near-release security audit refreshed (`cargo audit` 0 vulnerabilities, `cargo deny` PASS, `gitleaks` 0 leaks).
+- [x] Standalone Flutter example-app integration validated (widget tests, Android ARM64 release APK build + API 24 `5/5` / API 36 `4/4` emulators, `arm64` & `x86_64` iOS Simulators). *Per 2026-12-18 maintainer release-policy approval, physical Android ARM64 and physical iOS native Release execution are explicitly deferred to `v0.1.x` and documented as `v0.1.0` limitations (never claimed physically verified).*
+- [x] Minimum-runtime and platform-support policy decisions (Policy Items #2–#6, **41/41** multi-CPython `cp310–cp314` ABI wheel matrix, macOS `macosx_13_0_<arch>` wheel alignment) finalized with explicit 2026-12-18 maintainer sign-off and reflected with tested-versus-declared separation in `README.md`, `CHANGELOG.md`, and `docs/m12-platform-validation.md`.
+- [x] Provider data licenses and current usage terms reviewed (OFF ODbL / USDA CC0, `THIRD_PARTY_NOTICES.txt` verified across all packaged archives).
+- [x] All seven ecosystem final combined multi-architecture packages assembled and validated (`m12-combined-verify.yml` run `49614867645`, `13/13` PASS, `72/72` embedded binaries), including clean installs, **6/6** truly Rust-free non-Rust consumers, absent-provider single-provider checks, and core/provider compatibility.
+- [x] Public HTTPS live browser staging verified across Chromium `159`, Firefox `162`, genuine macOS Safari `27.2` (run `50238477453`), and physical iPhone 15 Pro Safari on Cloudflare Free plan (real OFF & proxied USDA, `COOP`/`COEP`/`CORP`/`CSP`/`CORS`, second-origin HTTP `403`, rate limit `429`), with temporary staging resources deleted and verified torn down.
+- [x] Artifact integrity, SHA-256 checksums, and provenance verified across the complete release bundle (`25` sealed stages, `644` checksummed files); **independent final release-readiness audit** (`Independent Final M12.2 Release-Readiness Auditor`) completed with **PASS (0 blocking defects)**. **M12.2 is CLOSED** — awaiting explicit maintainer M13.2 publication authorization ([M13.2 Publication Plan](m13-2-publication-plan.md)).
 
 Preserve the detailed checklists in [Testing & Distribution](testing-distribution.md) and [Testing & CI/CD Design](testing-ci-cd-design.md). Completed PoC checks are not substitutes for production release validation.
 

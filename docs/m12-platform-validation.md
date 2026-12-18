@@ -1,42 +1,39 @@
 # M12 external platform validation plan (M12.1 Public Beta & M12.2 Full Release)
 
-Under the maintainer-approved staged public release strategy (**M12.1 Public Beta Readiness → M13.1 `0.1.0-beta.1` → M12.2 Full Release Readiness → M13.2 `0.1.0`**), this plan preserves every original external platform, minimum-runtime, physical-device, and live-staging gate. Incomplete platform-specific gates (26/39 remaining single-candidate slices, physical Android ARM64 & iPhone + iOS Safari, `x86_64` iOS simulator, public HTTPS live staging, and Policy Items #2–#6 sign-offs) are **deferred to M12.2** rather than removed or weakened. See [Beta Release Manifest](m12-beta-release-manifest.md) for M12.1 public beta scope and limitations.
+Under the maintainer-approved staged public release strategy (**M12.1 Public Beta Readiness → M13.1 `0.1.0-beta.1` → M12.2 Full Release Readiness → M13.2 `0.1.0`**) and the **2026-12-18 maintainer `v0.1.0` release-policy approval**:
+- All **39/39** multi-architecture release slices (`108/108` staged files), **12 combined 6-ABI packages (`72/72` embedded binaries)** with **6/6 truly Rust-free consumer verification** (`49614867645`), **41/41 multi-CPython wheels** (`49590983810`), and **4-browser live public HTTPS staging** (Chromium `159`, Firefox `162`, macOS Safari `27.2` `50238477453`, physical iPhone 15 Pro Safari) are **VERIFIED & DURABLY PRESERVED** (`25` sealed stages, `644` checksummed files) on candidate **`b75a98ca416cdd6f2a08734ccca20b966de5b7c2`** (source-equivalent to pre-rewrite `889102a62f838f32af3b6c6c3d2f483ca69e2be6` across all 9 production paths).
+- **Physical Android ARM64 hardware and physical iOS native Release execution are explicitly deferred to `v0.1.x`** per maintainer approval (never claimed physically verified in `v0.1.0`; emulator/simulator evidence only).
+- **Minimum-runtime Policy Items #2–#6 are APPROVED** per maintainer decision, with all user-facing documentation explicitly distinguishing empirically tested environments from declared/binary-enforced compatibility floors. See [M13.2 Publication Plan](m13-2-publication-plan.md).
 
-The locally accepted production candidate is `889102a62f838f32af3b6c6c3d2f483ca69e2be6`
-on `implementation/mvp`, superseding prior candidate `77a7600cec7d1f25d44202164699ccc48d418bbe`
-after targeted remediation of the Android API 24 native library unloading / TLS destructor
-crash (`RTLD_NODELETE` in `bindings/provider-native/src/host.rs` under `#[cfg(target_os = "android")]`
-plus defense-in-depth `-Wl,-z,nodelete` / `DF_1_NODELETE` on Android `.so` builds; `Cargo.lock`
-and all non-Android runtime code paths are unchanged). Prior `77a7600` evidence is retained
-strictly under its original candidate SHA where technical equivalence is demonstrable and is
-never relabeled as `889102a`. Record the full source and validation SHAs for each batch. M12 remains open.
-[Candidate 889102a impact and revalidation matrix](#candidate-889102a-impact-and-revalidation-matrix)
+The accepted production candidate on public `main` is **`b75a98ca416cdd6f2a08734ccca20b966de5b7c2`**
+(cryptographically source-equivalent across all 9 production paths to immutable pre-rewrite evidence
+candidate `889102a62f838f32af3b6c6c3d2f483ca69e2be6`, which superseded `77a7600cec7d1f25d44202164699ccc48d418bbe`
+after remediating the Android API 24 `RTLD_NODELETE` / `DF_1_NODELETE` unloading defect). Prior `77a7600`
+evidence is never relabeled as `889102a` or `b75a98ca`.
+[Candidate 889102a impact and revalidation matrix](#candidate-889102a-impact-and-revalidation-matrix-historical-pre-rewrite-traceability)
 
-## 🧭 Mandatory platform and runtime matrix
+## 🧭 Mandatory platform and runtime matrix (Reconciled for `v0.1.0`)
 
-NFR-019 requires Linux, Windows, macOS, Android, iOS and Web. The release must
-validate all seven SDKs, compatible independently installed OFF and USDA
-packages, and platform restrictions. The approved specifications defer exact
-per-ecosystem OS and browser floors to release validation. The table includes
-the production paths and desktop architecture candidates from the binding
-PoC. Historical PoC passes establish feasibility. Confirm final support
-and unresolved floors with the maintainer. Test declared minimums separately
-from newer runners.
+NFR-019 covers Linux, Windows, macOS, Android, iOS and Web across all seven SDKs.
+Per the 2026-12-18 maintainer policy approval, every row below explicitly
+separates **declared/binary compatibility floors** from **empirically tested
+environments** and records the `v0.1.x` deferral of physical Android ARM64 and
+physical iOS native Release execution.
 [MVP scope](mvp-scope.md) · [NFR-019](non-functional-requirements.md) ·
 [PoC platform table](binding-packaging-poc.md#-platform-coverage) ·
 [M12.1 / M12.2 checklists](implementation-roadmap.md#release-readiness-checklists-m121-public-beta--m122-full-010)
 
-| Target | SDKs and required evidence | Minimum or validation boundary | Venue and remaining work |
+| Target | Declared / Binary Floor (Policy #1–#7 Approved) | Empirically Tested Environment (`b75a98c` / equivalent `889102a`) | Reconciled M12.2 Status |
 | --- | --- | --- | --- |
-| Linux x86_64 GNU | All seven SDKs, including Swift on Linux. Native consumers, packaged providers, shared fixtures, benchmarks and integrity. | Rust 1.91, Dart 3.10, CPython 3.10, Node 22, Swift tools 6.0, Java 17, .NET 10. Verified `glibc 2.34` floor in digest-pinned `manylinux_2_34_x86_64` (CPython 3.10.22, 4 venvs, 37/37 tests, 0 skips). | **Full 7-SDK rebuild sealed directly on candidate `889102a`** (`target/m12-linux-x86_64-889102a/`, 56 sealed files, 33/33 artifacts including `Dart 3.10.0 --web`, exact `.NET 10.0.405`, `CPython 3.10.22`, `Node v22.0.0`, `JVM 17`, `Swift 6.4.3`, `Cargo`, 18/18 `EM_X86_64` ELF `<= GLIBC_2.34`, 7-SDK compat & benchmarks, 0 leaks). Non-Python OS floor policy awaits maintainer sign-off. |
-| Linux ARM64 GNU | All seven SDK ecosystems (Rust, Dart, Python, Node, JVM, exact `.NET SDK 10.0.405`, and Swift `6.0.3`) validated natively on `Linux aarch64`. | Same offered SDK floors. Exact `.NET SDK 10.0.405` passed on candidate `889102a` ([run 49298769732](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49298769732), `2m 45s`, USD 0.015 included) and **Swift `6.0.3` (`swift-tools-version: 6.0` floor) passed on candidate `889102a`** ([run 49306942106](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49306942106), `8m 33s`, USD 0.045 included). `glibc 2.34` wheel floor passed via `qemu-aarch64` (`37/37`). | All seven Linux ARM64 ecosystems validated (`run 48701195878` on `77a7600` + `run 49298769732` `.NET 10.0.405` & `run 49306942106` Swift `6.0.3` on `889102a`). Rebuild combined multi-platform contributions from `889102a` at final assembly if strict single-SHA archive provenance is required. |
-| Windows x64 MSVC | All six applicable SDK paths, installed providers, compatibility, benchmarks, and retrieved package evidence passed in [run 48762596841](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48762596841). | Exact .NET SDK 10.0.405 passed across packaging, consumers, compatibility and benchmarks. All 15 native PE binaries dynamically import `VCRUNTIME140.dll`. Windows OS floor awaits maintainer sign-off. | Standard Windows Server 2025 build 26100 was verified. Add matching consumer OS and floor evidence once the supported floor is approved. |
-| Windows ARM64 MSVC | All six applicable SDK paths, installed providers, compatibility, benchmarks, and retrieved native PE32+ ARM64 (`0xAA64`) package evidence passed in [run 48867799941](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/48867799941). | Exact .NET SDK 10.0.405, Node 22.0.0, Dart 3.10.0, Microsoft JDK 17 + JNA 5.17.0, and CPython 3.11.9 ARM64 passed. No official python.org Windows ARM64 3.10 installer exists (3.10 EOL Oct 2026); all 15 native PE binaries import `VCRUNTIME140.dll`. | Standard Windows 11 Enterprise ARM64 (`windows-11-vs2026-arm64`) verified. Policy decision on `win_arm64` CPython `>=3.11` floor and Windows OS floor awaits maintainer sign-off. |
-| macOS ARM64 | All seven native SDK paths, 5-slice SwiftPM XCFramework, ARM64 SwiftPM iOS Simulator consumers, release-profile compatibility, benchmarks, and retrieved 58-file/33-artifact native ARM64 package evidence passed on Codemagic M2 (build `6b1f0a6fdbc5e1154479e793`, 24m 50s). | Verified on macOS 26.5.1, Xcode 26.6 (Swift 6.3.3), CPython 3.10.20 arm64, Node 22.22.2, Dart 3.10.0, Zulu JDK 17.0.19, and exact .NET 10.0.405. `minos 13.0` verified in Mach-O headers; macOS 13 / Swift 6.0 runtime floors await maintainer policy decision. | Codemagic M2 `m12-macos-arm64` passed (`15/15` native `arm64` Mach-O libs + `9/9` XCFramework slices verified). Separate macOS 13 / Swift 6.0 runtime requires a matching host. |
-| macOS x86_64 | Native Intel clean consumers across all seven SDKs, 5-slice XCFramework assembly, native providers, compatibility, benchmarks, package integrity, and provenance. | macOS 13 for SwiftPM. `swift-ios` is explicitly decoupled (`OPENFOOD_APPLE_SWIFT_IOS=0`) and tracked under the separate iOS simulator gate below. | Attempt 3 ([run 49143686385](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49143686385)) passed all 15 packaging and installed-consumer phases. Option B continuation attempt 1 ([run 49314527530](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/49314527530), `39m 09s` job / 40 rounded min = USD 2.480 conservative included) passed all 10/10 validation phases on `889102a` — including all 7-SDK `--release` compatibility (`PASS Swift compatibility runner`, confirming `39cd058` on real Intel `x86_64`), all 7-SDK benchmarks, 30 host archives / 15 `x86_64` Mach-O libraries (in retrieved diagnostics), and `m12-evidence.py record/verify` (`46/46` files in Step 6 log) — then hit the 38m step timeout 1.5s later during temp-dir cleanup before Step 7 upload (diagnostics only retrieved; NOT counted as sealed package upload). Do NOT retry on remaining ~USD 0.710 allowance. Post-reset workflow hardened (`60m` job cap / max USD 3.782, `48m` `--stage-only` validation, skipped ephemeral `$tools` deletion on success, independent `4m` `m12-apple-finalize.sh` seal step + `5m` upload gated on `steps.seal.outcome == 'success'`); sealed Intel package retrieval awaits quota reset. |
-| Android ARM64 and x86_64 | Rust platform runtime, installed Kotlin/Java AARs, production Flutter app and physical ARM64 execution. Record core-only, OFF-only, USDA-only and combined Maven consumers. | AAR and NDK API 24 preserved (not raised). Candidate `889102a` passed **5/5** on Android 7.0 (API 24) `x86_64` (`core`, `off`, `usda`, `both` + hybrid un-flagged custom provider `RTLD_NODELETE` proof) and **4/4** on Android 16 (API 36) `x86_64` with joined worker-thread termination, init-failure handling, concurrent dispatch, and bounded repeated load/close `VmRSS` (+68–1024 KiB). | Candidate `889102a` Android stage built, verified (`53/53` ELF 16 KiB alignment + `DF_1_NODELETE` on all 23 `libopenfood_*.so` libs), and sealed; 3/3 Flutter Pantry widget tests passed. Physical Android ARM64 hardware execution (`scripts/test/m12-physical-android.sh`) and 16 KiB runtime page-size confirmation remain open. |
-| iOS ARM64 physical and ARM64/x86_64 simulator slices | Swift installed package (`core`, `off`, `usda`, `both` via minimal Xcode project + shared scheme) and packaged Flutter app, owned signing, native ARM64 physical installation and separate ARM64 and x86_64 simulator execution. | iOS 16 for SwiftPM (`minos 16.0` verified). Flutter example requires Flutter 3.47 and Dart 3.13. XCFramework compilation does not satisfy simulator runtime execution. | ARM64 SwiftPM Release simulator consumers (`core`, `off`, `usda`, `both`) passed in Codemagic build `6b1f0a6fdbc5e1154479e793`, and Flutter ARM64 iOS simulator passed in build `6b1fac0ebddbd5451f9e4d1b`. Physical iPhone verification helper (`scripts/test/m12-physical-ios-verify.sh`) is ready. `x86_64` simulator, iOS 16 floor policy, and physical iPhone signed Release execution remain open. |
-| Browser WASM | JavaScript/TypeScript and Dart/Flutter. Installed core and provider modules, callbacks, cancellation, isolated context, CORS, CSP, MIME and live staging. | `AbortSignal.any` pins exact numerical browser floor to Chrome/Edge `>= 116`, Firefox `>= 124`, Safari / iOS Safari `>= 17.4` (awaiting policy sign-off); WASM is single-threaded (COOP/COEP optional/compatible). | Chromium, Firefox, and genuine desktop Safari 26.5 (`build 6b1fb76b5b127f6f8cbb204e`) offline suites passed. Local HTTPS staging (`scripts/test/m12-browser-staging-local.py`) passed on Chromium 159 & Firefox 162 (`crossOriginIsolated: true`, strict CSP/COOP/COEP/CORP, exact-origin relays, 17 excluded-origin 403 refusals, 0 secret leaks). Public HTTPS live staging (Chromium/Firefox/Safari + physical iOS Safari) and browser floor sign-off remain open. |
+| Linux `x86_64` GNU | `glibc >= 2.34` GNU; Rust `1.91+`, Dart `>=3.10`, CPython `>=3.10`, Node `>=22`, Swift `6.0+`, JDK `17+`, `.NET 10.0`. `musl`/Alpine out of scope. | Local `b75a98c` (`m12-linux-x86_64-b75a98c`, all 7 SDKs), Ubuntu `24.04` combined Rust-free (`49614867645`), Python `3.10–3.14` (`49590983810`), digest-pinned `manylinux_2_34_x86_64` Docker (`37/37`). | **VERIFIED & SEALED (all 7 SDKs).** |
+| Linux ARM64 GNU | `glibc >= 2.34` GNU; same offered SDK floors (`Swift 6.0+` retained). `musl`/Alpine out of scope. | Ubuntu `24.04` ARM64 (`49482926090`, `.NET 10.0.405` `49298769732`, GPG-verified Swift `6.0.3` `49306942106`, combined Rust-free `49614867645`, Python `3.10–3.14` `49590983810`), `manylinux_2_34_aarch64` via `qemu-aarch64` (`37/37`). | **VERIFIED & SEALED (all 7 SDKs).** |
+| Windows `x64` MSVC | Windows `x64` + Microsoft VC++ v14 Redistributable (`VCRUNTIME140.dll`); CPython `>=3.10`, `.NET 10.0`, JDK `17+`, Node `>=22`, Dart `>=3.10`. | Windows Server `2025` (`49482933049`, combined Rust-free `49614867645`, Python `3.10–3.14` `49590983810`). Consumer Windows `10`/`11` `x64` and Server `2022` are ABI-inferred, not directly runtime-tested. | **VERIFIED & SEALED (all 6 applicable SDKs).** |
+| Windows ARM64 MSVC | Windows `11` ARM64 + VC++ v14 Redistributable; CPython `>=3.11` (no official python.org 3.10 ARM64 installer). | Windows `11` ARM64 (`49482939565`, combined Rust-free `49614867645`, Python `3.11–3.14` `49590983810`, PE32+ `0xAA64` verified). | **VERIFIED & SEALED (all 6 applicable SDKs).** |
+| macOS ARM64 | `macOS >= 13.0` (`LC_BUILD_VERSION minos = 13.0.0`, single-arch `arm64`, `macosx_13_0_arm64` wheels). | `macos-15` ARM64 (`49505385199`, `49581489443`, combined Rust-free `49614867645`, Python `3.10–3.14` `49590983810`). `macOS 13`/`14` runtime is binary-targeted (`minos 13.0`), not directly runtime-tested. | **VERIFIED & SEALED (all 7 SDKs + 5-slice XCFrameworks).** |
+| macOS `x86_64` (Intel) | `macOS >= 13.0` (`LC_BUILD_VERSION minos = 13.0.0`, single-arch `x86_64`, `macosx_13_0_x86_64` wheels). | `macos-15-intel` (`49482946134`, `49581500480`, combined Rust-free `49614867645`, Python `3.10–3.14` `49590983810`). `macOS 13`/`14` runtime is binary-targeted (`minos 13.0`), not directly runtime-tested. | **VERIFIED & SEALED (all 7 SDKs + 5-slice XCFrameworks).** |
+| Android (`arm64-v8a` & `x86_64`) | Android API `24+`, 16 KiB ELF aligned (`53/53`), `RTLD_NODELETE` + `DF_1_NODELETE`. | Android API `24` emulator (`5/5` PASS incl. un-flagged custom provider) & API `36` emulator (`4/4` PASS); Flutter ARM64 release APK built & verified (`m12-android-889102a`); 3/3 Flutter widget tests PASS. | **EMULATOR-VERIFIED FOR `v0.1.0`.** Physical Android ARM64 hardware execution deferred to `v0.1.x` per 2026-12-18 maintainer approval. |
+| iOS (`arm64` device & `arm64`/`x86_64` simulators) | `iOS >= 16.0` (`LC_BUILD_VERSION minos = 16.0`); Flutter example `>=3.47.0` / Dart `>=3.13.0`. | SwiftPM Release consumers on `arm64` (`49505385199`) & `x86_64` (`49482952447`) iOS Simulators (all 4 configs); Flutter `3.47.9` `arm64` iOS Simulator (`49482966072`). `iOS 16` runtime is binary-targeted (`minos 16.0`). | **SIMULATOR-VERIFIED FOR `v0.1.0`.** Physical iPhone signed native Release execution deferred to `v0.1.x` per 2026-12-18 maintainer approval. |
+| Browser WASM (JS/TS & Dart Web) | Chrome/Edge `>=116`, Firefox `>=124` (`128 ESR`), Safari / iOS Safari `>=17.4` (`AbortSignal.any`; COOP/COEP optional & compatible). | Live public HTTPS Cloudflare Free staging (real OFF & proxied USDA): Chromium `159`, Firefox `162`, genuine macOS Safari `27.2` (`50238477453`), and **physical iPhone 15 Pro Safari** (Origin A `PASS/PASS`, Origin B `FAIL/FAIL`, `429` rate limit). Legacy floor browser releases are API-inferred, not directly runtime-tested. | **VERIFIED LIVE ACROSS ALL 4 BROWSER FAMILIES.** |
 
 Keep minimum consumer versions separate from pinned build tools. The Rust
 builder is 1.96 and MSRV is 1.91. Xcode 26.6 provides Swift 6.3 and is not a
@@ -247,10 +244,14 @@ COOP/COEP/CORP headers, `application/wasm` MIME type, exact-origin OFF/USDA
 relays, secret non-disclosure, and second-origin CORS refusal is automated via
 `python3 scripts/test/m12-browser-staging-local.py <dart-archives> <js-archives>`
 (verified against Chromium and Firefox over ephemeral local HTTPS). Public
-HTTPS live staging against real OFF staging and a consumer-operated USDA proxy
-remains a separate maintainer-authorized gate.
+HTTPS live staging against real OFF staging and a Cloudflare Free USDA proxy
+was subsequently executed and verified across Chromium `159`, Firefox `162`,
+genuine macOS Safari `27.2` (`50238477453`), and physical iPhone 15 Pro Safari,
+then torn down cleanly (see [Public HTTPS Staging](m12-public-https-staging.md)).
 
-## 🔁 Candidate 889102a impact and revalidation matrix
+## 🔁 Candidate 889102a impact and revalidation matrix (Historical Pre-Rewrite Traceability)
+
+*Historical traceability note:* The table below records the original `77a7600 -> 889102a` impact analysis prior to the public repository launch; all subsequent `b75a98ca` single-SHA rebuilds (`39/39` slices, `12` combined 6-ABI packages, `41/41` Python wheels, `macosx_13_0_<arch>` wheel tag alignment, and 4-browser live public HTTPS staging) are now **completed and sealed** as summarized in the top matrix above.
 
 Production candidate `889102a62f838f32af3b6c6c3d2f483ca69e2be6` differs from prior candidate `77a7600cec7d1f25d44202164699ccc48d418bbe` **only** in:
 - `bindings/provider-native/Cargo.toml`: adds `target_os = "android"` to the existing `libc = "0.2"` dependency (`Cargo.lock` is byte-identical; zero new crates).
@@ -288,55 +289,44 @@ Verified release evidence is preserved outside `target/` in the git-ignored dura
 `scripts/package/m12-assemble-inventory.py` (default roots: `m12-evidence-archive/sealed` and `target`; tested by `scripts/test/m12-assemble-inventory-test.py`) scans strictly provenance-sealed stages, rejects unsealed/legacy dirs and superseded `77a7600` Android stages, never relabels prior candidates as `889102a`, and stages the exact `OPENFOOD_{DART,JS,JVM,DOTNET}_NATIVES_DIR` merge trees plus `cargo/`, `python/`, `swift/`, and `android/` collections with an `ASSEMBLY-PROVENANCE.json` manifest.
 
 Current durable inventory across all **39 required multi-architecture release slices** (`python3 scripts/package/m12-assemble-inventory.py inventory --roots m12-evidence-archive/sealed`):
-- **13/39 slices sealed directly on `889102a` and durably archived outside `target/` (4 sealed stages + 1 segregated diagnostic bundle = 120 checksummed archive files: 117 read-only staged/diagnostic files + 3 top-level index/marker files, 0 leaks):**
-  - `m12-evidence-archive/sealed/m12-linux-x86_64-889102a/` (9 slices, 56 files): `cargo/source`, `dart/linux-x64`, `dart/web`, `javascript/linux-x64`, `javascript/wasm`, `python/linux-x64`, `swift/linux-x64`, `jvm/linux-x64`, `dotnet/linux-x64`.
-  - `m12-evidence-archive/sealed/m12-linux-arm64-dotnet-49298769732/` (1 slice, 10 files): `dotnet/linux-arm64` (exact `.NET 10.0.405`).
-  - `m12-evidence-archive/sealed/m12-linux-arm64-swift-49306942106/` (1 slice, 10 files): `swift/linux-arm64` (Swift `6.0.3`).
-  - `m12-evidence-archive/sealed/m12-android-889102a/` (2 slices, 17 files): `android/aar-arm64-x86_64`, `dart/android-flutter-arm64` (regenerated on unchanged `889102a` @ `358b29a`, verified 53/53 ELF 16 KiB + 23/23 `DF_1_NODELETE` + 5/5 APK signatures/`zipalign`; original API 24 5/5 & API 36 4/4 runtime evidence preserved in `IMPLEMENTATION_STATUS.md`).
-  - Segregated diagnostics: `m12-evidence-archive/diagnostics/m12-intel-continuation-49314527530-diag/` (15 verified diagnostic files from `run 49314527530`; not counted as sealed packages).
-- **26/39 slices still needed for a strict single-candidate `889102a` final multi-arch assembly:**
-  - **7 Apple ARM64 / XCFramework slices (USD 0 Codemagic M2 rebuild, prepared, ~45 M2 min actual / 240m cap vs ~450 free min):** `dart/osx-arm64`, `dart/ios-flutter-arm64-sim`, `javascript/osx-arm64`, `python/osx-arm64`, `swift/apple-xcframework`, `jvm/osx-arm64`, `dotnet/osx-arm64`.
-  - **5 Intel macOS `x86_64` slices (post-reset GitHub Actions `suite=rust-ios`, max USD 3.782):** `dart/osx-x64`, `javascript/osx-x64`, `python/osx-x64`, `jvm/osx-x64`, `dotnet/osx-x64`.
-  - **14 Linux ARM64 (4) + Windows `x64` (5) + Windows ARM64 (5) slices:** `dart`/`javascript`/`python`/`jvm` on `linux-arm64`; `dart`/`javascript`/`python`/`jvm`/`dotnet` on `win-x64` and `win-arm64` (previously passed on invariant `77a7600`; post-reset single-SHA `889102a` rebuilds cost ~USD 1.56 combined across `suite=dart`, `windows-jvm`, `windows-arm`).
+- **39/39 `SEALED_CANDIDATE` (`0` `EQUIVALENT_PRIOR`, `0` `MISSING`)**, preserved read-only across **`25` sealed stages**, `1` segregated diagnostic bundle, and **`644` checksummed archive files** (`python3 scripts/package/m12-preserve-evidence.py verify`: PASS, `0` leaks):
+  - All 6 desktop native stages (`linux-x64`, `linux-arm64`, `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`), 5-slice Apple XCFrameworks, `arm64` & `x86_64` SwiftPM + Flutter iOS Simulators, Android AARs + Flutter ARM64 APK (`m12-android-889102a`), and single-arch `macosx_13_0_<arch>` Python wheels.
+  - Final combined 6-ABI multi-architecture packages (`m12-combined-multiarch-49614867645`, `72/72` embedded binaries, verified across `6/6` truly Rust-free desktop runners in `49614867645`).
+  - Complete `41/41` multi-CPython wheel matrix (`m12-python-matrix-*-49590983810`).
+  - Complete 4-browser live public HTTPS staging evidence (`m12-public-https-staging-chromium-firefox`, `m12-public-https-staging-macos-safari-50238477453`, `m12-public-https-staging-ios-safari-iphone15pro`).
 
-## 📋 Pending minimum-runtime and platform-support policy decisions
+## 📋 Approved minimum-runtime and platform-support policy decisions (Maintainer Sign-Off 2026-12-18)
 
-The empirical audit below summarizes each unresolved minimum-runtime or
-platform-support commitment while **recommending broad platform support**
-(retaining **Android API 24** — now fixed and verified on `889102a` — and
-retaining **Swift on Linux ARM64** rather than silently narrowing existing OS,
-browser, or runtime commitments). Explicit maintainer sign-off is required
-before M12 closes:
+All seven policy areas below are **CLOSED / APPROVED** for `v0.1.0` under the maintainer's 2026-12-18 release-policy approval. Every user-facing document (`README.md`, `CHANGELOG.md`, `docs/release-validation.md`, and issue `#1`) explicitly separates **empirically tested environments** from **declared or binary-enforced compatibility floors**, and defers physical Android ARM64 and physical iOS native Release execution to `v0.1.x`:
 
-| # | Policy area | Empirical evidence from candidate `889102a` (and invariant `77a7600` binaries) | Recommended policy (broad support) | Alternative requiring explicit maintainer approval |
+| # | Policy area | Empirical evidence on `b75a98c` (`889102a`) | Approved `v0.1.0` policy | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Swift on Linux ARM64 | **CLOSED on candidate `889102a`:** `run 49306942106` passed GPG-verified Swift `6.0.3` (`aarch64-unknown-linux-gnu`) packaging, 4 Rust-free SwiftPM consumers, 6/6 native ABI tests, `compatibility.sh swift`, and `EM_AARCH64` / `<= GLIBC_2.34` integrity (`8m 33s`, USD 0.045 included). | **1A (Completed):** Broad support retained — Swift Linux ARM64 and the Linux Swift 6.0 minimum floor are verified directly on `889102a`. | — |
-| 2 | CPython 3.10 on Windows ARM64 | Official python.org Windows ARM64 installers started in **3.11.0** (no official 3.10 ARM64 installer exists), and CPython 3.10 reached upstream EOL on Oct 1, 2026 (PEP 619). Note also: `openfood` currently ships CPython-ABI-specific wheels (`cp310`, `cp311` on `win_arm64`, no `abi3`/sdist), so PyPI distribution for newer CPython 3.11–3.14 runtimes needs a pre-M13 multi-version wheel or `abi3` decision. | **2A (Recommended):** Keep `requires-python = ">=3.10"` (zero candidate change; preserves verified 3.10 on Linux/macOS/Win x64) and explicitly document `win_arm64` floor as CPython `>=3.11`; decide multi-CPython wheel matrix before M13 publication. | **2B:** Source-build CPython 3.10 ARM64 locally solely to validate an EOL unsupported build. |
-| 3 | Linux `glibc` / OS floor | `readelf -V` across all 18 local `889102a` `x86_64` `.so`/`.node` and all retrieved `ARM64` `.so`/`.node` binaries confirms uniform ceiling **`GLIBC_2.34` + `GCC_4.2.0`** (GNU-only; no musl/Alpine). Verified in digest-pinned `manylinux_2_34` (`glibc 2.34`). | **3A (Recommended):** Declare Linux desktop floor as **`glibc >= 2.34` GNU** (Ubuntu 22.04+, Debian 12+, RHEL 9 / Rocky 9+); document musl/Alpine as out-of-scope for MVP. | **3B:** Lower floor below `glibc 2.34` (requires rebuilding all Linux artifacts in an older toolchain). |
-| 4 | Windows OS floor & MSVC runtime | PE import inspection of all 30 retrieved Windows binaries (`win-x64` & `win-arm64`) shows every native DLL/`.node`/`.pyd` dynamically imports OS UCRT and **`VCRUNTIME140.dll`** (Microsoft VC++ v14 Redistributable — not preinstalled on bare Windows). Empirically tested hosts: **Windows Server 2025 (`x64`)** and **Windows 11 ARM64**. Windows 10 free support ended Oct 14, 2025. | **4A (Recommended):** Preserve existing Windows x64/ARM64 commitments; explicitly distinguish **runtime-tested OSes (Windows Server 2025 `x64`, Windows 11 `ARM64`)** from compatibility-targeted Windows 11 `x64` / Server 2022, and document the Microsoft VC++ v14 Redistributable prerequisite. | **4B:** Add a `windows-2022` sealed-package smoke check (~USD 0.08 included compute) to certify Server 2022 directly. |
-| 5 | macOS 13 / iOS 16 / Swift 6.0 & Flutter floor | Mach-O `LC_BUILD_VERSION` verified `minos 13.0` (macOS) and `minos 16.0` (iOS XCFrameworks & Flutter Simulator `Runner`). Empirically tested Apple OSes: **macOS 15.8.3 (`x86_64`)**, **macOS 26.5.1 (`arm64`)**, and **iOS Simulator 26.5 (`arm64`)** (physical iPhone open). Dart SDK floor is `>=3.10.0`; Flutter example floor is `Flutter >=3.47.0` / `Dart >=3.13.0`. (Note Intel `openfood_{off,usda}` `macosx_15_0_x86_64` wheel tag investigation above.) | **5A (Recommended):** Preserve binary deployment targets (`minos` 13.0 / 16.0, Swift tools 6.0), distinguish **runtime-certified Apple OSes (macOS 15+, iOS 26.5 simulator; physical iPhone pending)** from binary deployment targets, and document the Dart SDK vs Flutter example split explicitly. | **5B:** Obtain maintainer-owned macOS 13 / iOS 16 hosts/simulators to runtime-certify the lower deployment target. |
-| 6 | Numerical Browser WASM floor & COOP/COEP | `packages/javascript/openfood/src/client.ts:450` calls `AbortSignal.any([signal])`, pinning the exact API floor to **Chrome/Edge `>= 116`, Firefox `>= 124` (`128 ESR`), Safari / iOS Safari `>= 17.4`**. Production WASM compiles single-threaded (`wasm32-unknown-unknown`, no `+atomics`/`SharedArrayBuffer`), so COOP/COEP is **not required** by OpenFood WASM while remaining fully compatible when enabled. | **6A (Recommended):** Declare numerical browser minimums **Chrome/Edge `>= 116`, Firefox `>= 124` (`128 ESR`), Safari / iOS Safari `>= 17.4`** and document COOP/COEP as optional/compatible rather than mandatory. | **6B:** Polyfill/replace `AbortSignal.any` (would modify candidate `889102a`) to lower browser floors further. |
-| 7 | Linux ARM64 `.NET SDK 10.0.405` parity | **CLOSED on candidate `889102a`:** `run 49298769732` passed `dotnet 10.0.405 linux-arm64` packaging, 4 Rust-free consumers, 6/6 native ABI tests, `compatibility.sh dotnet`, and `EM_AARCH64` / `<= GLIBC_2.34` integrity (`2m 45s`, USD 0.015 included). | **7A (Completed):** Parity closed directly on `889102a`; no further `.NET` ARM64 rerun needed. | — |
+| 1 | Swift on Linux ARM64 | `run 49306942106`: GPG-verified Swift `6.0.3` (`aarch64-unknown-linux-gnu`), 4 Rust-free SwiftPM consumers, 6/6 native ABI tests, `compatibility.sh swift`, `EM_AARCH64` / `<= GLIBC_2.34`. | **1A — Retained:** Broad Swift Linux ARM64 and Swift `6.0` floor support verified directly. | **CLOSED** |
+| 2 | CPython 3.10 on Windows ARM64 & multi-CPython ABI | `run 49590983810`: **41/41 wheels** (`cp310`–`cp314` across Linux `x64`/`arm64`, Windows `x64`, macOS `x64`/`arm64`; `cp311`–`cp314` on Windows `ARM64` + `12` `py3-none` provider wheels). No official python.org 3.10 `win_arm64` installer exists. | **2A — Approved:** Keep `requires-python = ">=3.10"`, publish all 41 verified wheels (`cp310–cp314`), and explicitly document `win_arm64` as CPython `>=3.11`. | **APPROVED** |
+| 3 | Linux `glibc` / OS floor | `24/24` combined Linux ELFs & `14/14` Python Linux wheels verified `<= GLIBC_2.34`; digest-pinned `manylinux_2_34` `x86_64` (Docker) & `aarch64` (`qemu-aarch64`) passed `37/37`. | **3A — Approved:** Declare Linux desktop floor as `glibc >= 2.34` GNU (`Ubuntu 22.04+`, `Debian 12+`, `RHEL 9+`); document `musl`/Alpine as unsupported in `v0.1.0`. | **APPROVED** |
+| 4 | Windows OS floor & MSVC runtime | `24/24` combined Windows PE32+ binaries (`0x8664`/`0xAA64`) & `13/13` Python wheels import `VCRUNTIME140.dll`. Empirically tested on **Windows Server 2025 (`x64`)** and **Windows 11 (`ARM64`)** (`49482933049`, `49482939565`, `49614867645`). | **4A — Approved:** Distinguish empirically tested Windows hosts from ABI-inferred Windows `10`/`11` `x64` / Server `2022` compatibility, and document the Microsoft VC++ v14 Redistributable prerequisite. | **APPROVED** |
+| 5 | macOS 13 / iOS 16 / Swift 6.0 & Flutter floor | `LC_BUILD_VERSION` verified `minos 13.0` (all macOS binaries + `macosx_13_0_<arch>` Python wheels `49581489443`/`49581500480`) and `minos 16.0` (iOS XCFrameworks & `arm64`/`x86_64` iOS Simulators `49505385199`/`49482952447`/`49482966072`). Empirically tested on `macOS 15` (`x86_64` & `arm64`) and iOS Simulators. | **5A — Approved:** Preserve `minos 13.0`/`16.0` targets and Swift `6.0` floor, explicitly distinguish empirically tested `macOS 15` & iOS Simulators from binary-targeted `macOS 13/14` & `iOS 16`, document Dart `>=3.10.0` vs Flutter example `>=3.47.0`, and defer physical iPhone native Release execution to `v0.1.x`. | **APPROVED** |
+| 6 | Numerical Browser WASM floor & COOP/COEP | Static Web API audit confirms `AbortSignal.any` (`packages/javascript/openfood/src/client.ts:450`) sets floor `Chrome/Edge >=116`, `Firefox >=124` (`128 ESR`), `Safari / iOS Safari >=17.4`. Empirically tested live via Cloudflare Free HTTPS staging on Chromium `159`, Firefox `162`, macOS Safari `27.2` (`50238477453`), and physical iPhone 15 Pro Safari. | **6A — Approved:** Declare API-inferred numerical browser floors explicitly separated from tested modern browser versions, and document COOP/COEP as optional/compatible. | **APPROVED** |
+| 7 | Linux ARM64 `.NET SDK 10.0.405` parity | `run 49298769732` + `run 49482926090` + combined Rust-free `run 49614867645`: exact `.NET 10.0.405` verified natively on `ubuntu-24.04-arm`. | **7A — Completed:** Parity closed directly on candidate `b75a98c` (`889102a`). | **CLOSED** |
 
-## 🆓 Post-public M12.2 free standard GitHub-hosted runner plan
+## 🆓 Post-public M12.2 free standard GitHub-hosted runner execution (COMPLETED at USD 0)
 
-Once the repository becomes **public** in M13.1 (after explicit maintainer approval), GitHub Actions standard hosted runners are **free for public repositories** under GitHub's current billing policy (USD 0 compute, subject to standard job duration/concurrency/storage limits). This unlocks completing the remaining **26/39** multi-architecture slices on candidate `889102a` (or the final M12.2 candidate) without consuming private included-compute quota:
+After M13.1 launched public repository `mehmetbahadirgungor/openfood-sdk` (`id=1497366709`), every remaining M12.2 matrix batch executed at **USD 0.00** on free standard public GitHub-hosted runners and was durably preserved read-only under `m12-evidence-archive/sealed/`:
 
-| M12.2 Batch | Standard Public Runner | Workflow / Script | Slices Closed (toward 39/39) | Notes |
-| --- | --- | --- | ---: | --- |
-| Apple ARM64 desktop + 5-slice XCFramework + ARM64 iOS Simulator | `macos-15` (free public) or Codemagic `mac_mini_m2` (fallback, ~45m / 450 free min) | `m12-apple-runner.sh desktop` / `codemagic.yaml` `m12-macos-arm64`, `m12-ios-simulator`, `m12-safari` | 7 | Re-establishes direct `889102a` provenance for `osx-arm64`, `apple-xcframework`, `ios-flutter-arm64-sim`, and `889102a` Safari |
-| Native Intel `x86_64` macOS continuation (hardened decoupled seal/upload) | `macos-15-intel` (free public) | `binding-poc-native.yml` (`suite=rust-ios`, `60m` cap / `48m` validate / `4m` seal / `5m` upload) | 5 | Closes `osx-x64` across Dart, JS, Python, JVM, .NET + records Mach-O `LC_BUILD_VERSION` wheel metadata |
-| Linux ARM64 remaining ecosystems | `ubuntu-24.04-arm` (free public) | `binding-poc-native.yml` (`suite=dart`) | 4 | Closes single-SHA `889102a` `linux-arm64` for Dart, JS, Python, JVM (`dotnet` & `swift` already sealed on `889102a`) |
-| Windows `x64` single-SHA rebuild | `windows-2025` (free public) | `binding-poc-native.yml` (`suite=windows-jvm`) | 5 | Closes single-SHA `889102a` `win-x64` across Dart, JS, Python, JVM, .NET |
-| Windows ARM64 single-SHA rebuild | `windows-11-arm` (free public) | `binding-poc-native.yml` (`suite=windows-arm`) | 5 | Closes single-SHA `889102a` `win-arm64` across Dart, JS, Python, JVM, .NET |
-| `x86_64` iOS Simulator SwiftPM Release consumers | `macos-15-intel` (free public) | `scripts/test/m12-swift-ios.sh` | runtime gate | Separate simulator runtime gate (4 configs: `core`, `off`, `usda`, `both`) |
+| Completed M12.2 Batch | Public Standard Runner | Completed Run ID(s) | Outcome |
+| --- | --- | --- | --- |
+| Apple ARM64 desktop + 5-slice XCFramework + ARM64 iOS Simulator + Safari | `macos-15` | `49505385199`, `49482966072`, `49482972846`, `49581489443`, `50238477453` | **PASS & SEALED** |
+| Native Intel `x86_64` macOS + `x86_64` iOS Simulator | `macos-15-intel` | `49482946134`, `49482952447`, `49581500480` | **PASS & SEALED** |
+| Linux ARM64 remaining ecosystems | `ubuntu-24.04-arm` | `49482926090` (+ `49298769732` `.NET`, `49306942106` `Swift 6.0.3`) | **PASS & SEALED** |
+| Windows `x64` & Windows ARM64 single-SHA rebuilds | `windows-2025`, `windows-11-arm` | `49482933049`, `49482939565` | **PASS & SEALED** |
+| Combined 6-ABI assembly + 6/6 Rust-free verification | All 6 desktop runners | `49614867645` (`13/13` PASS) | **PASS & SEALED** |
+| 41/41 Multi-CPython ABI wheel matrix (`cp310–cp314`) | All 6 desktop runners | `49590983810` (`6/6` PASS) | **PASS & SEALED** |
 
-All retrieved M12.2 stages will be archived immediately via `scripts/package/m12-preserve-evidence.py preserve-sealed` into `m12-evidence-archive/sealed/` and assembled into final combined multi-architecture packages via `scripts/package/m12-assemble-inventory.py stage-natives`. Physical Android ARM64 (`m12-physical-android.sh`), physical iPhone signed Release (`m12-physical-ios-verify.sh`) + iOS Safari, public HTTPS live staging, and Policy #2–#6 sign-offs remain mandatory M12.2 gates prior to M13.2 (`0.1.0`).
+Per the 2026-12-18 maintainer `v0.1.0` policy approval, physical Android ARM64 (`m12-physical-android.sh`) and physical iPhone signed native Release (`m12-physical-ios-verify.sh`) are explicitly deferred to `v0.1.x` (while physical iPhone 15 Pro **Safari** live public HTTPS staging passed and is sealed).
 
-## 💰 Zero-spend batches (private-repository pre-flip accounting)
+## 💰 Historical zero-spend planning record (Pre-M13.1 private-repository era)
 
-Pricing and image availability checked December 9, 2026. The GitHub repo is
-private and standard runners draw from the account's included compute value.
+*Historical note:* The cost tables, local preparation bullets, and step ordering below preserve the pre-M13.1 private-repository planning record from December 9–14, 2026 before the public repository launch and M12.2 completion documented above. Pricing and image availability checked December 9, 2026 while the repository was private:
 Official rates are USD 0.005/min for Linux ARM64, USD 0.010/min for either
 Windows architecture and USD 0.062/min for macOS Intel. GitHub rounds
 each job up to a whole minute. The included USD value is shared with other
@@ -419,19 +409,23 @@ The language floor remains .NET 10. [Microsoft .NET 10 releases](https://dotnet.
   four staged JVM APKs ran successfully on a native x86_64 Android API 36
   emulator with 4 KiB runtime pages. Android API 24 minimum-floor validation
   subsequently **passed 5/5** on remediated candidate `889102a` (alongside
-  API 36 **4/4**); physical Android ARM64 execution remains open.
+  API 36 **4/4**); physical Android ARM64 hardware execution was subsequently
+  deferred to `v0.1.x` per 2026-12-18 maintainer approval.
 - The browser staging assembler installed the three verified npm archives
   offline and compiled the Dart consumer from the three extracted Pub
   archives. Two settings tests passed, including credential URL and
-  provider production endpoint rejection. Desktop Safari 26.5 offline browser
-  validation **passed** on Codemagic (`build 6b1fb76b5b127f6f8cbb204e`), and
-  local HTTPS staging passed on Chromium 159 and Firefox 162; public HTTPS
-  live staging and physical iOS Safari remain open.
+  provider production endpoint rejection. Desktop Safari offline browser
+  validation passed, local HTTPS staging passed on Chromium 159 and Firefox
+  162, and live public HTTPS Cloudflare staging subsequently passed across
+  Chromium `159`, Firefox `162`, macOS Safari `27.2` (`50238477453`), and
+  physical iPhone 15 Pro Safari.
 - Provenance regressions passed altered and missing file, unexpected file,
   symlink, expected revision, checksum and cross-platform ordering checks.
   Local Bash, GitHub workflow and Codemagic configuration checks passed.
 
-## ▶️ Recommended order and maintainer decisions
+## ▶️ Historical execution order (Pre-M13.1 Private Planning Record; Superseded by Completed M12.2 Above)
+
+*The numbered sequence below preserves the pre-M13.1 private-branch planning order; for the reconciled M12.2 completion status and next-step M13.2 publication procedure, see the top matrix above and [M13.2 Publication Plan](m13-2-publication-plan.md).*
 
 1. Verify the clean validation revision against the accepted baseline.
    Authorize its push to implementation/mvp separately. Confirm platform

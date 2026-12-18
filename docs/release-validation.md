@@ -1,6 +1,17 @@
 # OpenFood SDK v0.1.0 release validation
 
-M12 is structured under the maintainer-approved staged release plan into **M12.1 (Public Beta Readiness → M13.1 `0.1.0-beta.1`)** and **M12.2 (Full `0.1.0` Release Readiness → M13.2 `0.1.0`)**. The [implementation ledger](../IMPLEMENTATION_STATUS.md) records the locally and externally verified work for each of the seven SDK ecosystems, and the [Beta Release Manifest](m12-beta-release-manifest.md) defines exact M12.1 verified artifacts and limitations. The [approved checklists](implementation-roadmap.md#release-readiness-checklists-m121-public-beta--m122-full-010) govern release acceptance.
+M12 is structured under the maintainer-approved staged release plan into **M12.1 (Public Beta Readiness → M13.1 `0.1.0-beta.1`, published 2026-12-15)** and **M12.2 (Full `0.1.0` Release Readiness → M13.2 `0.1.0`)**. The [implementation ledger](../IMPLEMENTATION_STATUS.md) records the locally and externally verified work for each of the seven SDK ecosystems, and [M13.2 Publication Plan](m13-2-publication-plan.md) governs registry publication once explicitly authorized.
+
+## Final `v0.1.0` candidate `b75a98c` validation summary (M12.2 reconciled 2026-12-18)
+
+Accepted production candidate **`b75a98ca416cdd6f2a08734ccca20b966de5b7c2`** (cryptographically source-equivalent to immutable pre-rewrite evidence SHA `889102a62f838f32af3b6c6c3d2f483ca69e2be6` across all 9 production paths) has completed all M12.2 engineering, packaging, security, and live-staging validations:
+
+- **39/39 multi-architecture slices (`108/108` staged files)** sealed and preserved read-only (`25` sealed stages, `1` diagnostic bundle, `644` checksummed files in `m12-evidence-archive/`).
+- **12 combined 6-ABI packages (`72/72` embedded binaries)** assembled and verified across **6/6 truly Rust-free desktop platforms** (`linux-x64`, `linux-arm64`, `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`) in `.github/workflows/m12-combined-verify.yml` run `49614867645` (`13/13` PASS).
+- **41/41 multi-CPython wheels** (`cp310–cp314` across 5 desktop platforms, `cp311–cp314` on Windows ARM64, plus `12` `py3-none` provider wheels) built and clean-venv tested in `.github/workflows/m12-python-matrix.yml` run `49590983810` (`6/6` PASS).
+- **Public HTTPS live browser staging** verified on Cloudflare Pages + Workers Free plan (real OFF & proxied USDA, `COOP`/`COEP`/`CORP`/`CSP`/`CORS`, origin/route/method/credential/size restrictions, HTTP `429` rate limiting + recovery) across Chromium `159`, Firefox `162`, genuine macOS Safari `27.2` (run `50238477453`), and physical iPhone 15 Pro Safari, then torn down cleanly.
+- **Refreshed MSRV, coverage & security:** Rust `1.91.0` MSRV PASS; Rust production line coverage `94.25%` across 9 core/provider/wire crates + `91.00%` on `bindings/provider-native/src/host.rs` (`6/6` ABI tests); `cargo audit --deny warnings` (0 vulnerabilities across 328 crates), `cargo deny --locked check`, `third-party-notices.py --check`, and `gitleaks git` (0 leaks) all PASS.
+- **Maintainer-approved `v0.1.0` release-policy scope (2026-12-18):** Physical Android ARM64 hardware and physical iOS native Release execution are deferred to `v0.1.x` (emulator/simulator verified only in `v0.1.0`; never claimed physically verified). Minimum-runtime Policy Items #2–#6 are approved with explicit separation between empirically tested runtimes and declared/binary-enforced compatibility floors (see [README](../README.md) and [External Platform Validation Plan](m12-platform-validation.md)).
 
 ## 🧪 Python shutdown correction
 
@@ -182,16 +193,19 @@ target platforms before enforcing the
 - The review checked Open Food Facts attribution, ODbL Section 7.3.1 review
   ([security & license compliance](security-license-compliance.md#731-odbl-compliance-review)),
   database and image licensing, API identification, and rate limits. A bounded HTTPS header
-  check returned HTTP 200 for the product CORS request and search preflight.
-  Live browser verification remains open. The current API guide calls for
-  staging during application tests and asks for a custom User-Agent. The SDK's
-  direct browser path uses the browser-managed User-Agent. A staging or
-  consumer-managed endpoint needs verification for that deployment.
+  check returned HTTP 200 for the product CORS request and search preflight
+  (live public HTTPS browser verification was subsequently completed in M12.2
+  across Chromium, Firefox, macOS Safari `27.2`, and physical iPhone 15 Pro
+  Safari). The current API guide calls for staging during application tests
+  and asks for a custom User-Agent. The SDK's direct browser path uses the
+  browser-managed User-Agent.
   [Open Food Facts API guide](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/)
   [Open Food Facts terms](https://world.openfoodfacts.org/terms-of-use)
 - USDA FoodData Central data is released under CC0 1.0. Keep its API key
   scoped to the server. The browser SDK has a consumer-managed HTTPS proxy
-  path and passed fixture validation. The release deployment remains open.
+  path that passed both local fixture validation and the live Cloudflare Free
+  public HTTPS staging check (with encrypted server-side `USDA_API_KEY`, origin
+  refusal, and rate limiting).
   [USDA API guide](https://fdc.nal.usda.gov/api-guide/)
 
 ## 📦 Local package integrity
@@ -229,8 +243,9 @@ browser fixture using packages extracted from the retained Dart archives.
 
 The earlier multi-milestone package measurements and Flutter Android emulator
 results remain in the [implementation ledger](../IMPLEMENTATION_STATUS.md).
-A final provenance and checksum manifest for the full platform matrix remains
-an M12 gate.
+The full-matrix durable provenance and checksum manifest was subsequently
+completed on candidate `b75a98ca` (`25` sealed stages, `644` checksummed files
+in `m12-evidence-archive/`).
 
 ## 📱 Standalone Flutter on Android ARM64
 
@@ -246,19 +261,19 @@ ARM64 translation and ran with 4 KiB runtime pages. The installed APK matched
 the local SHA-256 `cccc5a41857fc2da482d4ed5e3e270823fb3dc9e0fb4434f02f4badaa037455d`.
 The app opened, returned Rolled oats from search, displayed Steel-cut oats on
 the next page, and found Rolled oats by record ID. The [example guide](../examples/flutter/README.md#build-and-run-on-android-arm64)
-records the physical test procedure. Physical Android ARM64 and iOS runs
-remain open.
+and [physical device runbook](m12-physical-device-runbook.md) record the
+physical test procedures; per the 2026-12-18 maintainer policy approval,
+physical Android ARM64 and physical iOS native Release execution are deferred
+to `v0.1.x` (emulator/simulator verified only in `v0.1.0`).
 
-## ⏳ Remaining M12.2 full-release gates (deferred from M12.1 public beta; preserved in full)
+## ✅ Reconciled M12.2 release gates & deferred `v0.1.x` follow-up
 
-M12.1 Public Beta Readiness (`0.1.0-beta.1`) prepares public visibility and transparently scoped beta release documentation without weakening any original full-`0.1.0` requirement. The [M12 external validation plan](m12-platform-validation.md) and [Beta Release Manifest](m12-beta-release-manifest.md) map every deferred full-release requirement to M12.2 hosts, post-public free standard GitHub-hosted runners, Codemagic M2 fallback, and physical-device procedures.
+All M12.2 release gates for candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` are reconciled under the 2026-12-18 maintainer release-policy approval:
 
-| Gate (M12.2 — required before M13.2 `0.1.0`) | Evidence still required |
+| Gate (M12.2 — reconciled for `v0.1.0`) | Verified Status & Evidence |
 | --- | --- |
-| Platforms and devices | Complete single-candidate 39/39 multi-arch matrix (Apple ARM64/XCFramework, Intel `x86_64`, Linux ARM64, Windows `x64`/`ARM64`), `x86_64` iOS simulator, minimum-runtime Policy Items #2–#6 sign-offs, and production artifacts running on physical Android ARM64 and physical iPhone devices. |
-| Package distribution | Final combined multi-platform archives across all seven ecosystems (SwiftPM, Maven/Android, NuGet, pub.dev, PyPI incl. multi-CPython ABI decision & Intel wheel tag alignment, npm, crates.io) with clean Rust-free consumer reruns and full release checksums/provenance. |
-| Browser deployment | Public HTTPS live staging OFF/USDA relay CORS, CSP, COOP/COEP verification across Chromium, Firefox, desktop Safari, and physical iOS Safari under current provider requirements. |
-| Performance and security | Full non-Linux performance baseline archive retrieval (Intel `x86_64` sealed upload), near-release dependency/security audit refresh, and external ODbL legal review if required before full `0.1.0`. |
-| Approval | Independent final M12.2 release review against the complete 39/39 + hardware + live-staging evidence, followed by explicit maintainer readiness approval (before M13.2). |
-
-No hosted CI minutes were consumed in this checkpoint.
+| Platforms and devices | **PASS (policy-reconciled):** `39/39` `SEALED_CANDIDATE` slices (`108/108` staged files) across all 6 desktop ABIs, `arm64` & `x86_64` iOS Simulators, and Android API `24` (`5/5`) / API `36` (`4/4`) emulators; Policy Items #2–#6 approved with tested-vs-declared separation; physical Android ARM64 and physical iOS native Release deferred to `v0.1.x`. |
+| Package distribution | **PASS:** 12 combined 6-ABI packages (`72/72` embedded binaries, `12/12` notices) passed `6/6` truly Rust-free desktop consumer suites (`m12-combined-verify.yml` run `49614867645`); `41/41` multi-CPython wheels (`cp310–cp314`, `cp311–cp314` on `win_arm64`, single-arch `macosx_13_0_<arch>`) passed (`m12-python-matrix.yml` run `49590983810`); `25` sealed stages / `644` checksummed files verified read-only. |
+| Browser deployment | **PASS & TORN DOWN:** Public HTTPS Cloudflare Pages + Workers Free staging verified against real OFF (`world.openfoodfacts.net` + `search.openfoodfacts.net`) and real proxied USDA (`api.nal.usda.gov`) across Chromium `159`, Firefox `162`, genuine macOS Safari `27.2` (run `50238477453`), and physical iPhone 15 Pro Safari (`COOP`/`COEP`/`CORP`/`CSP`/`CORS`, origin `403`, credential `400`, rate limit `429` + recovery). |
+| Performance and security | **PASS:** 7-SDK cross-platform benchmarks sealed (including Intel `x86_64` `49482946134` & Apple Silicon `49505385199`); Rust `1.91.0` MSRV PASS; `94.25%` / `91.00%` Rust coverage; `cargo audit --deny warnings` (`0` vulnerabilities across 328 crates), `cargo deny`, `third-party-notices.py --check`, and `gitleaks` (`0` leaks) PASS. |
+| Approval & M13.2 readiness | **M12.2 CLOSED — PASS:** Independent final M12.2 release-readiness audit (`Independent Final M12.2 Release-Readiness Auditor`) returned **PASS (0 blocking defects)** across all 5 audit gates. [M13.2 Publication Plan](m13-2-publication-plan.md) is ready and awaiting explicit maintainer publication authorization. |
