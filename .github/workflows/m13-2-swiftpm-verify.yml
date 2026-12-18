@@ -1,0 +1,69 @@
+name: M13.2 SwiftPM remote distribution verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m13-2-swiftpm-verify-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  M12_CANDIDATE: b75a98ca416cdd6f2a08734ccca20b966de5b7c2
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  verify-swiftpm-remote:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify candidate invariance and install Rust Apple targets
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: '1.96.0'
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+            --target aarch64-apple-darwin \
+            --target x86_64-apple-darwin \
+            --target aarch64-apple-ios \
+            --target aarch64-apple-ios-sim \
+            --target x86_64-apple-ios
+          rustup default "$RUSTUP_TOOLCHAIN"
+          swift --version
+          xcodebuild -version
+      - name: Build Apple SwiftPM tarballs and verify Decision B2 remote distribution
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: '1.96.0'
+        run: |
+          bash scripts/package/swift.sh target/m13-2-swift-tarballs
+          bash scripts/test/m13-2-swiftpm-remote-verify.sh target/m13-2-swift-tarballs target/m13-2-swiftpm-remote
+          python3 scripts/test/m12-evidence.py record \
+            --stage target/m13-2-swiftpm-remote \
+            --candidate "$M12_CANDIDATE" \
+            --revision "$GITHUB_SHA" \
+            --channel "GitHub Actions standard" \
+            --target "swiftpm-remote-b2" \
+            --toolchain "Rust 1.96.0" \
+            --toolchain "$(swift --version | head -n 1 | tr -cd 'A-Za-z0-9 _.:+=()-' | cut -c1-100)"
+          python3 scripts/test/m12-evidence.py verify \
+            --stage target/m13-2-swiftpm-remote \
+            --candidate "$M12_CANDIDATE" \
+            --revision "$GITHUB_SHA" \
+            --channel "GitHub Actions standard" \
+            --target "swiftpm-remote-b2"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m13-2-swiftpm-remote-${{ github.sha }}
+          path: target/m13-2-swiftpm-remote/
+          retention-days: 1
+          if-no-files-found: error

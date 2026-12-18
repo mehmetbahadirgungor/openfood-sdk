@@ -56,8 +56,14 @@ for package, library in [('openfood', 'uniffi'), ('openfood-off', 'off_native'),
     artifacts = stage / 'aar'
     stem = f'{package}-android-0.1.0'
     pom = ElementTree.parse(artifacts / f'{stem}.pom')
-    if (pom.findtext('{*}artifactId'), pom.findtext('{*}version')) != (f'{package}-android', '0.1.0'):
-        raise SystemExit(f'Incorrect Android package name or version: {stem}')
+    if (pom.findtext('{*}groupId'), pom.findtext('{*}artifactId'), pom.findtext('{*}version')) != (
+        'io.github.mehmetbahadirgungor',
+        f'{package}-android',
+        '0.1.0',
+    ):
+        raise SystemExit(f'Incorrect Android package coordinates: {stem}')
+    if not pom.findtext('{*}scm/{*}developerConnection'):
+        raise SystemExit(f'Missing SCM developerConnection in Android POM: {stem}')
     with ZipFile(artifacts / f'{stem}.aar') as aar:
         for abi in ('arm64-v8a', 'x86_64'):
             if f'jni/{abi}/libopenfood_{library}.so' not in aar.namelist():

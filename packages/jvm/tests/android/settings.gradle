@@ -6,7 +6,7 @@ dependencyResolutionManagement {
     repositories {
         maven {
             url = uri(providers.gradleProperty('openFoodRepository').get())
-            content { includeGroup 'org.openfood' }
+            content { includeGroup 'io.github.mehmetbahadirgungor' }
         }
         google()
         mavenCentral()

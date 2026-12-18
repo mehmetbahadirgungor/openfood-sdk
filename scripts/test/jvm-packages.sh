@@ -63,7 +63,7 @@ consumer_classpath() {
     {
         printf '%s\n' '<project><modelVersion>4.0.0</modelVersion><groupId>fixture</groupId><artifactId>consumer</artifactId><version>0.1</version><dependencies>'
         for artifact in "$@"; do
-            printf '<dependency><groupId>org.openfood</groupId><artifactId>%s</artifactId><version>%s</version></dependency>\n' "$artifact" "$version"
+            printf '<dependency><groupId>io.github.mehmetbahadirgungor</groupId><artifactId>%s</artifactId><version>%s</version></dependency>\n' "$artifact" "$version"
         done
         printf '%s\n' '</dependencies></project>'
     } > "$directory/pom.xml"

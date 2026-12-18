@@ -262,6 +262,16 @@ jobs:
                       assert len(hits) == 1, f'{eco}/{fn}: {abi} -> {hits}'
                       total += 1
           assert total == 72, total
+          import xml.etree.ElementTree as ET
+          for pkg in ('openfood-jvm', 'openfood-off-jvm', 'openfood-usda-jvm'):
+              pom = ET.parse(out / 'jvm' / f'{pkg}-0.1.0.pom')
+              assert pom.findtext('{*}groupId') == 'io.github.mehmetbahadirgungor', pkg
+              assert pom.findtext('{*}artifactId') == pkg, pkg
+              assert pom.findtext('{*}version') == '0.1.0', pkg
+              assert pom.findtext('{*}scm/{*}developerConnection'), pkg
+              if pkg != 'openfood-jvm':
+                  deps = [(d.findtext('{*}groupId'), d.findtext('{*}artifactId')) for d in pom.findall('.//{*}dependency')]
+                  assert ('io.github.mehmetbahadirgungor', 'openfood-jvm') in deps, (pkg, deps)
           all_files = sorted(p for p in out.rglob('*') if p.is_file())
           lines = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(out).as_posix()}\n' for p in all_files]
           (out / 'COMBINED-SHA256SUMS.txt').write_text(''.join(lines), encoding='utf-8')

@@ -82,7 +82,7 @@ write_pom() {
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>org.openfood</groupId>
+  <groupId>io.github.mehmetbahadirgungor</groupId>
   <artifactId>$artifact</artifactId>
   <version>$version</version>
   <packaging>$packaging</packaging>
@@ -94,11 +94,12 @@ write_pom() {
     <license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license>
   </licenses>
   <developers>
-    <developer><id>openfood</id><name>OpenFood SDK contributors</name></developer>
+    <developer><id>mehmetbahadirgungor</id><name>OpenFood SDK contributors</name><url>https://github.com/mehmetbahadirgungor/openfood-sdk</url></developer>
   </developers>
   <scm>
     <url>https://github.com/mehmetbahadirgungor/openfood-sdk</url>
     <connection>scm:git:https://github.com/mehmetbahadirgungor/openfood-sdk.git</connection>
+    <developerConnection>scm:git:https://github.com/mehmetbahadirgungor/openfood-sdk.git</developerConnection>
   </scm>
   <dependencies>
 POM
@@ -113,7 +114,7 @@ POM
 POM
     else
         cat >> "$pom" <<POM
-    <dependency><groupId>org.openfood</groupId><artifactId>openfood-$platform</artifactId><version>$version</version><type>$packaging</type></dependency>
+    <dependency><groupId>io.github.mehmetbahadirgungor</groupId><artifactId>openfood-$platform</artifactId><version>$version</version><type>$packaging</type></dependency>
 POM
     fi
     printf '  </dependencies>\n</project>\n' >> "$pom"

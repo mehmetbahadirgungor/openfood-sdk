@@ -26,8 +26,8 @@ android {
 }
 
 dependencies {
-    implementation 'org.openfood:openfood-android:0.1.0'
-    if (providerSet in ['off', 'both']) implementation 'org.openfood:openfood-off-android:0.1.0'
-    if (providerSet in ['usda', 'both']) implementation 'org.openfood:openfood-usda-android:0.1.0'
+    implementation 'io.github.mehmetbahadirgungor:openfood-android:0.1.0'
+    if (providerSet in ['off', 'both']) implementation 'io.github.mehmetbahadirgungor:openfood-off-android:0.1.0'
+    if (providerSet in ['usda', 'both']) implementation 'io.github.mehmetbahadirgungor:openfood-usda-android:0.1.0'
     implementation files('kotlin-fixture.jar')
 }

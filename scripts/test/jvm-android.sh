@@ -112,7 +112,7 @@ repo="$work/repo"
 version=0.1.0
 for package in openfood openfood-off openfood-usda; do
     artifact="$package-android"
-    destination="$repo/org/openfood/$artifact/$version"
+    destination="$repo/io/github/mehmetbahadirgungor/$artifact/$version"
     mkdir -p "$destination"
     cp -- "$archives/$artifact-$version."{aar,pom} "$destination/"
     unzip -p "$destination/$artifact-$version.aar" classes.jar > "$work/$package.jar"
