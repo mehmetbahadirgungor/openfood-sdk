@@ -1,0 +1,74 @@
+name: M12.2 macOS Safari live public HTTPS staging check
+
+on:
+  workflow_dispatch:
+    inputs:
+      origin_a:
+        description: Allowed public HTTPS staging origin (Origin A)
+        required: true
+        type: string
+      origin_b:
+        description: Excluded public HTTPS staging origin (Origin B)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m12-safari-live-staging-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  M12_CANDIDATE: b75a98ca416cdd6f2a08734ccca20b966de5b7c2
+
+jobs:
+  safari-live-staging:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify candidate invariance and run Safari preflight
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/m12-safari-live-staging
+          bash scripts/test/m12-safari-preflight.sh target/m12-safari-live-staging/diagnostics
+      - name: Run genuine macOS Safari against live public HTTPS Origin A and Origin B
+        shell: bash
+        env:
+          ORIGIN_A: ${{ inputs.origin_a }}
+          ORIGIN_B: ${{ inputs.origin_b }}
+        run: |
+          python3 scripts/test/m12-safari-live-staging.py \
+            --origin-a "$ORIGIN_A" \
+            --origin-b "$ORIGIN_B" \
+            --output target/m12-safari-live-staging/macos-safari-live-staging-report.json
+          rm -rf target/m12-safari-live-staging/diagnostics
+          safari_ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist 2>/dev/null || printf unknown)
+          macos_ver=$(sw_vers -productVersion 2>/dev/null || printf unknown)
+          python3 scripts/test/m12-evidence.py record \
+            --stage target/m12-safari-live-staging \
+            --candidate "$M12_CANDIDATE" \
+            --revision "$GITHUB_SHA" \
+            --channel "GitHub Actions standard macos-15" \
+            --target "public-https-staging-macos-safari" \
+            --toolchain "macOS $macos_ver" \
+            --toolchain "Safari $safari_ver"
+          python3 scripts/test/m12-evidence.py verify \
+            --stage target/m12-safari-live-staging \
+            --candidate "$M12_CANDIDATE" \
+            --revision "$GITHUB_SHA" \
+            --channel "GitHub Actions standard macos-15" \
+            --target "public-https-staging-macos-safari"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m12-safari-live-staging-${{ github.sha }}
+          path: target/m12-safari-live-staging/
+          retention-days: 1
+          if-no-files-found: error
