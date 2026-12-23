@@ -67,15 +67,18 @@ Verified byte-for-byte with real Apple `swift package compute-checksum` on `maco
 
 All registries prioritize **keyless OIDC Trusted Publishing**. Note the documented registry-specific rule for **initial `0.1.0` creation** (where registries that do not support "pending publishers" require a one-time bootstrap token or initial interactive publish, after which OIDC is bound for all future releases):
 
-### Step A — Create Protected GitHub Environment (`release-v0-1-0`)
-1. In GitHub repo Settings -> **Environments** -> create **`release-v0-1-0`**.
-2. Enable **Required reviewers** (add `mehmetbahadirgungor`) and restrict **Deployment branches** to **`main`** only.
+### Step A — Protected GitHub Environments (`release-v0-1-0`, `release-v0-1-0-pypi-off`, `release-v0-1-0-pypi-usda`)
+1. Configured via GitHub API with **Required reviewers** = `mehmetbahadirgungor` and **Deployment branches** restricted strictly to **`main`**:
+   - `release-v0-1-0` — shared release environment (`openfood` PyPI core, `crates.io`, `npm`, `pub.dev`, `NuGet`, `Maven Central`)
+   - `release-v0-1-0-pypi-off` — package-specific PyPI OIDC environment for `openfood-off` (satisfies PyPI's unique pending-publisher constraint)
+   - `release-v0-1-0-pypi-usda` — package-specific PyPI OIDC environment for `openfood-usda` (satisfies PyPI's unique pending-publisher constraint)
 
 ### Step B — Pure Keyless OIDC Registries (Zero API Tokens Needed Even for `0.1.0`!)
 1. **PyPI (`https://pypi.org`):**
-   - Sign in (2FA enabled) -> **Your account -> Publishing -> Add a new pending publisher** (`3` entries):
-     - Project names: `openfood`, `openfood-off`, `openfood-usda`
-     - Owner: `mehmetbahadirgungor` · Repository: `openfood-sdk` · Workflow: `release-m13-2.yml` · Environment: `release-v0-1-0`
+   - Sign in (2FA enabled) -> **Your account -> Publishing -> Add a new pending publisher** (`3` entries with distinct environments):
+     - `openfood`: Owner `mehmetbahadirgungor` · Repository `openfood-sdk` · Workflow `release-m13-2.yml` · Environment **`release-v0-1-0`**
+     - `openfood-off`: Owner `mehmetbahadirgungor` · Repository `openfood-sdk` · Workflow `release-m13-2.yml` · Environment **`release-v0-1-0-pypi-off`**
+     - `openfood-usda`: Owner `mehmetbahadirgungor` · Repository `openfood-sdk` · Workflow `release-m13-2.yml` · Environment **`release-v0-1-0-pypi-usda`**
 2. **NuGet.org (`https://www.nuget.org`):**
    - Sign in with Microsoft account (2FA enabled) -> **Trusted Publishing** -> add GitHub Actions policy:
      - Owner: `mehmetbahadirgungor` · Repository: `openfood-sdk` · Workflow: `release-m13-2.yml` · Environment: `release-v0-1-0`
