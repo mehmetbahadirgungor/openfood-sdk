@@ -116,6 +116,12 @@ jobs:
             export CARGO_REGISTRY_TOKEN="$OIDC_TOKEN"
           fi
           for crate in openfood-types openfood-provider openfood-core openfood openfood-off openfood-usda; do
+            code=$(curl -sSL -o /dev/null -w '%{http_code}' -A 'openfood-sdk-release/0.1.0' \
+              "https://crates.io/api/v1/crates/${crate}/${RELEASE_VERSION}" || true)
+            if [[ "$code" == "200" ]]; then
+              echo "Skipping already-published ${crate} ${RELEASE_VERSION} on crates.io"
+              continue
+            fi
             cargo publish --locked -p "$crate"
             sleep 45
           done
