@@ -2,6 +2,12 @@ name: M13.2 SwiftPM remote distribution verification
 
 on:
   workflow_dispatch:
+    inputs:
+      live_smoke:
+        description: 'Run live Rust-free macOS SwiftPM smoke test against published GitHub repos & v0.1.0 Release assets'
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
@@ -16,7 +22,7 @@ env:
 
 jobs:
   verify-swiftpm-remote:
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.live_smoke }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -67,3 +73,69 @@ jobs:
           path: target/m13-2-swiftpm-remote/
           retention-days: 1
           if-no-files-found: error
+
+  live-swiftpm-smoke:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.live_smoke }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Run clean-room Rust-free SwiftPM consumer against live GitHub repos and v0.1.0 Release XCFrameworks
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Strip any Rust tooling from PATH
+          IFS=: read -r -a parts <<< "$PATH"
+          clean=()
+          for p in "${parts[@]}"; do
+            if [[ "$p" == *".cargo"* || "$p" == *"rust"* ]]; then continue; fi
+            if [[ "$p" != /usr/bin && "$p" != /bin && ( -x "$p/cargo" || -x "$p/rustc" || -x "$p/rustup" ) ]]; then continue; fi
+            clean+=("$p")
+          done
+          export PATH=$(IFS=:; printf '%s' "${clean[*]}")
+          for t in cargo rustc rustup; do
+            if command -v "$t" >/dev/null 2>&1; then
+              echo "Unexpected Rust tool on PATH: $t" >&2
+              exit 1
+            fi
+          done
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/Sources/LiveSmoke"
+          cat > "$work/Package.swift" <<'SWIFT'
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let package = Package(
+              name: "LiveSmoke",
+              platforms: [.macOS(.v13)],
+              dependencies: [
+                  .package(url: "https://github.com/mehmetbahadirgungor/openfood-swift.git", from: "0.1.0"),
+                  .package(url: "https://github.com/mehmetbahadirgungor/openfood-off-swift.git", from: "0.1.0"),
+                  .package(url: "https://github.com/mehmetbahadirgungor/openfood-usda-swift.git", from: "0.1.0"),
+              ],
+              targets: [
+                  .executableTarget(
+                      name: "LiveSmoke",
+                      dependencies: [
+                          .product(name: "OpenFood", package: "openfood-swift"),
+                          .product(name: "OpenFoodOff", package: "openfood-off-swift"),
+                          .product(name: "OpenFoodUsda", package: "openfood-usda-swift"),
+                      ]
+                  )
+              ]
+          )
+          SWIFT
+          cat > "$work/Sources/LiveSmoke/main.swift" <<'SWIFT'
+          import OpenFood
+          import OpenFoodOff
+          import OpenFoodUsda
+
+          let client = try OpenFoodClient()
+          let off = try OpenFoodFactsProvider(userAgent: "OpenFoodLiveSmoke/0.1.0 (https://example.invalid)")
+          let usda = try UsdaProvider(apiKey: "DEMO_KEY")
+          try client.register(off)
+          try client.register(usda)
+          await client.close()
+          print("PASS LIVE SwiftPM remote HTTPS clean-room smoke (openfood-swift, openfood-off-swift, openfood-usda-swift 0.1.0)")
+          SWIFT
+          cd "$work"
+          swift run -Xswiftc -warnings-as-errors LiveSmoke
