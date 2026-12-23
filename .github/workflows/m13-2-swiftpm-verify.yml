@@ -130,10 +130,8 @@ jobs:
           import OpenFoodUsda
 
           let client = try OpenFoodClient()
-          let off = try OpenFoodFactsProvider(userAgent: "OpenFoodLiveSmoke/0.1.0 (https://example.invalid)")
-          let usda = try UsdaProvider(apiKey: "DEMO_KEY")
-          try client.register(off)
-          try client.register(usda)
+          try OpenFoodFacts(userAgent: "OpenFoodLiveSmoke/0.1.0 (https://example.invalid)").register(with: client)
+          try USDAProvider(apiKey: "DEMO_KEY").register(with: client)
           await client.close()
           print("PASS LIVE SwiftPM remote HTTPS clean-room smoke (openfood-swift, openfood-off-swift, openfood-usda-swift 0.1.0)")
           SWIFT
