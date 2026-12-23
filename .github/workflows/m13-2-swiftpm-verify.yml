@@ -136,4 +136,14 @@ jobs:
           print("PASS LIVE SwiftPM remote HTTPS clean-room smoke (openfood-swift, openfood-off-swift, openfood-usda-swift 0.1.0)")
           SWIFT
           cd "$work"
-          swift run -Xswiftc -warnings-as-errors LiveSmoke
+          swift build -Xswiftc -warnings-as-errors
+          BIN=$(swift build --show-bin-path)/LiveSmoke
+          ls -la "$(swift build --show-bin-path)"
+          /usr/bin/codesign --verify --deep --verbose=4 "$BIN" 2>&1 || true
+          for fw in "$(swift build --show-bin-path)"/*.framework; do
+            echo "=== CHECK $fw ==="
+            ls -la "$fw"
+            /usr/bin/codesign --verify --deep --strict --verbose=4 "$fw" 2>&1 || true
+          done
+          otool -L "$BIN"
+          "$BIN"
