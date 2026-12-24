@@ -5,11 +5,18 @@ Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
 `0.1.0b1` mapping for Python prerelease packages; see
 [Beta Release Manifest](docs/m12-beta-release-manifest.md)).
 
-## [0.1.0] — M12.2 Release Candidate Ready (Pending Explicit M13.2 Publication Authorization)
+## [0.1.0] — Full Multi-Ecosystem Release (M13.2 Published 2026-12-23)
 
 Production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` on `main`
 (cryptographically source-equivalent to immutable pre-rewrite evidence SHA
-`889102a62f838f32af3b6c6c3d2f483ca69e2be6` across all 9 production paths).
+`889102a62f838f32af3b6c6c3d2f483ca69e2be6` across all 9 production paths),
+tagged `v0.1.0` and published across **GitHub Releases** (`94` checksummed assets)
+and all **seven ecosystems** (`crates.io`, `PyPI`, `npm` with Sigstore SLSA
+provenance, `pub.dev`, `NuGet.org`, `Maven Central` under
+`io.github.mehmetbahadirgungor`, and remote `SwiftPM` repositories
+`openfood-swift`, `openfood-off-swift`, `openfood-usda-swift`), with clean-room
+live install verification passing across all 7/7 ecosystems (see
+[M13.2 Publication Record](docs/m13-2-publication-plan.md)).
 
 ### Verified for `0.1.0` (M12.2 Completion)
 
@@ -27,7 +34,10 @@ Production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` on `main`
   - *Windows:* Empirically tested on Windows Server `2025` (`x64`) and Windows `11` (`ARM64`). Consumer Windows `10`/`11` `x64` and Server `2022` are ABI-inferred, not directly runtime-tested. All Windows native binaries require the Microsoft VC++ v14 Redistributable (`VCRUNTIME140.dll`). Windows ARM64 Python wheels support CPython `>=3.11` (python.org never shipped a CPython `3.10` ARM64 installer).
   - *Apple:* Empirically tested on `macOS 15` (`x86_64` & `arm64`) and `iOS Simulator` (`arm64` & `x86_64`). `macOS 13`/`14` and `iOS 16` floors are binary-enforced via `LC_BUILD_VERSION` (`minos 13.0` / `16.0`), not directly runtime-tested on those older OS releases.
   - *Browsers:* Empirically tested on Chromium `159`, Firefox `162`, macOS Safari `27.2`, and physical iPhone 15 Pro Safari. Minimum browser floors (`Chrome/Edge >=116`, `Firefox >=124`, `Safari / iOS Safari >=17.4`) are API-inferred from `AbortSignal.any`; COOP/COEP is optional and verified compatible.
-- **Registry publication notes (see `docs/m13-2-publication-plan.md`):** Registry uploads await explicit maintainer M13.2 authorization, including Maven Central namespace confirmation (`io.github.mehmetbahadirgungor` free GitHub namespace vs `org.openfood` DNS verification) and SwiftPM remote GitHub Release XCFramework checksum distribution.
+### Published `v0.1.0` Channels & Clean-Room Verification (M13.2)
+
+- All 7 registries published and verified via clean-room installs on 2026-12-23/24 (`crates.io` 6/6, `PyPI` 41/41 wheels via keyless OIDC, `npm` 3/3 with Sigstore SLSA provenance, `pub.dev` 3/3, `NuGet.org` 3/3 via keyless OIDC, `Maven Central` 6/6 GPG-signed JVM + Android artifacts under `io.github.mehmetbahadirgungor`, and `SwiftPM` 3/3 remote repositories + `v0.1.0` `.xcframework.zip` assets verified on `macos-15` run `51419276796`).
+- All temporary first-publish bootstrap tokens have been revoked and OIDC Trusted Publishing configured for future `0.1.x+` releases (see `docs/m13-2-publication-plan.md` for npm's 48-hour unvalidated Trusted Publisher note).
 
 ---
 

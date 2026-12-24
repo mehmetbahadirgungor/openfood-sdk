@@ -143,7 +143,7 @@ jobs:
           for fw in "$(swift build --show-bin-path)"/*.framework; do
             echo "=== CHECK $fw ==="
             ls -la "$fw"
-            /usr/bin/codesign --verify --deep --strict --verbose=4 "$fw" 2>&1 || true
+            /usr/bin/codesign --verify --deep --strict --verbose=4 "$fw"
           done
           otool -L "$BIN"
           "$BIN"

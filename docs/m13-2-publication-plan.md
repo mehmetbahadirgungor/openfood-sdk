@@ -1,7 +1,7 @@
-# M13.2 Full `v0.1.0` Registry Publication Plan & Preparation Ledger
+# M13.2 Full `v0.1.0` Registry Publication Plan & Completion Record
 
-> **Execution Status: PREPARED & DRY-RUN VERIFIED — AWAITING MAINTAINER ACCOUNT/OIDC ONBOARDING & EXPLICIT FINAL PUBLICATION AUTHORIZATION.**
-> No packages have been published to any registry, no `v0.1.0` Git tag or GitHub Release has been created, and no external SwiftPM repositories have been created.
+> **Execution Status: COMPLETED & VERIFIED ACROSS ALL SEVEN ECOSYSTEMS (2026-12-23 / 2026-12-24).**
+> Annotated tag `v0.1.0`, full GitHub Release `v0.1.0` (`94/94` checksummed assets), all seven ecosystems (`crates.io`, `PyPI`, `npm`, `pub.dev`, `NuGet.org`, `Maven Central`, `SwiftPM`), clean-room live registry smoke tests (`7/7` PASS), OIDC Trusted Publishing migration, and temporary credential revocation are complete at **USD 0.00** expenditure.
 
 This plan governs **M13.2 (`v0.1.0`)** publication of accepted production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` (source-equivalent across all production paths to immutable pre-rewrite evidence SHA `889102a62f838f32af3b6c6c3d2f483ca69e2be6`) across all seven ecosystems and GitHub Releases, preserving strict **USD 0.00** cost and dependency-safe publication ordering.
 
@@ -120,3 +120,22 @@ Execute strictly in order (**core before providers** in every ecosystem):
 8. **Step 7 — Kotlin / Java JVM & Android (`Maven Central Portal`):** Dispatch `release-m13-2.yml` (`target=maven`, `dry_run=false`) (or upload GPG-signed bundle ZIP in Central Portal) for `io.github.mehmetbahadirgungor:openfood{,-off,-usda}-{jvm,android}:0.1.0`, inspect validation, and click **Publish** in Central Portal.
 9. **Step 8 — Swift (`SwiftPM` Decision B2):** Run `bash scripts/release/publish-swiftpm-repos.sh --stage target/m13-2-release-bundle-final/swift --check-urls --execute` (`openfood-swift` -> `openfood-off-swift`, `openfood-usda-swift` at tag `0.1.0`).
 10. **Step 9 — Post-Publication Clean-Room Smoke Tests & Token Revocation:** Verify clean installs from all 7 live registries (zero local caches, zero Rust for non-Rust SDKs), confirm every temporary bootstrap token is revoked, confirm `gitleaks` reports `0` leaks, and retain `v0.1.x` follow-up tracking for physical Android ARM64 & physical iOS native Release validation.
+
+---
+
+## 6. M13.2 Live Publication & Verification Record (2026-12-23 / 2026-12-24)
+
+| Channel / Ecosystem | Live Publication Evidence | Live Clean-Room Verification (`0.1.0`) | OIDC & Credential State |
+| --- | --- | --- | --- |
+| **GitHub Release `v0.1.0`** | Tag `v0.1.0` on `582f5e5e53f02a9e1697f7afadc92b537f514bdb` · Release `v0.1.0` (`--latest`, `94/94` assets) | `isDraft: false`, `isPrerelease: false`, `94/94` assets live, 3 `.xcframework.zip` HTTP `200` | Built-in `GITHUB_TOKEN` / isolated `gh` OAuth |
+| **Rust (`crates.io`)** | Runs `51404304035` (`5/6` crates) + `51408156510` (`openfood-usda` after 10-min 429 window) | **PASS** — `6/6` crates live at `0.1.0`; compiled & executed in fresh `CARGO_HOME` | Trusted Publishing bound on `6/6` crates; `CRATES_IO_BOOTSTRAP_TOKEN` deleted from GitHub & revoked on `crates.io` |
+| **Python (`PyPI`)** | Run `51406374699` (3 package-specific OIDC environments) | **PASS** — `41/41` wheels live (`29` core, `6` off, `6` usda); fresh venv `--no-cache-dir`, zero Rust | **100% keyless OIDC** (`0` API tokens ever created) |
+| **JavaScript / TS (`npm`)** | Run `51411050153` (`--access public --provenance`, Sigstore log) | **PASS** — `3/3` packages live at `latest=0.1.0` with Sigstore SLSA attestations; fresh npm cache `--ignore-scripts`, zero Rust | `NPM_BOOTSTRAP_TOKEN` deleted from GitHub & deleted on `npmjs.com`; Trusted Publisher bound *(see 48h note below)* |
+| **Dart / Flutter (`pub.dev`)** | Local interactive `dart pub publish` (`openfood` -> `openfood_off`, `openfood_usda`) | **PASS** — `3/3` packages live at `0.1.0`; isolated `PUB_CACHE`, zero Rust | GitHub Actions OIDC enabled on `3/3` packages; local `dart pub logout` completed (`pub-credentials.json` removed) |
+| **C# / .NET (`NuGet.org`)** | Run `51413704670` (`NuGet/login` keyless OIDC) | **PASS** — `3/3` packages HTTP `200` on v3 flatcontainer; isolated `NUGET_PACKAGES`, `.NET 10.0.405`, zero Rust | **100% keyless OIDC** (`0` API keys ever created) |
+| **JVM & Android (`Maven Central`)** | Run `51416451805` (GPG `ABF4DD602B55F92D`, Portal Deployment `7121df37-ca02-403e-844e-f26bf79d4905`) + Portal Publish | **PASS** — `6/6` artifacts live on `repo1.maven.org`; fresh Maven repo Java 17 clean-room execution (zero Rust) + `3/3` Android AARs/POMs/ASCs/sources/javadoc HTTP `200` | Central Portal token + GPG signing key stored in protected `release-v0-1-0` |
+| **Swift (`SwiftPM` B2)** | Repos `openfood-swift`, `openfood-off-swift`, `openfood-usda-swift` tagged `0.1.0` | **PASS** — `macos-15` run `51419276796`: live HTTPS repo & `.xcframework.zip` resolution, `codesign --verify --deep --strict`, zero Rust | Standard public GitHub repos & immutable Release `v0.1.0` URLs |
+
+### Operational Note — npm 48-Hour Trusted Publisher Activation Window
+
+Per official npm / GitHub documentation, **unvalidated npm Trusted Publisher configurations automatically expire 48 hours (2 days) after creation** if no OIDC-authenticated publish completes through them first (once validated by a real OIDC publish, they bind permanently to the repository's immutable identity). Because `0.1.0` was published via the now-revoked bootstrap token + `--provenance`, we intentionally **do not publish an unnecessary `0.1.1`** solely to validate them; the unvalidated entries will expire harmlessly after 48 hours. When preparing the next real release (`v0.1.x`), delete and re-add the three npm Trusted Publisher entries (`mehmetbahadirgungor/openfood-sdk`, `release-m13-2.yml`, `release-v0-1-0`) right before dispatching `publish-npm` (`use_bootstrap_token=false`), which will permanently validate them.

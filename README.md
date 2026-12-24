@@ -5,19 +5,17 @@ shared Rust core and idiomatic bindings for seven ecosystems: **Rust**,
 **Dart/Flutter**, **Python**, **JavaScript/TypeScript** (Node.js & Browser WASM),
 **Swift**, **Kotlin/Java** (JVM & Android), and **C#/.NET**.
 
-> **Status: M12.2 Full Release Readiness Complete — Awaiting Explicit M13.2 (`v0.1.0`) Publication Authorization**
-> OpenFood SDK `v0.1.0-beta.1` is published as a
-> [GitHub Prerelease](https://github.com/mehmetbahadirgungor/openfood-sdk/releases/tag/v0.1.0-beta.1)
-> (`M13.1`). Full `v0.1.0` release readiness (**M12.2**,
-> [#1](https://github.com/mehmetbahadirgungor/openfood-sdk/issues/1)) is complete
-> on production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` under the
-> maintainer-approved `v0.1.0` release policy (deferring physical Android ARM64
-> and physical iOS native Release execution to `v0.1.x` and approving
-> minimum-runtime Policy Items #2–#6 with explicit tested-versus-declared
-> separation). Package registry publication (`crates.io`, `pub.dev`, `PyPI`,
-> `npm`, `Maven Central`, `NuGet`, `SwiftPM`) and the final `v0.1.0` GitHub
-> Release await explicit maintainer publication authorization; see the
-> [M13.2 Publication Plan](docs/m13-2-publication-plan.md).
+> **Status: `v0.1.0` Published Across All Seven Ecosystems (`M13.2` Complete — 2026-12-23)**
+> OpenFood SDK **`v0.1.0`** is published on
+> [GitHub Releases](https://github.com/mehmetbahadirgungor/openfood-sdk/releases/tag/v0.1.0)
+> (`94` checksummed assets) and across all seven native package channels:
+> **crates.io**, **PyPI**, **npm** (with Sigstore SLSA provenance), **pub.dev**,
+> **NuGet.org**, **Maven Central** (`io.github.mehmetbahadirgungor`), and
+> **SwiftPM** (`openfood-swift`, `openfood-off-swift`, `openfood-usda-swift`),
+> built from production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` and
+> verified via clean-room installs directly from every live registry.
+> Physical Android ARM64 and physical iOS native Release execution remain
+> deferred to `v0.1.x` as documented below.
 
 ## Key principles
 
@@ -38,21 +36,20 @@ shared Rust core and idiomatic bindings for seven ecosystems: **Rust**,
 
 ## Ecosystems & installation
 
-Registry publication occurs in **M13.2** after explicit maintainer
-authorization. Until `v0.1.0` registry publication, install from the
-[GitHub Prerelease](https://github.com/mehmetbahadirgungor/openfood-sdk/releases/tag/v0.1.0-beta.1)
-or a source checkout (see each ecosystem's API guide and the
-[M13.2 Publication Plan](docs/m13-2-publication-plan.md)):
+Install `v0.1.0` directly from your ecosystem's official package registry, or
+download verified release archives and `OPENFOOD-0.1.0-SHA256SUMS.txt` from
+[GitHub Release `v0.1.0`](https://github.com/mehmetbahadirgungor/openfood-sdk/releases/tag/v0.1.0)
+(see [M13.2 Publication Record](docs/m13-2-publication-plan.md)):
 
-| Ecosystem | Core & official provider packages | Declared compatibility floor | Empirically tested runtimes (candidate `b75a98c`) | Guide & offline example |
+| Ecosystem | Live `0.1.0` Registry / Install | Declared compatibility floor | Empirically tested runtimes (candidate `b75a98c`) | Guide & offline example |
 | --- | --- | --- | --- | --- |
-| **Rust** | `openfood`, `openfood-off`, `openfood-usda` (`openfood-types`, `openfood-provider`, `openfood-core`) | Rust `1.91+` (MSRV) | Rust `1.91.0` (MSRV) & `1.96.0` across Linux, Windows, macOS, WASM | [Rust API guide](crates/openfood/README.md) · `cargo run --manifest-path examples/rust/Cargo.toml` |
-| **Dart / Flutter** | `openfood`, `openfood_off`, `openfood_usda` | Dart `>=3.10.0` (Flutter example `>=3.47.0` / Dart `>=3.13.0`) | Dart `3.10.0` (VM, AOT, Web WASM) across all 6 desktop ABIs; Flutter `3.47.9` (widget tests, Android ARM64 build, iOS ARM64 simulator) | [Dart API guide](packages/dart/openfood/README.md) · [Flutter Pantry app](examples/flutter/README.md) |
-| **Python** | `openfood`, `openfood-off`, `openfood-usda` | CPython `>=3.10` (`>=3.11` on Windows ARM64) | 41 wheels tested in clean venvs: CPython `3.10`–`3.14` on Linux `x86_64`/`aarch64`, Windows `x64`, macOS `x86_64`/`arm64`; CPython `3.11`–`3.14` on Windows `ARM64` | [Python API guide](packages/python/openfood/README.md) |
-| **JavaScript / TypeScript** | `openfood`, `openfood-off`, `openfood-usda` | Node.js `>=22` · Browser WASM (`AbortSignal.any`: Chrome/Edge `>=116`, Firefox `>=124`, Safari / iOS Safari `>=17.4`) | Node.js `22.0.0` across all 6 desktop ABIs; Chromium `159`, Firefox `162`, macOS Safari `27.2`, physical iPhone 15 Pro Safari | [JavaScript API guide](packages/javascript/openfood/README.md) |
-| **Swift** | `openfood-swift`, `openfood-off-swift`, `openfood-usda-swift` (`OpenFood`, `OpenFoodOff`, `OpenFoodUsda`) | Swift tools `6.0+` (`macOS 13+`, `iOS 16+` remote XCFramework binary targets; Linux `x86_64` & `aarch64` tarballs) | Swift `6.0.3` (Linux `aarch64`), Swift `6.4.3` (Linux `x86_64`), Xcode/Swift `6.x` (macOS `x86_64` & `arm64`, `x86_64` & `arm64` iOS Simulators, remote SwiftPM B2 verification `50262953061`) | [Swift API guide](packages/swift/openfood/README.md) |
-| **Kotlin / Java (JVM & Android)** | `io.github.mehmetbahadirgungor:openfood-{jvm,android}`, `openfood-off-{jvm,android}`, `openfood-usda-{jvm,android}` | JVM `17+` · Android API `24+` (`arm64-v8a`, `x86_64`, 16 KiB ELF aligned) | Microsoft JDK `17` + Kotlin `2.2.21` + JNA `5.17.0` across all 6 desktop ABIs (`50262947451`); Android API `24` & API `36` emulators + `io.github.mehmetbahadirgungor` dual-ABI AARs | [JVM & Android guide](packages/jvm/README.md) |
-| **C# / .NET** | `OpenFood`, `OpenFood.Off`, `OpenFood.Usda` | `.NET 10.0` | Exact `.NET SDK 10.0.405` across all 6 desktop ABIs | [.NET API guide](packages/dotnet/OpenFood/README.md) |
+| **Rust** | [`crates.io`](https://crates.io/crates/openfood): `openfood`, `openfood-off`, `openfood-usda` (`openfood-types`, `openfood-provider`, `openfood-core`) | Rust `1.91+` (MSRV) | Rust `1.91.0` (MSRV) & `1.96.0` across Linux, Windows, macOS, WASM | [Rust API guide](crates/openfood/README.md) · `cargo run --manifest-path examples/rust/Cargo.toml` |
+| **Dart / Flutter** | [`pub.dev`](https://pub.dev/packages/openfood): `openfood`, `openfood_off`, `openfood_usda` | Dart `>=3.10.0` (Flutter example `>=3.47.0` / Dart `>=3.13.0`) | Dart `3.10.0` (VM, AOT, Web WASM) across all 6 desktop ABIs; Flutter `3.47.9` (widget tests, Android ARM64 build, iOS ARM64 simulator) | [Dart API guide](packages/dart/openfood/README.md) · [Flutter Pantry app](examples/flutter/README.md) |
+| **Python** | [`PyPI`](https://pypi.org/project/openfood/): `openfood`, `openfood-off`, `openfood-usda` (`41` wheels) | CPython `>=3.10` (`>=3.11` on Windows ARM64) | 41 wheels tested in clean venvs: CPython `3.10`–`3.14` on Linux `x86_64`/`aarch64`, Windows `x64`, macOS `x86_64`/`arm64`; CPython `3.11`–`3.14` on Windows `ARM64` | [Python API guide](packages/python/openfood/README.md) |
+| **JavaScript / TypeScript** | [`npm`](https://www.npmjs.com/package/openfood): `openfood`, `openfood-off`, `openfood-usda` (Sigstore SLSA provenance) | Node.js `>=22` · Browser WASM (`AbortSignal.any`: Chrome/Edge `>=116`, Firefox `>=124`, Safari / iOS Safari `>=17.4`) | Node.js `22.0.0` across all 6 desktop ABIs; Chromium `159`, Firefox `162`, macOS Safari `27.2`, physical iPhone 15 Pro Safari | [JavaScript API guide](packages/javascript/openfood/README.md) |
+| **Swift** | SwiftPM: [`openfood-swift`](https://github.com/mehmetbahadirgungor/openfood-swift), [`openfood-off-swift`](https://github.com/mehmetbahadirgungor/openfood-off-swift), [`openfood-usda-swift`](https://github.com/mehmetbahadirgungor/openfood-usda-swift) (`0.1.0`) | Swift tools `6.0+` (`macOS 13+`, `iOS 16+` remote XCFramework binary targets; Linux `x86_64` & `aarch64` tarballs) | Swift `6.0.3` (Linux `aarch64`), Swift `6.4.3` (Linux `x86_64`), Xcode/Swift `6.x` (macOS `x86_64` & `arm64`, `x86_64` & `arm64` iOS Simulators, live remote HTTPS smoke `51419276796`) | [Swift API guide](packages/swift/openfood/README.md) |
+| **Kotlin / Java (JVM & Android)** | [Maven Central](https://central.sonatype.com/namespace/io.github.mehmetbahadirgungor): `io.github.mehmetbahadirgungor:openfood-{jvm,android}`, `openfood-off-{jvm,android}`, `openfood-usda-{jvm,android}` | JVM `17+` · Android API `24+` (`arm64-v8a`, `x86_64`, 16 KiB ELF aligned) | Microsoft JDK `17` + Kotlin `2.2.21` + JNA `5.17.0` across all 6 desktop ABIs (`50262947451`); Android API `24` & API `36` emulators + `io.github.mehmetbahadirgungor` dual-ABI AARs | [JVM & Android guide](packages/jvm/README.md) |
+| **C# / .NET** | [`NuGet.org`](https://www.nuget.org/packages/OpenFood): `OpenFood`, `OpenFood.Off`, `OpenFood.Usda` | `.NET 10.0` | Exact `.NET SDK 10.0.405` across all 6 desktop ABIs | [.NET API guide](packages/dotnet/OpenFood/README.md) |
 
 ## Transparent platform support & validation matrix
 
