@@ -2486,6 +2486,32 @@ Executed autonomously under maintainer approval for publication across all seven
      - **Independent final M13.2 release audit (`Independent M13.2 Final Release Auditor`) — PASS (0 blocking defects):** Verified `b75a98ca` production candidate invariance (`0` bytes diff), doc honesty/consistency across all 4 release documents, `9/9` workflow/release unit tests, `28/28` read-only durable stages (`722` files), annotated tag `v0.1.0` -> `582f5e5e53f02a9e1697f7afadc92b537f514bdb`, `actionlint`, and `gitleaks` (`0` leaks).
      - **Production candidate invariance (`b75a98ca416cdd6f2a08734ccca20b966de5b7c2`):** `0` bytes diff preserved; `m12-preserve-evidence.py verify` (`28` sealed stages, `1` diagnostic bundle, `722` files); `gitleaks` (`0` leaks); total actual expenditure **USD 0.00**. **M13.2 is CLOSED.**
 
+### Launch readiness documentation and demo (2026-12-25 — PREPARED LOCALLY, NOT PUBLISHED)
+
+Requested by the maintainer after `v0.1.0`. No runtime logic changed. The only library
+code edits are API comments, formatting and braces around one `if` body in the Dart
+package. No version was bumped, and nothing was pushed, tagged, published or deployed.
+
+- **Changes:** README rewrite with validation tables moved to `docs/platform-support.md`;
+  corrected package guides; npm keywords; Dart examples (included by
+  `scripts/package/dart.sh`) and API comments; `examples/web-demo`.
+- **Published `0.1.0` packages, live requests on Linux x64:** the README and Python guide,
+  JavaScript core and Open Food Facts guides, Dart guide and three Dart examples, .NET
+  core guide and Kotlin guide ran successfully. The .NET provider guides compiled.
+  The Java, Rust and Swift snippets were not run.
+- **Repository checks:** `dart-native.sh`, `dart-packages.sh` (native archives),
+  `javascript-models.sh` and the 9 release script tests passed.
+- **pub.dev score, local `pana` 0.23.20:** `openfood` 130 to 160, `openfood_off` and
+  `openfood_usda` 160, each out of 160.
+- **Demo:** search, barcode, empty and invalid-barcode cases passed in headless Chromium.
+  Firefox and Safari were not tested.
+- **Found:** Dart command-line programs with a host callback do not exit after `close()`,
+  because the `flutter_rust_bridge` handler port stays open. Reproduced with the published
+  `0.1.0` package and documented as a known issue. The runtime fix is open.
+- **Remaining gates:** maintainer approval to push, publish a `0.1.1` and host the demo.
+  `release-m13-2.yml` is pinned to `0.1.0` and its preflight rejects any change under
+  `packages/`, so `0.1.1` needs an updated release workflow and new candidate builds.
+
 ## Hosted validation and recovery
 
 Local preparation consumed zero hosted CI minutes. External Linux ARM64,

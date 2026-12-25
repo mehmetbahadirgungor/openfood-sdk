@@ -1,9 +1,11 @@
 # Open Food Facts for Swift
 
-Extract this SwiftPM package beside the `openfood` core package and select
-the `OpenFoodOff` product from package `openfood-off`. On Linux add this
-package's native library and pkg-config directories to the same search
-paths as the core. Supply a user agent with an application name, version,
+Add `https://github.com/mehmetbahadirgungor/openfood-off-swift.git` and the core
+`openfood-swift` package with SwiftPM, then select the `OpenFoodOff` product. On
+Linux, extract the release archive beside the core and add its native library and
+pkg-config directories to the same search paths.
+
+Supply a user agent with an application name, version,
 and contact address or URL.
 
 ```swift

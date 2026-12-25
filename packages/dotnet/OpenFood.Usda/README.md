@@ -9,8 +9,12 @@ using OpenFood.Usda;
 
 await using var client = new OpenFoodClient();
 new UsdaProvider(apiKey).Register(client);
-var food = await client.GetByIdAsync("usda", "171077");
+var food = await client.GetByIdAsync(
+    "usda", "171077", new QueryOptions { Profile = DataProfile.Nutrition });
 ```
+
+The default profile returns identity, name, brands and provenance, so `nutrition`
+is empty unless you request it. Select the nutrition profile as shown to include it.
 
 Use `UsdaProvider.FromProxy(Uri)` with a compatible HTTPS proxy when a
 distributed client would expose a confidential key. The proxy supplies the

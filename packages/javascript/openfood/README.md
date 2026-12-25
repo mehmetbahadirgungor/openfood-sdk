@@ -3,19 +3,28 @@
 The `openfood` package provides a typed asynchronous client backed by the
 shared Rust SDK. The Node.js package uses a prebuilt native addon.
 
-```js
-import { OpenFoodClient } from "openfood";
+```bash
+npm install openfood openfood-off openfood-usda
+```
 
-const client = new OpenFoodClient({ providers: [pantryProvider] });
+```js
+import { OpenFoodClient, per100g } from "openfood";
+import { OpenFoodFactsProvider } from "openfood-off";
+
+const client = new OpenFoodClient({
+  providers: [new OpenFoodFactsProvider({ userAgent: "MyApp/1.0 (me@example.com)" })],
+});
 try {
-  const result = await client.search("rolled oats", { profile: "nutrition" });
-  for (const { primary } of result.items) {
-    console.log(primary.name);
-  }
+  const result = await client.getByBarcode("3017620422003", { profile: "nutrition" });
+  const { name, nutrition } = result.items[0].primary;
+  console.log(name, per100g(nutrition)?.nutrients.energy_kcal);
 } finally {
   await client.close();
 }
 ```
+
+The default profile returns identity, name, brands and provenance, so `nutrition`
+is empty unless you request it. Select the nutrition profile as shown to include it.
 
 Register an application-owned `FoodProvider` to search a local pantry or other
 data source. Declare its capabilities so the client can route requests and

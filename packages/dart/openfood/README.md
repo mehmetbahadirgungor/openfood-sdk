@@ -6,33 +6,41 @@ Implement `FoodProvider` to register an application-owned provider. Its
 capabilities control query routing. A provider's cancellation signal also
 completes when its attempt finishes successfully.
 
-## Run locally
-
-From the repository root, build and verify the native binding with
-`bash scripts/test/dart-native.sh`. This uses the installed Dart SDK and
-requires cached Dart dependencies. `OpenFoodClient.create` accepts the absolute
-path to the resulting shared library through `nativeLibraryPath`.
+```bash
+dart pub add openfood openfood_off openfood_usda
+```
 
 ```dart
-final client = await OpenFoodClient.create(
-  nativeLibraryPath: libraryPath,
-  providers: [pantryProvider],
-);
-try {
-  final first = await client.search(
-    'oats',
-    options: QueryOptions(profile: DataProfile.nutrition),
+import 'package:openfood/openfood.dart';
+import 'package:openfood_off/openfood_off.dart';
+
+Future<void> main() async {
+  final client = await OpenFoodClient.create(
+    providers: [
+      await OpenFoodFactsProvider.fromPackage(
+        userAgent: 'MyApp/1.0 (me@example.com)',
+      ),
+    ],
   );
-  for (final item in first.items) {
-    print(item.primary.name);
+  try {
+    final result = await client.getByBarcode(
+      '3017620422003',
+      options: QueryOptions(profile: DataProfile.nutrition),
+    );
+    for (final group in result.items) {
+      final energy = group.primary.nutrition?.per100g?.energyKcal;
+      print('${group.primary.name}: ${energy?.value} kcal per 100 g');
+    }
+  } finally {
+    await client.close();
   }
-  final next = await first.nextPage();
-  print(next?.items.length ?? 0);
-} finally {
-  await client.close();
 }
 ```
 
+The default profile returns identity, name, brands and provenance, so `nutrition`
+is empty unless you request it. Select the nutrition profile as shown to include it.
+
+Searches are paged. Call `nextPage()` on a `SearchResult` to fetch more records.
 Pass a `CancellationToken` from `client.cancellationToken()` to a query to
 cancel it independently of the client. A search continuation uses the token
 passed to the original search. Inspect `providerResults` on search and lookup
@@ -46,37 +54,36 @@ SDK sorts higher scores first, preserves the order of ties, and still groups
 matching records using the shared Rust rules. Observe the ranking request's
 cancellation signal when awaiting work.
 
-## Prebuilt Linux packages
+## Custom providers in command-line programs
 
-The Linux x86_64 archive places the core library in the package's ABI
-directory. `OpenFoodClient.create()` finds it in an installed Dart package.
-Install `openfood_off` and `openfood_usda` separately to add their providers.
-For a standalone AOT executable, place the selected prebuilt libraries in
-`lib/openfood/linux_x64/` next to the executable so it can find them at runtime.
+After a client registers a `FoodProvider` or a ranker written in Dart, the Dart VM
+stays alive even when the client is closed. Command-line programs should call
+`exit(0)` from `dart:io` when they finish. Flutter apps and programs that only use
+the packaged providers are not affected.
 
-Run `bash scripts/test/dart-packages.sh` to test local archives against a Dart
-consumer with an isolated package cache and without Rust tools on its PATH.
-The test requires Python with PyYAML and cached Dart runtime dependencies.
+## Native libraries
+
+The package includes prebuilt native libraries, and `OpenFoodClient.create()`
+finds the one for the current platform. For a standalone Linux x64 AOT
+executable, place the libraries in `lib/openfood/linux_x64/` next to the
+executable. Pass `nativeLibraryPath` to load a library from another location.
 
 ## Browser setup
 
-Build the release bridge for `wasm32-unknown-unknown`, then generate browser
-assets from `target/wasm32-unknown-unknown/release/openfood_dart_bridge.wasm`
-with `wasm-bindgen` 0.2.130 and `--target web`. Copy the generated JavaScript and
-WASM beside `web/openfood_bootstrap.mjs` in your app's static files. Import that
-module and await its `ready` promise before starting the Dart or Flutter app.
-Call `OpenFoodClient.create()` without a native library path in the app.
+The package's `web` directory contains the compiled WebAssembly module and
+`openfood_bootstrap.mjs`. Copy the directory's contents into your app's static
+files, import the bootstrap module and await its `ready` promise before starting
+the Dart or Flutter app. Call `OpenFoodClient.create()` without a native library
+path.
 
 For installed providers, place each selected package's Web assets in the same
 directory as the core bootstrap. Import its module and await `ready` before
 registering its Dart provider descriptor. Each provider is loaded separately.
 
-Run `bash scripts/test/dart-browser.sh` from the repository root to build the
-assets and exercise them in Chromium against an offline Dart provider. The
-test uses a content security policy that permits WebAssembly compilation and
-limits scripts and network requests to the app's origin.
-Use `bash scripts/test/dart-packages.sh --web` to verify installed archives
-with both official providers. Set `FIREFOX_BIN` to enable the Firefox check.
+## Development
 
-See the [implementation ledger](https://github.com/mehmetbahadirgungor/openfood-sdk/blob/main/IMPLEMENTATION_STATUS.md)
-for verified platforms and remaining distribution gates.
+From the repository root, `bash scripts/test/dart-native.sh` builds and tests the
+native binding, `bash scripts/test/dart-packages.sh` tests packaged archives, and
+`bash scripts/test/dart-browser.sh` runs the browser checks. See
+[platform support](https://github.com/mehmetbahadirgungor/openfood-sdk/blob/main/docs/platform-support.md)
+for the verified platforms.

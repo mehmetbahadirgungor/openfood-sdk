@@ -1,5 +1,9 @@
 # USDA FoodData Central for Dart and Flutter
 
+```bash
+dart pub add openfood openfood_usda
+```
+
 Register `UsdaProvider` with an OpenFood client on a native target. Read your
 FoodData Central API key from local configuration.
 

@@ -1,6 +1,10 @@
 # USDA FoodData Central for Node.js
 
-Install `openfood-usda` with a compatible `openfood` package. Keep your API key
+```bash
+npm install openfood openfood-usda
+```
+
+Keep your API key
 in application configuration and pass it to `UsdaProvider`.
 
 ```js
@@ -10,12 +14,15 @@ import { UsdaProvider } from "openfood-usda";
 export async function getFood(id, apiKey) {
   const client = new OpenFoodClient({ providers: [new UsdaProvider({ apiKey })] });
   try {
-    return await client.getById(id, { provider: "usda" });
+    return await client.getById(id, { provider: "usda", profile: "nutrition" });
   } finally {
     await client.close();
   }
 }
 ```
+
+The default profile returns identity, name, brands and provenance, so `nutrition`
+is empty unless you request it. Select the nutrition profile as shown to include it.
 
 Use `UsdaProvider.withProxy({ baseUrl })` with a trusted HTTPS service that
 implements the FoodData Central v1 routes and supplies its own upstream key.

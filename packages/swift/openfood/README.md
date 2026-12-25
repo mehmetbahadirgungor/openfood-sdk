@@ -6,18 +6,25 @@ select the `OpenFood` product. Install the Open Food Facts or FoodData
 Central package separately when needed. Applications can also implement
 `FoodProvider` in Swift.
 
-The private archives from `scripts/package/swift.sh` contain prebuilt native
-code. Extract the core and any provider archives as siblings, keeping their
-directory names. For example, a SwiftPM manifest in a neighboring directory
-can declare `.package(path: "../openfood")` and depend on
-`.product(name: "OpenFood", package: "openfood")`.
+On macOS 13+ and iOS 16+, add the packages with SwiftPM. They need a Swift 6
+compiler and include prebuilt XCFrameworks.
 
-The Apple archive uses XCFrameworks and targets macOS 13 and iOS 16 with a
-Swift 6 compiler. Build and device validation are recorded in the repository
-implementation ledger. Linux development archives contain a native library
-for the build host. On Linux add each extracted package's `Native/lib/pkgconfig`
-directory to `PKG_CONFIG_PATH` for compilation and its `Native/lib` directory
-to `LD_LIBRARY_PATH` at runtime. Rust is required to produce the archives.
+```swift
+dependencies: [
+    .package(url: "https://github.com/mehmetbahadirgungor/openfood-swift.git", from: "0.1.0"),
+    .package(url: "https://github.com/mehmetbahadirgungor/openfood-off-swift.git", from: "0.1.0"),
+    .package(url: "https://github.com/mehmetbahadirgungor/openfood-usda-swift.git", from: "0.1.0"),
+]
+```
+
+Then depend on `.product(name: "OpenFood", package: "openfood-swift")`, and on
+`OpenFoodOff` or `OpenFoodUsda` from the matching provider package.
+
+On Linux, download the Swift archives from the
+[GitHub Release](https://github.com/mehmetbahadirgungor/openfood-sdk/releases/tag/v0.1.0)
+and extract them as siblings. Declare the core with `.package(path: "../openfood")`.
+Add each package's `Native/lib/pkgconfig` directory to `PKG_CONFIG_PATH` for
+compilation and its `Native/lib` directory to `LD_LIBRARY_PATH` at runtime.
 
 ```swift
 import OpenFood
@@ -27,6 +34,9 @@ func findOats(using client: OpenFoodClient) async throws -> [FoodGroup] {
     return page.result.items
 }
 ```
+
+The default profile returns identity, name, brands and provenance, so `nutrition`
+is empty unless you request it. Select the nutrition profile as shown to include it.
 
 Register the providers before sending requests. Call `close()` to cancel
 outstanding requests and release registrations when the client is no longer

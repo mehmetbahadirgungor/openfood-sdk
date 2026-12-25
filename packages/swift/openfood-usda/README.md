@@ -1,9 +1,11 @@
 # USDA FoodData Central for Swift
 
-Extract this SwiftPM package beside the `openfood` core package and select
-the `OpenFoodUsda` product from package `openfood-usda`. On Linux add this
-package's native library and pkg-config directories to the same search
-paths as the core. Retrieve the API key from the application's local
+Add `https://github.com/mehmetbahadirgungor/openfood-usda-swift.git` and the core
+`openfood-swift` package with SwiftPM, then select the `OpenFoodUsda` product. On
+Linux, extract the release archive beside the core and add its native library and
+pkg-config directories to the same search paths.
+
+Retrieve the API key from the application's local
 configuration.
 
 ```swift

@@ -5,6 +5,33 @@ Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
 `0.1.0b1` mapping for Python prerelease packages; see
 [Beta Release Manifest](docs/m12-beta-release-manifest.md)).
 
+## [Unreleased]
+
+### Added
+
+- A static browser demo in `examples/web-demo` that searches live Open Food Facts
+  data together with an offline USDA sample.
+- Examples and wider API documentation for the three Dart packages.
+- npm search keywords for the three JavaScript packages.
+
+### Changed
+
+- The README now starts with what the SDK does and a runnable example. The
+  validation tables moved to `docs/platform-support.md`.
+- The package guides show installation from the public registries, and state that
+  nutrition values require the nutrition profile.
+
+### Fixed
+
+- The Kotlin and Java guide listed the unpublished Maven group `org.openfood`. The
+  published group is `io.github.mehmetbahadirgungor`.
+
+### Known issues
+
+- Dart command-line programs that register a `FoodProvider` or ranker written in
+  Dart do not exit on their own after the client closes. Call `exit(0)` when done.
+  Flutter apps are not affected.
+
 ## [0.1.0] — Full Multi-Ecosystem Release (M13.2 Published 2026-12-23)
 
 Production candidate `b75a98ca416cdd6f2a08734ccca20b966de5b7c2` on `main`

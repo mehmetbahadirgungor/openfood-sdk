@@ -1,5 +1,9 @@
 # Open Food Facts for Dart and Flutter
 
+```bash
+dart pub add openfood openfood_off
+```
+
 Register `OpenFoodFactsProvider` with an OpenFood client on a native target.
 Identify your application with its name, version, and a contact address or URL.
 
@@ -13,9 +17,12 @@ final provider = await OpenFoodFactsProvider.fromPackage(
 await client.registerProvider(provider);
 final result = await client.search(
   'rolled oats',
-  options: QueryOptions(providers: ['off']),
+  options: QueryOptions(profile: DataProfile.nutrition),
 );
 ```
+
+The default profile returns identity, name, brands and provenance, so `nutrition`
+is empty unless you request it. Select the nutrition profile as shown to include it.
 
 The default endpoints are Product Opener and Search-a-licious. To use
 compatible endpoints, pass both `productBase` and `searchBase` as HTTPS URIs.

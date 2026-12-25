@@ -4,6 +4,34 @@ The Python core package exposes an asyncio client backed by the shared Rust SDK.
 It provides typed food and nutrition records, search and lookup, per-client
 provider management, and cooperative cancellation.
 
+```bash
+pip install openfood openfood-off openfood-usda
+```
+
+```python
+import asyncio
+
+from openfood import DataProfile, OpenFoodClient, QueryOptions
+from openfood_off import OpenFoodFactsProvider
+
+
+async def main() -> None:
+    provider = OpenFoodFactsProvider(user_agent="MyApp/1.0 (me@example.com)")
+    async with OpenFoodClient(providers=[provider]) as client:
+        result = await client.get_by_barcode(
+            "3017620422003",
+            options=QueryOptions(profile=DataProfile.NUTRITION),
+        )
+        food = result.items[0].primary
+        print(food.name, food.nutrition.per_100g.energy_kcal.value, "kcal per 100 g")
+
+
+asyncio.run(main())
+```
+
+The default profile returns identity, name, brands and provenance, so `nutrition`
+is empty unless you request it. Select the nutrition profile as shown to include it.
+
 Use `async with OpenFoodClient(providers=[...]) as client` to close a client
 automatically. Implement `FoodProvider` to use an application-owned data source.
 Provider methods receive a read-only cancellation signal for that attempt.
@@ -21,22 +49,6 @@ To use custom ranking, pass a synchronous or asynchronous `ranker` to the
 client and select `RankingStrategy.CUSTOM` in query options. Return one signed
 64-bit integer score per candidate in request order. Higher scores come first,
 with ties kept in input order. The request includes a cancellation signal.
-
-```python
-import asyncio
-from openfood import OpenFoodClient, QueryOptions, DataProfile
-
-async def main(provider) -> None:
-    async with OpenFoodClient(providers=[provider]) as client:
-        page = await client.search(
-            "rolled oats",
-            options=QueryOptions(profile=DataProfile.NUTRITION),
-        )
-        for group in page.items:
-            print(group.primary.name)
-
-asyncio.run(main(provider))
-```
 
 The repository's Python checks install the compiled wheel into a fresh virtual
 environment and run the standalone pantry example. See the

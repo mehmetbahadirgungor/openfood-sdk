@@ -1,6 +1,10 @@
 # Open Food Facts for Node.js
 
-Install `openfood-off` with a compatible `openfood` package. Use your
+```bash
+npm install openfood openfood-off
+```
+
+Use your
 application name, version and contact address or URL in `userAgent`.
 
 ```js
@@ -13,12 +17,17 @@ const client = new OpenFoodClient({
   })],
 });
 try {
-  const result = await client.search("rolled oats");
-  console.log(result.items);
+  const result = await client.search("rolled oats", { profile: "nutrition" });
+  for (const { primary } of result.items) {
+    console.log(primary.name, primary.nutrition);
+  }
 } finally {
   await client.close();
 }
 ```
+
+The default profile returns identity, name, brands and provenance, so `nutrition`
+is empty unless you request it. Select the nutrition profile as shown to include it.
 
 The default endpoints are Product Opener and Search-a-licious. Pass both
 `productBase` and `searchBase` to use compatible HTTPS endpoints.
