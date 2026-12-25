@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  M12_CANDIDATE: b75a98ca416cdd6f2a08734ccca20b966de5b7c2
+  M12_CANDIDATE: d5991ffe95f76c57deb0da2068e2d8040cee7909
   CARGO_INCREMENTAL: '0'
 
 jobs:
