@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Search food and nutrition data from several sources through one API, entirely in your browser.">
+<title>OpenFood SDK demo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "openfood/browser": "./vendor/openfood/browser.mjs", "openfood-off/browser": "./vendor/openfood-off/browser.mjs" } }
+</script>
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>OpenFood SDK</h1>
+    <p>Food databases all describe food differently. This page queries two of them with one call and shows the results in one format.</p>
+  </header>
+  <form id="form" role="search">
+    <label for="query">Food name or barcode</label>
+    <div class="row">
+      <input id="query" type="search" autocomplete="off" maxlength="100" placeholder="oats" required>
+      <button id="submit" type="submit" disabled>Search</button>
+    </div>
+    <p class="examples">Try
+      <button type="button" data-query="oats">oats</button>
+      <button type="button" data-query="hummus">hummus</button>
+      <button type="button" data-query="3017620422003">3017620422003</button>
+    </p>
+  </form>
+  <p id="status" role="status">Loading the WebAssembly module…</p>
+  <ul id="sources" aria-label="Sources"></ul>
+  <div id="table" hidden>
+  <p id="legend">Values per 100 g or 100 mL. <span class="mark">c</span> computed by the source, <span class="mark">e</span> estimated. A dash means the source gave no value, which is not the same as zero.</p>
+  <div class="scroll">
+    <table aria-describedby="legend">
+      <thead><tr><th scope="col">Food</th><th scope="col">Source</th><th scope="col">kcal</th><th scope="col">Protein</th><th scope="col">Fat</th><th scope="col">Carbs</th></tr></thead>
+      <tbody id="results"></tbody>
+    </table>
+  </div>
+  </div>
+  <footer>
+    <p>Live data from <a href="https://world.openfoodfacts.org">Open Food Facts</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. The USDA entries are a small offline sample of <a href="https://fdc.nal.usda.gov">FoodData Central</a> (CC0), because its live API needs a private key.</p>
+    <p>Searches go straight from your browser to Open Food Facts. <a href="https://github.com/mehmetbahadirgungor/openfood-sdk">Source code and installation</a>. This independent project is not affiliated with either source.</p>
+  </footer>
+</main>
+</body>
+</html>
