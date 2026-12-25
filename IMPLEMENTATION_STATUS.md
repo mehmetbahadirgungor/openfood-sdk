@@ -2486,11 +2486,12 @@ Executed autonomously under maintainer approval for publication across all seven
      - **Independent final M13.2 release audit (`Independent M13.2 Final Release Auditor`) — PASS (0 blocking defects):** Verified `b75a98ca` production candidate invariance (`0` bytes diff), doc honesty/consistency across all 4 release documents, `9/9` workflow/release unit tests, `28/28` read-only durable stages (`722` files), annotated tag `v0.1.0` -> `582f5e5e53f02a9e1697f7afadc92b537f514bdb`, `actionlint`, and `gitleaks` (`0` leaks).
      - **Production candidate invariance (`b75a98ca416cdd6f2a08734ccca20b966de5b7c2`):** `0` bytes diff preserved; `m12-preserve-evidence.py verify` (`28` sealed stages, `1` diagnostic bundle, `722` files); `gitleaks` (`0` leaks); total actual expenditure **USD 0.00**. **M13.2 is CLOSED.**
 
-### Launch readiness documentation and demo (2026-12-25 — PREPARED LOCALLY, NOT PUBLISHED)
+### Launch readiness documentation and demo (2026-12-25 — ON `main`, DEMO LIVE, PACKAGES NOT REPUBLISHED)
 
 Requested by the maintainer after `v0.1.0`. No runtime logic changed. The only library
 code edits are API comments, formatting and braces around one `if` body in the Dart
-package. No version was bumped, and nothing was pushed, tagged, published or deployed.
+package. No version was bumped, and no tag, release or package was published. The
+maintainer approved the push to `main` and the GitHub Pages demo on 2026-12-25.
 
 - **Changes:** README rewrite with validation tables moved to `docs/platform-support.md`;
   corrected package guides; npm keywords; Dart examples (included by
@@ -2503,12 +2504,14 @@ package. No version was bumped, and nothing was pushed, tagged, published or dep
   `javascript-models.sh` and the 9 release script tests passed.
 - **pub.dev score, local `pana` 0.23.20:** `openfood` 130 to 160, `openfood_off` and
   `openfood_usda` 160, each out of 160.
-- **Demo:** search, barcode, empty and invalid-barcode cases passed in headless Chromium.
-  Firefox and Safari were not tested.
+- **Demo:** search, barcode, empty and invalid-barcode cases passed in headless Chromium,
+  locally and at <https://mehmetbahadirgungor.github.io/openfood-sdk/>. Search and barcode
+  passed on the live site in headless Firefox 162.0.2. Safari was not tested. The site is
+  served from the `gh-pages` branch and is updated manually with `build.sh`.
 - **Found:** Dart command-line programs with a host callback do not exit after `close()`,
   because the `flutter_rust_bridge` handler port stays open. Reproduced with the published
   `0.1.0` package and documented as a known issue. The runtime fix is open.
-- **Remaining gates:** maintainer approval to push, publish a `0.1.1` and host the demo.
+- **Remaining gates:** maintainer approval to publish a `0.1.1`.
   `release-m13-2.yml` is pinned to `0.1.0` and its preflight rejects any change under
   `packages/`, so `0.1.1` needs an updated release workflow and new candidate builds.
 

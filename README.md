@@ -17,6 +17,8 @@ Python, JavaScript/TypeScript, Dart/Flutter, Kotlin/Java, Swift, C# and Rust.
 [![pub.dev](https://img.shields.io/pub/v/openfood)](https://pub.dev/packages/openfood)
 [![NuGet](https://img.shields.io/nuget/v/OpenFood)](https://www.nuget.org/packages/OpenFood)
 
+**[Try the live demo](https://mehmetbahadirgungor.github.io/openfood-sdk/)**, no installation needed.
+
 ## Quick start
 
 ```bash
@@ -113,7 +115,7 @@ apps that combine sources or want the same API in several languages.
 
 ## Try it in a browser
 
-The [browser demo](examples/web-demo/README.md) searches live Open Food Facts data
+The [live demo](https://mehmetbahadirgungor.github.io/openfood-sdk/) ([source](examples/web-demo/README.md)) searches live Open Food Facts data
 next to a small USDA dataset, entirely client-side with WebAssembly.
 
 ## Status and limitations

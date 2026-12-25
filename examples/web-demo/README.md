@@ -1,5 +1,7 @@
 # Browser demo
 
+**Live at <https://mehmetbahadirgungor.github.io/openfood-sdk/>.**
+
 A static page that searches two sources with one call: live Open Food Facts data
 and a small offline USDA FoodData Central sample. Everything runs in the browser
 with WebAssembly, so it needs no backend and no API key.
@@ -21,7 +23,8 @@ python3 -m http.server --directory demo-site 8080
 Open <http://localhost:8080>. Add a query to the address to share a search, such
 as `?q=oats` or `?q=3017620422003`.
 
-The output directory can be hosted on any static host, including GitHub Pages.
+The output directory can be hosted on any static host. The live demo is the output of
+this script, published on the `gh-pages` branch. It does not update automatically.
 
 ## Data
 
