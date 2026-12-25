@@ -2554,8 +2554,22 @@ maintainer approved the push to `main` and the GitHub Pages demo on 2026-12-25.
   Flutter apps on iOS, macOS and Windows, and accepts `release/*` branches. It has no
   secrets and does not publish. `release-m13-2.yml` accepts only the pub.dev target for
   `0.1.1`, and unpacks outside the checkout because `pub` skips ignored files.
-- **Remaining gates:** hosted build and verification for iOS, macOS and Windows, which has
-  not run; maintainer approval to publish. Physical Android and iOS checks stay deferred.
+- **Hosted verification:** `m12-combined-verify.yml` run
+  [51825020156](https://github.com/mehmetbahadirgungor/openfood-sdk/actions/runs/51825020156)
+  on `99ca2b8` passed 21/21 jobs, on standard runners of the public repository.
+  - Clean Flutter apps ran on Windows x64, macOS ARM64 (both 3.50.4) and the iOS simulator
+    (3.38.10 and 3.50.4). The iOS device app was built and contains the libraries, but was
+    not run.
+  - The Dart, JavaScript, JVM and .NET consumers passed on all six desktop platforms.
+  - An earlier run, 51824576849, failed because `dart-ios.sh` expected iOS 13.0 for the
+    ARM64 simulator, where the linker sets 14.0. The expected value was corrected.
+- **Release archives from that run:** the checksums match, the package sources match the
+  commit, and the Linux app and publish dry run passed. SHA-256:
+  - `openfood-0.1.1.tar.gz`: `692b7545bc99a729aa7dd0a3dc807a87f88200c9f581a5c158b91a230e61b469`
+  - `openfood_off-0.1.1.tar.gz`: `c92e35f02922750f4606f2084297a91cf6f16954ada015c9ab3861c74608d97f`
+  - `openfood_usda-0.1.1.tar.gz`: `ff2323a99c8cb230566810d84fbb2ef1ab920d435e9adf42d40b4624b3eb211d`
+- **Remaining gates:** maintainer approval to merge, tag and publish. Physical Android and
+  iOS checks stay deferred.
 
 ## Hosted validation and recovery
 
