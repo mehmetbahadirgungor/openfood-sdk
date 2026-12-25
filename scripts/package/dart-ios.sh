@@ -18,10 +18,11 @@ openfood_append_rustflags -C link-arg=-Wl,-headerpad_max_install_names
 export IPHONEOS_DEPLOYMENT_TARGET=13.0
 target=${CARGO_TARGET_DIR:-target}
 
-for platform in 'ios_arm64 aarch64-apple-ios iphoneos arm64' \
-    'iossimulator_arm64 aarch64-apple-ios-sim iphonesimulator arm64' \
-    'iossimulator_x64 x86_64-apple-ios iphonesimulator x86_64'; do
-    read -r directory triple sdk arch <<< "$platform"
+# ARM64 simulators first appeared in iOS 14, so the linker raises their minimum to 14.0.
+for platform in 'ios_arm64 aarch64-apple-ios iphoneos arm64 13.0' \
+    'iossimulator_arm64 aarch64-apple-ios-sim iphonesimulator arm64 14.0' \
+    'iossimulator_x64 x86_64-apple-ios iphonesimulator x86_64 13.0'; do
+    read -r directory triple sdk arch minimum <<< "$platform"
     SDKROOT=$(xcrun --sdk "$sdk" --show-sdk-path) cargo build --locked --release --target "$triple" \
         -p openfood-dart-bridge -p openfood-off-native -p openfood-usda-native
     for library in 'openfood dart_bridge' 'openfood_off off_native' 'openfood_usda usda_native'; do
@@ -35,14 +36,13 @@ for platform in 'ios_arm64 aarch64-apple-ios iphoneos arm64' \
         # A device library reports platform 2, and a simulator library platform 7.
         expected=2
         if [[ $sdk == iphonesimulator ]]; then expected=7; fi
-        awk -v expected="$expected" '
-            $1 == "platform" { platform = $2 }
-            $1 == "minos" { minimum = $2 }
-            END { exit !(platform == expected && minimum == "13.0") }
-        ' <<< "$load_commands" || {
-            printf 'Unexpected platform or minimum version in %s\n' "$lib" >&2
+        actual=$(awk '$1 == "platform" { platform = $2 } $1 == "minos" { minos = $2 }
+            END { print platform, minos }' <<< "$load_commands")
+        if [[ $actual != "$expected $minimum" ]]; then
+            printf 'Expected platform and minimum version %s in %s, but found %s\n' \
+                "$expected $minimum" "$lib" "$actual" >&2
             exit 1
-        }
+        fi
     done
 done
 printf '%s\n' 'PASS iOS device and simulator Dart core and provider libraries'
