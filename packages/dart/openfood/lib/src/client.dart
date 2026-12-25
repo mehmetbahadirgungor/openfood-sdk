@@ -28,6 +28,7 @@ Future<void> _initializeBridge(String? path) async {
 Future<void> _loadBridge(String? path) async =>
     RustLib.init(externalLibrary: await loadOpenFoodLibrary(path));
 
+/// The lifecycle state of an [OpenFoodClient].
 enum ClientLifecycle { created, active, closing, closed }
 
 /// A read-only cancellation signal. Attempt signals also end when the SDK
@@ -46,6 +47,9 @@ sealed class CancellationSignal implements RequestCancellation {
       wire.bridgeCancellationWait(cancellation: _bridge);
 }
 
+/// Cancels the operations it is passed to.
+///
+/// Create one with [OpenFoodClient.cancellationToken].
 final class CancellationToken extends CancellationSignal {
   CancellationToken._() : super._(wire.bridgeCancellationCreate());
 
@@ -108,6 +112,7 @@ final class OpenFoodClient {
     }
   }
 
+  /// Creates a token that can cancel requests independently of the client.
   CancellationToken cancellationToken() => CancellationToken._();
 
   Future<ClientLifecycle> get lifecycle => _call(() async {
@@ -123,6 +128,7 @@ final class OpenFoodClient {
   /// Closes this client and cooperatively cancels outstanding operations.
   Future<void> close() => _call(() => wire.bridgeClientClose(client: _bridge));
 
+  /// Adds [provider] to this client, with optional [config] overrides.
   Future<void> registerProvider(
     ProviderRegistration provider, {
     ProviderConfig? config,
@@ -155,15 +161,19 @@ final class OpenFoodClient {
     };
   });
 
+  /// Removes the provider registered under [id].
   Future<void> removeProvider(String id) =>
       _call(() => wire.bridgeClientRemoveProvider(client: _bridge, id: id));
 
+  /// Enables the provider registered under [id].
   Future<void> enableProvider(String id) =>
       _call(() => wire.bridgeClientEnableProvider(client: _bridge, id: id));
 
+  /// Disables the provider registered under [id] without removing it.
   Future<void> disableProvider(String id) =>
       _call(() => wire.bridgeClientDisableProvider(client: _bridge, id: id));
 
+  /// Sets the priority of the provider registered under [id].
   Future<void> setProviderPriority(String id, int priority) => _call(
     () => wire.bridgeClientSetProviderPriority(
       client: _bridge,
@@ -172,19 +182,25 @@ final class OpenFoodClient {
     ),
   );
 
+  /// Returns the provider registered under [id], or null when absent.
   Future<ProviderInfo?> getProvider(String id) => _call(() async {
     final info = await wire.bridgeClientGetProvider(client: _bridge, id: id);
     return info == null ? null : _providerInfo(info);
   });
 
+  /// The providers registered with this client.
   Future<List<ProviderInfo>> get providers => _call(() async {
     final providers = await wire.bridgeClientProviders(client: _bridge);
     return List.unmodifiable(providers.map(_providerInfo));
   });
 
+  /// Removes all cached responses.
   Future<void> clearCache() =>
       _call(() => wire.bridgeClientClearCache(client: _bridge));
 
+  /// Searches the registered providers for [query].
+  ///
+  /// Inspect [SearchResult.providerResults] for source-specific failures.
   Future<SearchResult> search(
     String query, {
     QueryOptions? options,
@@ -202,6 +218,7 @@ final class OpenFoodClient {
     }),
   );
 
+  /// Looks up a product by its GTIN, EAN or UPC [barcode].
   Future<LookupResult> getByBarcode(
     String barcode, {
     QueryOptions? options,
@@ -219,6 +236,7 @@ final class OpenFoodClient {
     }),
   );
 
+  /// Looks up a record by its [id] within one [provider].
   Future<LookupResult> getById(
     String id, {
     required String provider,
@@ -238,6 +256,7 @@ final class OpenFoodClient {
     }),
   );
 
+  /// Looks up several records by their [ids] within one [provider].
   Future<BatchResult> getBatch(
     Iterable<String> ids, {
     required String provider,
@@ -287,33 +306,31 @@ final class OpenFoodClient {
   }
 
   static Future<SearchResult?> Function(RequestCancellation? cancellation)
-  _continuation(
-    wire.BridgeSearchPage page,
-    CancellationToken? defaultToken,
-  ) => (RequestCancellation? cancellation) {
-    if (cancellation != null && cancellation is! CancellationToken) {
-      throw ArgumentError.value(
-        cancellation,
-        'cancellation',
-        'Expected a CancellationToken created by OpenFoodClient.',
-      );
-    }
-    final effective = (cancellation as CancellationToken?) ?? defaultToken;
-    return _withCancellation(
-      effective,
-      (token) => _call(() async {
-        final next = await wire.bridgeNextPage(
-          page: page,
-          cancellation: token._bridge,
-        );
-        if (next == null) {
-          page.dispose();
-          return null;
+  _continuation(wire.BridgeSearchPage page, CancellationToken? defaultToken) =>
+      (RequestCancellation? cancellation) {
+        if (cancellation != null && cancellation is! CancellationToken) {
+          throw ArgumentError.value(
+            cancellation,
+            'cancellation',
+            'Expected a CancellationToken created by OpenFoodClient.',
+          );
         }
-        return _searchResult(next, effective);
-      }),
-    );
-  };
+        final effective = (cancellation as CancellationToken?) ?? defaultToken;
+        return _withCancellation(
+          effective,
+          (token) => _call(() async {
+            final next = await wire.bridgeNextPage(
+              page: page,
+              cancellation: token._bridge,
+            );
+            if (next == null) {
+              page.dispose();
+              return null;
+            }
+            return _searchResult(next, effective);
+          }),
+        );
+      };
 
   /// Converts between compatible units using the SDK conversion rules.
   double convertUnit(double amount, {required Unit from, required Unit to}) =>
@@ -344,10 +361,7 @@ final class OpenFoodClient {
 }
 
 /// Validates canonical food JSON through the shared SDK model.
-Future<Food> normalizeFoodJson(
-  String json, {
-  String? nativeLibraryPath,
-}) async {
+Future<Food> normalizeFoodJson(String json, {String? nativeLibraryPath}) async {
   await _initializeBridge(nativeLibraryPath);
   return _callSync(
     () => Food.fromJson(_object(wire.bridgeFoodJson(json: json))),

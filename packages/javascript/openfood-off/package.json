@@ -2,6 +2,7 @@
   "name": "openfood-off",
   "version": "0.1.0",
   "description": "Open Food Facts provider for the OpenFood SDK",
+  "keywords": ["openfood", "openfoodfacts", "open-food-facts", "food", "nutrition", "barcode", "ean", "upc", "ingredients", "allergens"],
   "license": "MIT OR Apache-2.0",
   "homepage": "https://github.com/mehmetbahadirgungor/openfood-sdk",
   "repository": {

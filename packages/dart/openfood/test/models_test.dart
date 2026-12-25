@@ -515,7 +515,10 @@ void main() {
         fallback: FallbackConfig(
           enabled: true,
           providers: ['usda'],
-          triggers: [FallbackTrigger.providerUnavailable, FallbackTrigger.parse],
+          triggers: [
+            FallbackTrigger.providerUnavailable,
+            FallbackTrigger.parse,
+          ],
           maxAttempts: 1,
         ),
       );

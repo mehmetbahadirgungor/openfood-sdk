@@ -39,6 +39,7 @@ pack() {
     local name=$1 stem=$2 web_stem=$3 stage="$work/staging/$1"
     mkdir -p "$stage/lib/src/native"
     cp -R "packages/dart/$name/lib/." "$stage/lib/"
+    cp -R "packages/dart/$name/example" "$stage/example"
     cp "packages/dart/$name/README.md" "packages/dart/$name/pubspec.yaml" \
         "packages/dart/$name/LICENSE" "packages/dart/$name/CHANGELOG.md" \
         LICENSE-APACHE LICENSE-MIT THIRD_PARTY_NOTICES.txt "$stage/"

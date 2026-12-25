@@ -1,7 +1,8 @@
 {
   "name": "openfood",
   "version": "0.1.0",
-  "description": "Provider-independent asynchronous food and nutrition SDK",
+  "description": "Search and look up food and nutrition data from Open Food Facts, USDA FoodData Central or your own source through one typed API",
+  "keywords": ["food", "nutrition", "nutrients", "calories", "barcode", "gtin", "ean", "upc", "openfoodfacts", "open-food-facts", "usda", "fooddata-central", "sdk", "typescript", "wasm"],
   "license": "MIT OR Apache-2.0",
   "homepage": "https://github.com/mehmetbahadirgungor/openfood-sdk",
   "repository": {

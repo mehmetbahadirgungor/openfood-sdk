@@ -1,7 +1,9 @@
 part of '../openfood.dart';
 
+/// The minimum severity of diagnostics written by a client.
 enum LogLevel { none, error, warning, info, debug }
 
+/// Client-wide settings. Omitted values use the SDK defaults.
 final class ClientConfig {
   const ClientConfig({
     this.defaults,
@@ -14,13 +16,18 @@ final class ClientConfig {
     this.ranker,
   });
 
+  /// Query options applied when a request does not override them.
   final QueryOptions? defaults;
   final int? maxConcurrentProviders;
   final bool? cacheEnabled;
   final int? cacheMaxEntries;
+
+  /// How long cached responses stay valid.
   final Duration? cacheTtl;
   final ResilienceConfig? resilience;
   final LogLevel? logLevel;
+
+  /// Scores candidates when [RankingStrategy.custom] is selected.
   final FoodRanker? ranker;
 
   wire.BridgeClientConfig _toWire() => wire.BridgeClientConfig(
@@ -44,6 +51,7 @@ final class ClientConfig {
   );
 }
 
+/// Settings for one provider. Omitted values inherit client settings.
 final class ProviderConfig {
   const ProviderConfig({
     this.enabled,
@@ -78,6 +86,7 @@ final class ProviderConfig {
   );
 }
 
+/// Timeout, retry, circuit breaker and rate limit settings.
 final class ResilienceConfig {
   const ResilienceConfig({
     this.timeout,
@@ -89,6 +98,7 @@ final class ResilienceConfig {
     this.rateLimit,
   });
 
+  /// The time allowed for a provider operation.
   final Duration? timeout;
   final int? maxRetries;
   final Duration? initialBackoff;
@@ -108,6 +118,7 @@ final class ResilienceConfig {
   );
 }
 
+/// A limit of [maxAttempts] within each [window].
 final class RateLimit {
   const RateLimit({required this.maxAttempts, required this.window});
 

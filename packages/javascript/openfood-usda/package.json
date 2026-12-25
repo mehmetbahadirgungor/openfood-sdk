@@ -2,6 +2,7 @@
   "name": "openfood-usda",
   "version": "0.1.0",
   "description": "USDA FoodData Central provider for the OpenFood SDK",
+  "keywords": ["openfood", "usda", "fooddata-central", "fdc", "food", "nutrition", "nutrients", "calories"],
   "license": "MIT OR Apache-2.0",
   "homepage": "https://github.com/mehmetbahadirgungor/openfood-sdk",
   "repository": {

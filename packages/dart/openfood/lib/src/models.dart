@@ -342,6 +342,7 @@ final class Provenance {
   };
 }
 
+/// Broad classification of a food record.
 enum FoodType {
   generic,
   branded,
@@ -352,6 +353,7 @@ enum FoodType {
   unknown,
 }
 
+/// A serving size described by the source.
 final class Serving {
   Serving({
     required String id,
@@ -367,10 +369,17 @@ final class Serving {
            ? null
            : _positive(volumeMl, 'Serving volume');
 
+  /// Identifies this serving within its food record.
   final String id;
+
+  /// The positive serving amount, expressed in [unit].
   final double amount;
   final Unit unit;
+
+  /// The serving weight in grams, when supplied.
   final double? weightG;
+
+  /// The serving volume in milliliters, when supplied.
   final double? volumeMl;
   final String? description;
 
@@ -393,6 +402,7 @@ final class Serving {
   };
 }
 
+/// Ingredient text and items supplied by the source.
 final class Ingredients {
   Ingredients({this.text, Iterable<String>? items}) : items = _copyList(items);
 
@@ -410,12 +420,19 @@ final class Ingredients {
   };
 }
 
+/// Allergen declarations supplied by the source.
+///
+/// A null list means the source did not supply that information. It does not
+/// mean the food is free from allergens.
 final class Allergens {
   Allergens({Iterable<String>? contains, Iterable<String>? traces})
     : contains = _copyList(contains),
       traces = _copyList(traces);
 
+  /// Allergens the source declares as present.
   final List<String>? contains;
+
+  /// Allergens the source declares as possible traces.
   final List<String>? traces;
 
   factory Allergens._fromJson(_Json json) => Allergens(
@@ -433,9 +450,12 @@ final class Allergens {
 final class FoodImage {
   const FoodImage({required this.url, this.role, this.language, this.license});
 
+  /// The image location supplied by the source.
   final String url;
   final String? role;
   final String? language;
+
+  /// The image license, which can differ from the food data license.
   final String? license;
 
   factory FoodImage._fromJson(_Json json) => FoodImage(
@@ -453,6 +473,7 @@ final class FoodImage {
   };
 }
 
+/// Packaging details supplied by the source.
 final class Packaging {
   const Packaging({this.shape, this.material, this.quantity});
 
@@ -494,11 +515,14 @@ final class LocalizedFood {
   };
 }
 
+/// The record language and the variants supplied by the source.
 final class Localization {
   Localization({this.language, Map<String, LocalizedFood> variants = const {}})
     : variants = Map.unmodifiable(variants);
 
   final String? language;
+
+  /// Language variants keyed by language code.
   final Map<String, LocalizedFood> variants;
 
   factory Localization._fromJson(_Json json) => Localization(
@@ -581,25 +605,46 @@ final class Food {
     }
   }
 
+  /// The provider and external identifiers of this record.
   final FoodIdentity identity;
+
+  /// The food name.
   final String name;
+
+  /// Where and when the record was retrieved, and its data license.
   final Provenance provenance;
 
+  /// The product barcode, when the source supplies one.
   Gtin? get gtin => identity.gtin;
+
+  /// Brand names, or null when unavailable or not requested.
   final List<String>? brands;
   final String? description;
   final String? manufacturer;
   final FoodType? foodType;
   final List<String>? categories;
   final List<String>? tags;
+
+  /// Nutrition sets, or null when unavailable or not requested.
+  ///
+  /// The default [DataProfile.basic] does not request nutrition. Select
+  /// [DataProfile.nutrition] in [QueryOptions.profile] to include it.
   final Nutrition? nutrition;
+
+  /// Serving sizes, or null when unavailable or not requested.
   final List<Serving>? servings;
+
+  /// Ingredients, or null when unavailable or not requested.
   final Ingredients? ingredients;
+
+  /// Allergen declarations, or null when unavailable or not requested.
   final Allergens? allergens;
   final List<String>? additives;
   final List<FoodImage>? media;
   final List<Packaging>? packaging;
   final Localization? localization;
+
+  /// Source-specific fields keyed by provider, when explicitly requested.
   final Map<String, Map<String, Object?>>? extensions;
 
   /// The original upstream response text, when explicitly requested and allowed.
@@ -733,10 +778,13 @@ final class Nutrient {
   int get hashCode => id.hashCode;
 }
 
+/// The kind of reference amount a [NutritionSet] describes.
 enum NutritionBasis { standardAmount, serving, custom, unknown }
 
+/// Whether values describe the food as sold or as prepared.
 enum PreparationKind { asSold, prepared, other, unknown }
 
+/// The preparation state that a [NutritionSet] describes.
 final class PreparationState {
   const PreparationState._(this.kind) : description = null;
   const PreparationState.other(String this.description)
@@ -761,6 +809,7 @@ final class PreparationState {
       kind == PreparationKind.other ? {'other': description} : _enumCode(kind);
 }
 
+/// How a reported nutrient value bounds the actual amount.
 enum NutrientQualifierKind {
   lessThan,
   lessThanOrEqual,
@@ -770,6 +819,7 @@ enum NutrientQualifierKind {
   other,
 }
 
+/// A qualifier such as "less than" attached to a nutrient value.
 final class NutrientQualifier {
   const NutrientQualifier._(this.kind) : description = null;
   const NutrientQualifier.other(String this.description)
@@ -807,6 +857,7 @@ final class NutrientQualifier {
       : _enumCode(kind);
 }
 
+/// How a nutrient value was obtained.
 enum NutrientValueKind {
   reported,
   sourceComputed,
@@ -836,6 +887,7 @@ final class NutritionSource {
   };
 }
 
+/// One nutrient value with its unit and origin.
 final class NutrientAmount {
   NutrientAmount({
     required double value,
@@ -846,11 +898,20 @@ final class NutrientAmount {
     this.qualifier,
   }) : value = _nonNegative(value, 'Nutrient value');
 
+  /// The nonnegative amount, expressed in [unit].
   final double value;
+
+  /// The unit of [value].
   final Unit unit;
+
+  /// Whether the value was reported, computed or estimated.
   final NutrientValueKind kind;
   final NutrientValueKind? originalKind;
+
+  /// The origin of this specific value, when supplied.
   final NutritionSource? source;
+
+  /// A bound or approximation reported with the value.
   final NutrientQualifier? qualifier;
 
   factory NutrientAmount._fromJson(_Json json) => NutrientAmount(
@@ -921,16 +982,28 @@ final class NutritionSet {
            : _requiredText(servingId, 'Serving ID'),
        nutrients = _nutrients(nutrients);
 
+  /// The reference amount, expressed in [unit], when known.
   final double? amount;
+
+  /// The unit of [amount], when known.
   final Unit? unit;
+
+  /// The kind of reference amount these values describe.
   final NutritionBasis basis;
   final PreparationState preparation;
   final NutritionSource? source;
   final String? servingId;
   final bool providerRecommended;
+
+  /// Nutrient amounts keyed by nutrient identifier.
+  ///
+  /// A missing key means the value is unknown, not zero.
   final Map<String, NutrientAmount> nutrients;
 
+  /// Returns the amount for a nutrient identifier, or null when unknown.
   NutrientAmount? get(String id) => nutrients[id];
+
+  /// Returns the amount for [nutrient], or null when unknown.
   NutrientAmount? getStandard(Nutrient nutrient) => get(nutrient.id);
 
   NutrientAmount? get energyKcal => getStandard(Nutrient.energyKcal);
@@ -995,9 +1068,13 @@ final class NutritionSet {
 final class Nutrition {
   Nutrition(Iterable<NutritionSet> sets) : sets = List.unmodifiable(sets);
 
+  /// The nutrition sets in provider order.
   final List<NutritionSet> sets;
 
+  /// The preferred set per 100 g, or null when the source has none.
   NutritionSet? get per100g => _standardAmount(Unit.gram);
+
+  /// The preferred set per 100 mL, or null when the source has none.
   NutritionSet? get per100ml => _standardAmount(Unit.milliliter);
   NutritionSet? get perServing =>
       _preferred((set) => set.basis == NutritionBasis.serving);
@@ -1028,8 +1105,13 @@ final class Nutrition {
   _Json _toJson() => {'sets': sets.map((set) => set._toJson()).toList()};
 }
 
+/// A preset selection of food fields.
+///
+/// [basic] returns identity, name, brands and provenance. Select [nutrition]
+/// to include nutrient sets and serving information.
 enum DataProfile { basic, nutrition, product, full, custom }
 
+/// An optional food field that a query can request.
 enum FoodField {
   brands,
   description,
@@ -1047,6 +1129,7 @@ enum FoodField {
   localization,
 }
 
+/// How search results are ordered.
 enum RankingStrategy {
   defaultOrder,
   providerPriority,
@@ -1113,17 +1196,22 @@ final class FallbackConfig {
   _Json _toJson() => {
     'enabled': enabled,
     if (providers case final values?) 'providers': values,
-    if (triggers case final values?)
-      'triggers': values.map(_enumCode).toList(),
+    if (triggers case final values?) 'triggers': values.map(_enumCode).toList(),
     if (maxAttempts case final value?) 'max_attempts': value,
   };
 }
 
+/// Source filters for a search. Provider support varies.
 final class SearchFilters {
   const SearchFilters({this.brand, this.category, this.country});
 
+  /// Restricts results to a brand.
   final String? brand;
+
+  /// Restricts results to a category.
   final String? category;
+
+  /// Restricts results to a country.
   final String? country;
 
   factory SearchFilters._fromJson(_Json json) => SearchFilters(
@@ -1167,21 +1255,42 @@ final class QueryOptions {
            ? null
            : Map.unmodifiable(providerPriorities);
 
+  /// The provider identifiers to query.
   final List<String>? providers;
+
+  /// The preset selection of fields to return.
   final DataProfile? profile;
+
+  /// Individual fields to return.
   final Set<FoodField>? fields;
+
+  /// Individual nutrients to return.
   final Set<Nutrient>? nutrients;
   final bool? includeExtensions;
   final bool? includeRawData;
+
+  /// The number of records to request per page.
   final int? pageSize;
+
+  /// The preferred language for localized text.
   final String? language;
   final LanguageFallback? languageFallback;
   final List<String>? fallbackLanguages;
+
+  /// The country preference for localized data.
   final String? country;
+
+  /// Filters applied to a search.
   final SearchFilters? filters;
+
+  /// The ordering of search results.
   final RankingStrategy? ranking;
   final Map<String, int>? providerPriorities;
+
+  /// Whether to group matching records from different sources.
   final bool? deduplicate;
+
+  /// Whether to skip cached responses.
   final bool? bypassCache;
   final FallbackConfig? fallback;
 
@@ -1245,6 +1354,7 @@ final class QueryOptions {
   };
 }
 
+/// A stable category for an SDK failure.
 enum ErrorCode {
   network,
   timeout,
@@ -1261,6 +1371,7 @@ enum ErrorCode {
   String get value => _enumCode(this);
 }
 
+/// Why a request was rejected before reaching a provider.
 enum InvalidRequestReason {
   emptyQuery,
   emptyProviderSelection,
@@ -1280,6 +1391,7 @@ enum InvalidRequestReason {
   emptyFilter,
 }
 
+/// Sanitized details of an [SdkError].
 final class ErrorDetails {
   const ErrorDetails({
     this.httpStatus,
@@ -1287,6 +1399,7 @@ final class ErrorDetails {
     this.invalidRequest,
   });
 
+  /// The upstream HTTP status, when available.
   final int? httpStatus;
   final BigInt? retryAfterMillis;
   final InvalidRequestReason? invalidRequest;
@@ -1322,7 +1435,10 @@ final class ErrorDetails {
 final class SdkError implements Exception {
   const SdkError(this.code, {this.details = const ErrorDetails()});
 
+  /// The failure category.
   final ErrorCode code;
+
+  /// Additional sanitized details.
   final ErrorDetails details;
 
   factory SdkError._fromJson(_Json json) => SdkError(
@@ -1348,7 +1464,10 @@ final class FoodGroup {
   FoodGroup({required this.primary, Iterable<Food> alternatives = const []})
     : alternatives = List.unmodifiable(alternatives);
 
+  /// The highest-ranked record in the group.
   final Food primary;
+
+  /// Matching records from other sources, kept separate and unmerged.
   final List<Food> alternatives;
 
   factory FoodGroup._fromJson(_Json json) => FoodGroup(
@@ -1362,8 +1481,10 @@ final class FoodGroup {
   };
 }
 
+/// Whether a provider succeeded, partially succeeded or failed.
 enum ProviderOutcomeStatus { success, partial, failed }
 
+/// The result reported for one provider in an operation.
 sealed class ProviderOutcome {
   const ProviderOutcome();
 
@@ -1408,6 +1529,7 @@ sealed class ProviderOutcome {
   };
 }
 
+/// A provider that completed without errors.
 final class ProviderSuccess extends ProviderOutcome {
   const ProviderSuccess({required this.retrievedCount, this.totalCount});
 
@@ -1419,6 +1541,7 @@ final class ProviderSuccess extends ProviderOutcome {
   final BigInt? totalCount;
 }
 
+/// A provider that returned records along with an error.
 final class ProviderPartial extends ProviderOutcome {
   const ProviderPartial({
     required this.retrievedCount,
@@ -1436,6 +1559,7 @@ final class ProviderPartial extends ProviderOutcome {
   final SdkError error;
 }
 
+/// A provider that returned no records because of an error.
 final class ProviderFailure extends ProviderOutcome {
   const ProviderFailure({required this.error});
 
@@ -1445,9 +1569,11 @@ final class ProviderFailure extends ProviderOutcome {
   final SdkError error;
 }
 
+/// The outcome of one provider in a search or lookup.
 final class ProviderResult {
   const ProviderResult({required this.providerId, required this.outcome});
 
+  /// The provider that produced [outcome].
   final String providerId;
   final ProviderOutcome outcome;
 
@@ -1481,9 +1607,14 @@ final class SearchResult {
        providerResults = List.unmodifiable(providerResults),
        _nextPage = nextPage;
 
+  /// The grouped records on this page.
   final List<FoodGroup> items;
   final BigInt? totalCount;
+
+  /// Whether [nextPage] can return more records.
   final bool hasNextPage;
+
+  /// The outcome of each queried provider.
   final List<ProviderResult> providerResults;
   final Future<SearchResult?> Function(RequestCancellation? cancellation)?
   _nextPage;
@@ -1523,7 +1654,10 @@ final class LookupResult {
   }) : items = List.unmodifiable(items),
        providerResults = List.unmodifiable(providerResults);
 
+  /// The grouped matches, empty when nothing was found.
   final List<FoodGroup> items;
+
+  /// The outcome of each queried provider.
   final List<ProviderResult> providerResults;
 
   bool get isPartial => _hasPartialProviderResults(providerResults);
@@ -1541,8 +1675,10 @@ final class LookupResult {
   };
 }
 
+/// Whether a batch item was found.
 enum BatchItemStatus { found, notFound, failed }
 
+/// The result of looking up one batch item.
 sealed class BatchItemOutcome {
   const BatchItemOutcome();
 
@@ -1573,6 +1709,7 @@ sealed class BatchItemOutcome {
   };
 }
 
+/// A batch item with a matching record.
 final class BatchFound extends BatchItemOutcome {
   const BatchFound({required this.food});
 
@@ -1582,6 +1719,7 @@ final class BatchFound extends BatchItemOutcome {
   final Food food;
 }
 
+/// A batch item without a matching record.
 final class BatchNotFound extends BatchItemOutcome {
   const BatchNotFound();
 
@@ -1589,6 +1727,7 @@ final class BatchNotFound extends BatchItemOutcome {
   BatchItemStatus get status => BatchItemStatus.notFound;
 }
 
+/// A batch item whose lookup failed.
 final class BatchFailure extends BatchItemOutcome {
   const BatchFailure({required this.error});
 
@@ -1598,6 +1737,7 @@ final class BatchFailure extends BatchItemOutcome {
   final SdkError error;
 }
 
+/// One requested identifier and its outcome.
 final class BatchItem {
   const BatchItem({required this.externalId, required this.outcome});
 
@@ -1635,10 +1775,13 @@ final class BatchResult {
   };
 }
 
+/// How a provider supports batch lookups.
 enum BatchSupport { native, sdkEmulated, unsupported }
 
+/// The last known availability of a provider.
 enum ProviderStatus { unknown, available, unavailable, rateLimited }
 
+/// The search filters a provider supports.
 final class FilterCapabilities {
   const FilterCapabilities({
     this.brand = false,
@@ -1659,6 +1802,7 @@ final class FilterCapabilities {
   _Json _toJson() => {'brand': brand, 'category': category, 'country': country};
 }
 
+/// The localization preferences a provider supports.
 final class LocalizationCapabilities {
   const LocalizationCapabilities({this.language = false, this.country = false});
 
@@ -1674,6 +1818,7 @@ final class LocalizationCapabilities {
   _Json _toJson() => {'language': language, 'country': country};
 }
 
+/// Limits a provider places on the use of its data.
 final class ProviderRestrictions {
   const ProviderRestrictions({
     this.allowCaching = false,
@@ -1698,6 +1843,9 @@ final class ProviderRestrictions {
   };
 }
 
+/// The operations and limits a provider declares.
+///
+/// The client uses these values to route requests.
 final class ProviderCapabilities {
   const ProviderCapabilities({
     this.textSearch = false,
@@ -1766,6 +1914,7 @@ final class ProviderCapabilities {
   };
 }
 
+/// The registration state of one provider.
 final class ProviderInfo {
   const ProviderInfo({
     required this.id,

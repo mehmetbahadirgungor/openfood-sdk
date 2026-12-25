@@ -23,6 +23,7 @@ final class ProviderRequestOptions {
   final CancellationSignal cancellation;
 }
 
+/// A search that the SDK routes to a [FoodProvider].
 final class ProviderSearchRequest {
   const ProviderSearchRequest({
     required this.query,
@@ -37,6 +38,7 @@ final class ProviderSearchRequest {
   final SearchFilters? filters;
 }
 
+/// One page of records returned by [FoodProvider.search].
 final class ProviderSearchPage {
   ProviderSearchPage({
     Iterable<Food> foods = const [],
@@ -62,6 +64,7 @@ final class ProviderSearchPage {
   };
 }
 
+/// Records returned by [FoodProvider.getByBarcode].
 final class ProviderBarcodeResult {
   ProviderBarcodeResult({Iterable<Food> foods = const [], this.partialError})
     : foods = List.unmodifiable(foods);
@@ -105,10 +108,11 @@ base class NativeFoodProvider extends ProviderRegistration {
     required String stem,
   }) async {
     final path = await bundledNativeLibraryPath(package, stem);
-    if (path == null)
+    if (path == null) {
       throw UnsupportedError(
         'No $package native library is bundled for this platform.',
       );
+    }
     return path;
   }
 }

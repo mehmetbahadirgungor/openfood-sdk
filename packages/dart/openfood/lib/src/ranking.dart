@@ -7,6 +7,7 @@ part of '../openfood.dart';
 typedef FoodRanker =
     FutureOr<Iterable<BigInt>> Function(RankingRequest request);
 
+/// A food record to score, with the priority of its provider.
 final class RankingCandidate {
   const RankingCandidate({required this.food, required this.priority});
 
@@ -14,6 +15,7 @@ final class RankingCandidate {
   final int priority;
 }
 
+/// The candidates passed to a [FoodRanker].
 final class RankingRequest {
   RankingRequest._(
     this.query,

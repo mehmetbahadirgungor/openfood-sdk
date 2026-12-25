@@ -517,10 +517,7 @@ void main() {
       final pendingPage2 = firstPage.nextPage(cancellation: pageToken);
       await page2Entered.future;
       pageToken.cancel();
-      await expectLater(
-        pendingPage2,
-        throwsA(_sdkError(ErrorCode.cancelled)),
-      );
+      await expectLater(pendingPage2, throwsA(_sdkError(ErrorCode.cancelled)));
 
       // FR-028 fallback + inherited rate limit + Debug local_diagnostics execution
       final fallbackClient = await OpenFoodClient.create(
@@ -535,13 +532,14 @@ void main() {
             maxBackoff: Duration(milliseconds: 2),
             rateLimit: RateLimit(maxAttempts: 2, window: Duration(seconds: 30)),
           ),
-          ranker: (request) => Iterable.generate(
-            1000000000,
-            (index) => BigInt.from(index),
-          ),
+          ranker: (request) =>
+              Iterable.generate(1000000000, (index) => BigInt.from(index)),
         ),
         providers: [
-          _Pantry('primary', failure: const SdkError(ErrorCode.providerUnavailable)),
+          _Pantry(
+            'primary',
+            failure: const SdkError(ErrorCode.providerUnavailable),
+          ),
           _Pantry('backup'),
         ],
       );
