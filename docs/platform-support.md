@@ -41,6 +41,14 @@ older OS or physical mobile device was runtime-executed.
 | **iOS (SwiftPM XCFramework & Flutter)** | `iOS >= 16.0` (`LC_BUILD_VERSION minos = 16.0`, `arm64` device + `arm64`/`x86_64` simulator slices) | SwiftPM Release consumers on `arm64` & `x86_64` iOS Simulators (`49505385199`, `49482952447`); Flutter `3.47.9` `arm64` iOS Simulator (`49482966072`) | **Simulator-verified only for `v0.1.0`.** Signed Release execution on a physical iPhone is **deferred to `v0.1.x`** (and `iOS 16` runtime is binary-targeted `minos 16.0`, not directly tested on iOS 16 hardware). |
 | **Browser WASM (JS/TS & Dart Web)** | Chrome/Edge `>=116`, Firefox `>=124` (`128 ESR`), Safari / iOS Safari `>=17.4` (`AbortSignal.any`; COOP/COEP optional & compatible) | Live public HTTPS Cloudflare staging against real OFF & proxied USDA: Chromium `159`, Firefox `162`, macOS Safari `27.2` (`50238477453`), and **physical iPhone 15 Pro Safari** (Origin A `PASS/PASS`, Origin B `FAIL/FAIL`, `COOP`/`COEP`/`CSP`/`CORS`, `429` rate limiting) | **Verified live across all 4 browser families.** Minimum browser versions (`Chrome 116`, `Firefox 124`, `Safari 17.4`) are API-inferred from `AbortSignal.any`, not runtime-tested on those older browser releases. |
 
+### Dart packages `0.1.1`
+
+The `0.1.0` pub.dev packages did not load their native libraries in Flutter apps. From
+`0.1.1`, build hooks bundle the libraries for Android, iOS, macOS, Linux and Windows.
+This requires Dart `>=3.10.0` or Flutter `>=3.38`, and 32-bit Android is not supported.
+`scripts/test/flutter-bundle.sh` checks each platform with a newly created app. See
+[IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md) for the recorded results.
+
 ### Known `v0.1.0` limitations
 
 - **Physical mobile native execution deferred to `v0.1.x`:** Android (`API 24` & `API 36`) and iOS (`arm64` & `x86_64` SwiftPM + Flutter `arm64`) native SDK binaries were validated on emulators/simulators, not yet on physical Android ARM64 or signed physical iPhone native builds (physical iPhone 15 Pro **Safari** WASM was verified live). Physical hardware runbooks are ready in [docs/m12-physical-device-runbook.md](m12-physical-device-runbook.md).

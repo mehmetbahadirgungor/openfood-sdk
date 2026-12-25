@@ -4,6 +4,9 @@
 dart pub add openfood openfood_usda
 ```
 
+Works in Flutter apps and Dart programs without native setup. See the
+[supported platforms](https://pub.dev/packages/openfood#supported-platforms).
+
 Register `UsdaProvider` with an OpenFood client on a native target. Read your
 FoodData Central API key from local configuration.
 

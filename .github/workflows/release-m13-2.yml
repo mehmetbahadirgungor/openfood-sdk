@@ -1,4 +1,4 @@
-name: M13.2 v0.1.0 multi-ecosystem release (OIDC / dry-run default)
+name: M13.2 multi-ecosystem release (OIDC / dry-run default)
 
 on:
   workflow_dispatch:
@@ -27,9 +27,9 @@ on:
         default: false
         required: false
       release_tag:
-        description: 'Release tag to verify (must match v0.1.0)'
+        description: 'Release tag to verify (must match RELEASE_VERSION)'
         type: string
-        default: v0.1.0
+        default: v0.1.1
         required: true
 
 permissions:
@@ -41,7 +41,7 @@ concurrency:
 
 env:
   M12_CANDIDATE: b75a98ca416cdd6f2a08734ccca20b966de5b7c2
-  RELEASE_VERSION: '0.1.0'
+  RELEASE_VERSION: '0.1.1'
   MAVEN_GROUP_ID: io.github.mehmetbahadirgungor
 
 jobs:
@@ -67,6 +67,11 @@ jobs:
             Cargo.toml Cargo.lock rust-toolchain.toml LICENSE-APACHE LICENSE-MIT THIRD_PARTY_NOTICES.txt \
             crates bindings packages ':(exclude,glob)packages/**/tests/**'
           test "$RELEASE_TAG" = "v${RELEASE_VERSION}"
+          # 0.1.1 contains only the Dart packages. The other ecosystems stay at 0.1.0.
+          if [[ $TARGET != preflight-only && $TARGET != pubdev ]]; then
+            printf 'Release %s has no packages for %s.\n' "$RELEASE_VERSION" "$TARGET" >&2
+            exit 1
+          fi
           python3 scripts/package/third-party-notices.py --check
           python3 -m unittest scripts/test/m12-assemble-inventory-test.py scripts/test/m13-2-release-scripts-test.py
           echo "Preflight PASSED (dry_run=${DRY_RUN}, target=${TARGET})"
@@ -308,12 +313,13 @@ jobs:
           fi
           mkdir -p target/release-dart
           gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
-            --pattern 'openfood-0.1.0.tar.gz' --pattern 'openfood_off-0.1.0.tar.gz' --pattern 'openfood_usda-0.1.0.tar.gz' \
+            --pattern "openfood-${RELEASE_VERSION}.tar.gz" --pattern "openfood_off-${RELEASE_VERSION}.tar.gz" --pattern "openfood_usda-${RELEASE_VERSION}.tar.gz" \
             --dir target/release-dart
           for pkg in openfood openfood_off openfood_usda; do
-            dir="target/release-dart/unpacked-$pkg"
+            # Unpack outside the checkout: pub skips files that the repository ignores.
+            dir="$RUNNER_TEMP/release-dart/$pkg"
             mkdir -p "$dir"
-            tar -xzf "target/release-dart/${pkg}-0.1.0.tar.gz" -C "$dir"
+            tar -xzf "target/release-dart/${pkg}-${RELEASE_VERSION}.tar.gz" -C "$dir"
             (cd "$dir" && dart pub publish --force)
             if [[ $pkg == openfood ]]; then sleep 45; fi
           done

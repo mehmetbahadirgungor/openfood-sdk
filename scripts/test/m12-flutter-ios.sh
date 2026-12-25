@@ -58,7 +58,7 @@ app="$work/consumer"
 "$flutter" create --platforms ios --no-pub --project-name openfood_pantrypreflight \
     --org org.openfood.sdk "$app"
 mkdir -p "$app/sdk/openfood" "$app/ios/Runner/Libraries"
-tar -xzf "$stage/dart/openfood-0.1.0.tar.gz" -C "$app/sdk/openfood"
+tar -xzf "$stage"/dart/openfood-[0-9]*.tar.gz -C "$app/sdk/openfood"
 cp -- "$archive" "$app/ios/Runner/Libraries/"
 cp -R "$root/examples/flutter/lib/." "$app/lib/"
 python3 - "$root/examples/flutter/pubspec.yaml" "$app/pubspec.yaml" <<'PY'

@@ -2525,11 +2525,37 @@ maintainer approved the push to `main` and the GitHub Pages demo on 2026-12-25.
   Linux release app failed at startup with `Failed to load dynamic library`. A clean
   Android ARM64 release APK contained no OpenFood library. iOS was not run, but the
   packages contain no iOS library. Earlier Flutter validation copied the libraries by hand.
-- **Prototype, not committed:** Dart build hooks (`hooks` and `code_assets` 2.2.0) bundled
-  the libraries without app setup. The Linux app completed a live barcode lookup and the
-  APK contained both libraries, but was not run on a device. With a hook, `dart compile`
-  is rejected and consumers must use `dart build`.
-- **Blocked on a maintainer decision:** whether `0.1.1` adopts build hooks.
+- **Decision:** on 2026-12-25 the maintainer approved build hooks for `0.1.1`. Consumers
+  must use `dart build cli` instead of `dart compile exe`. The packages depend on `hooks`
+  and `code_assets` (`>=1.0.0 <3.0.0`).
+- **Scope:** only the three Dart packages move to `0.1.1`. No Rust source changed since
+  the `0.1.0` candidate.
+- **Implementation:** each package has a `hook/build.dart`. `scripts/package/dart-android.sh`
+  and `dart-ios.sh` build the mobile libraries. The loader finds libraries in Flutter
+  bundles, `dart build` bundles and `flutter test`. On Android it asks the linker for a
+  provider's absolute path, because the Rust host accepts no relative path.
+- **Clean Flutter app, no native setup (`scripts/test/flutter-bundle.sh`):**
+  - Linux x64 release app and `flutter test` passed on Flutter 3.38.10 and 3.50.0-0.3.pre.
+  - Android passed on emulators: API 36 as x64 and as translated ARM64, API 24 as x64.
+    A live barcode lookup passed on API 36 x64. No physical device was used.
+  - The first Android run failed with `invalid_request`, which led to the linker lookup.
+- **Dart archives:** `dart-packages.sh` passed on Dart 3.10.0 and 3.15.0-122.0.dev. The
+  `--flutter` run also passed Web in Chromium and Firefox. The oldest allowed `hooks` and
+  `code_assets` 1.0.0 passed on Dart 3.10.0.
+- **Other checks:** `dart-native.sh` 22 tests, `dart-browser.sh`, `m12-apple-test.sh`,
+  `flutter-android-release.sh` and the 9 release script tests passed. `pana` 0.23.20 scored
+  `openfood` 160/160. The publish dry run reports one expected warning about the exact
+  `flutter_rust_bridge` pin. These local archives reuse the published `0.1.0` libraries for
+  Windows, macOS and Linux ARM64.
+- **`m12-apple-test.sh`** failed before this work, because its fixtures used the `0.1.0`
+  candidate and `packages/` has changed since. They now use the current commit. The
+  checks in the tested scripts are unchanged.
+- **Workflows:** `m12-combined-verify.yml` also builds the mobile libraries, checks clean
+  Flutter apps on iOS, macOS and Windows, and accepts `release/*` branches. It has no
+  secrets and does not publish. `release-m13-2.yml` accepts only the pub.dev target for
+  `0.1.1`, and unpacks outside the checkout because `pub` skips ignored files.
+- **Remaining gates:** hosted build and verification for iOS, macOS and Windows, which has
+  not run; maintainer approval to publish. Physical Android and iOS checks stay deferred.
 
 ## Hosted validation and recovery
 

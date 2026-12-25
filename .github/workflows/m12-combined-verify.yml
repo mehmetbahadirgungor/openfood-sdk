@@ -16,7 +16,7 @@ env:
 
 jobs:
   build-natives:
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') }}
     strategy:
       fail-fast: false
       matrix:
@@ -136,6 +136,10 @@ jobs:
             export MACOSX_DEPLOYMENT_TARGET=13.0
           fi
           source scripts/package/remap-rustflags.sh
+          if [[ $(uname -s) == Darwin ]]; then
+            # Dart and Flutter rewrite the install name when they bundle a library.
+            openfood_append_rustflags -C link-arg=-Wl,-headerpad_max_install_names
+          fi
           cargo build --locked --release \
             -p openfood-dart-bridge \
             -p openfood-javascript \
@@ -176,8 +180,56 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  build-mobile-natives:
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: android
+            runner: ubuntu-24.04
+            targets: aarch64-linux-android x86_64-linux-android
+          - id: ios
+            runner: macos-15
+            targets: aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.96.0'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Rust
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$M12_CANDIDATE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustup target add ${{ matrix.targets }}
+      - name: Build the Dart libraries for ${{ matrix.id }}
+        shell: bash
+        run: |
+          if [[ "${{ matrix.id }}" == android ]]; then
+            ndk="$ANDROID_HOME/ndk/28.2.13676358"
+            if [[ ! -d $ndk ]]; then
+              # `yes` ends with SIGPIPE once sdkmanager has its answers.
+              (set +o pipefail; yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358' >/dev/null)
+            fi
+            bash scripts/package/dart-android.sh "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" target/staged-natives/dart
+          else
+            bash scripts/package/dart-ios.sh target/staged-natives/dart
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: natives-${{ matrix.id }}
+          path: target/staged-natives/
+          retention-days: 1
+          if-no-files-found: error
+
   assemble-combined:
-    needs: build-natives
+    needs: [build-natives, build-mobile-natives]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -214,7 +266,7 @@ jobs:
           rustup default "$RUSTUP_TOOLCHAIN"
           mkdir -p target/m12-evidence
           bash scripts/test/m12-standard-tools.sh
-      - name: Download all 6 native staging trees
+      - name: Download the desktop and mobile native staging trees
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: natives-*
@@ -238,8 +290,9 @@ jobs:
           import hashlib, pathlib, sys, tarfile, zipfile
           out = pathlib.Path(sys.argv[1])
           checks = [
-              ('dart', ['openfood-0.1.0.tar.gz', 'openfood_off-0.1.0.tar.gz', 'openfood_usda-0.1.0.tar.gz'],
-               ['linux_x64', 'linux_arm64', 'windows_x64', 'windows_arm64', 'macos_x64', 'macos_arm64']),
+              ('dart', ['openfood-0.1.1.tar.gz', 'openfood_off-0.1.1.tar.gz', 'openfood_usda-0.1.1.tar.gz'],
+               ['/linux_x64/', '/linux_arm64/', '/windows_x64/', '/windows_arm64/', '/macos_x64/', '/macos_arm64/',
+                '/android_arm64/', '/android_x64/', '/ios_arm64/', '/iossimulator_arm64/', '/iossimulator_x64/']),
               ('javascript', ['openfood-0.1.0.tgz', 'openfood-off-0.1.0.tgz', 'openfood-usda-0.1.0.tgz'],
                ['native/linux-x64/', 'native/linux-arm64/', 'native/win32-x64/', 'native/win32-arm64/', 'native/darwin-x64/', 'native/darwin-arm64/']),
               ('jvm', ['openfood-jvm-0.1.0.jar', 'openfood-off-jvm-0.1.0.jar', 'openfood-usda-jvm-0.1.0.jar'],
@@ -261,7 +314,7 @@ jobs:
                       hits = [m for m in members if abi in m]
                       assert len(hits) == 1, f'{eco}/{fn}: {abi} -> {hits}'
                       total += 1
-          assert total == 72, total
+          assert total == 87, total
           import xml.etree.ElementTree as ET
           for pkg in ('openfood-jvm', 'openfood-off-jvm', 'openfood-usda-jvm'):
               pom = ET.parse(out / 'jvm' / f'{pkg}-0.1.0.pom')
@@ -275,7 +328,7 @@ jobs:
           all_files = sorted(p for p in out.rglob('*') if p.is_file())
           lines = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(out).as_posix()}\n' for p in all_files]
           (out / 'COMBINED-SHA256SUMS.txt').write_text(''.join(lines), encoding='utf-8')
-          print(f'Verified {total}/72 embedded multi-arch binaries across {len(all_files)} combined files')
+          print(f'Verified {total}/87 embedded multi-arch binaries across {len(all_files)} combined files')
           PY
           python3 scripts/test/m12-evidence.py record \
             --stage "$out" \
@@ -462,3 +515,47 @@ jobs:
           python scripts/test/m12-installed.py javascript "$pkg_native/javascript"
           bash scripts/test/jvm-packages.sh "$pkg/jvm"
           bash scripts/test/dotnet-packages.sh "$pkg/dotnet"
+
+  verify-flutter-apps:
+    needs: assemble-combined
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: ios-simulator, runner: macos-15, flutter: '3.50.4' }
+          - { platform: ios-simulator, runner: macos-15, flutter: '3.38.10' }
+          - { platform: ios-device, runner: macos-15, flutter: '3.50.4' }
+          - { platform: macos, runner: macos-15, flutter: '3.50.4' }
+          - { platform: windows, runner: windows-2025, flutter: '3.50.4' }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Configure Git on Windows
+        if: ${{ runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: m12-combined-packages-${{ github.sha }}
+          path: target/m12-combined-packages
+      - name: Install Flutter ${{ matrix.flutter }}
+        shell: bash
+        run: |
+          flutter="$RUNNER_TEMP/flutter"
+          if [[ $RUNNER_OS == Windows ]]; then flutter=$(cygpath -u -- "$flutter"); fi
+          git clone --quiet --depth 1 --branch "${{ matrix.flutter }}" https://github.com/flutter/flutter.git "$flutter"
+          "$flutter/bin/flutter" --version
+      - name: Build a new app from the packages on ${{ matrix.platform }}
+        shell: bash
+        env:
+          PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
+        run: |
+          flutter="$RUNNER_TEMP/flutter"
+          if [[ $RUNNER_OS == Windows ]]; then flutter=$(cygpath -u -- "$flutter"); fi
+          FLUTTER="$flutter/bin/flutter" bash scripts/test/flutter-bundle.sh "${{ matrix.platform }}" \
+            target/m12-combined-packages/dart target/flutter-bundle

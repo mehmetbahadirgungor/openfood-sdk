@@ -1,4 +1,5 @@
-import 'dart:ffi' show Abi, NativePort;
+import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -80,26 +81,86 @@ Future<String?> bundledNativeLibraryPath(String package, String stem) async {
       await File.fromUri(resolved).exists()) {
     return resolved.toFilePath();
   }
-  // Standalone AOT executables, Flutter desktop bundles, and Apple app bundles
-  // do not carry the Dart VM's package URI resolver.
+  // `dart build` bundles, standalone AOT executables, and Flutter apps do not
+  // carry the Dart VM's package URI resolver. The build hook's libraries are
+  // placed relative to the executable, in a layout that depends on the platform.
   final executableDir = File(Platform.resolvedExecutable).parent.uri;
   final candidates = <Uri>[
     executableDir.resolve('lib/openfood/$relative'),
     executableDir.resolve('lib/$fileName'),
     executableDir.resolve('lib/$relative'),
+    if (Platform.isWindows) executableDir.resolve(fileName),
+    executableDir.resolve('../lib/$fileName'),
+    executableDir.resolve('Frameworks/$stem.framework/$stem'),
     executableDir.resolve('../Frameworks/$stem.framework/$stem'),
     executableDir.resolve('../Frameworks/$fileName'),
+    // `flutter test` runs in the package root and copies the libraries here.
+    if (Platform.environment['FLUTTER_TEST'] == 'true')
+      Directory.current.uri.resolve(
+        'build/native_assets/${Platform.operatingSystem}/$fileName',
+      ),
   ];
   for (final candidate in candidates) {
     if (await File.fromUri(candidate).exists()) {
       return candidate.toFilePath();
     }
   }
-  // Android APKs resolve libraries packaged in jniLibs via the dynamic linker.
+  // Libraries can stay inside the APK, so only the dynamic linker finds them.
   if (Platform.isAndroid) {
-    return fileName;
+    return package == 'openfood' ? fileName : _androidProviderPath(fileName);
   }
   return null;
+}
+
+/// Asks the Android linker where it found a provider library.
+///
+/// Providers are only loaded from an absolute path. The result can point into an
+/// APK, such as `/data/app/.../base.apk!/lib/arm64-v8a/libexample.so`.
+String? _androidProviderPath(String fileName) {
+  final Pointer<Void> symbol;
+  try {
+    symbol = DynamicLibrary.open(fileName).lookup('openfood_provider_v1_call');
+  } on ArgumentError {
+    return null;
+  }
+  final process = DynamicLibrary.process();
+  final malloc = process
+      .lookupFunction<
+        Pointer<Void> Function(Size),
+        Pointer<Void> Function(int)
+      >('malloc');
+  final free = process
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('free');
+  final dladdr = process
+      .lookupFunction<
+        Int Function(Pointer<Void>, Pointer<_DlInfo>),
+        int Function(Pointer<Void>, Pointer<_DlInfo>)
+      >('dladdr');
+  final info = malloc(sizeOf<_DlInfo>()).cast<_DlInfo>();
+  if (info == nullptr) return null;
+  try {
+    if (dladdr(symbol, info) == 0 || info.ref.fileName == nullptr) return null;
+    final bytes = info.ref.fileName;
+    var length = 0;
+    while (bytes[length] != 0) {
+      length++;
+    }
+    final path = utf8.decode(bytes.asTypedList(length));
+    return path.startsWith('/') ? path : null;
+  } finally {
+    free(info.cast());
+  }
+}
+
+/// The `Dl_info` structure from `dlfcn.h`.
+final class _DlInfo extends Struct {
+  external Pointer<Uint8> fileName;
+  external Pointer<Void> baseAddress;
+  external Pointer<Uint8> symbolName;
+  external Pointer<Void> symbolAddress;
 }
 
 Future<Uri?> _resolvePackageUri(Uri asset) async {

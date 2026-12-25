@@ -4,6 +4,9 @@
 dart pub add openfood openfood_off
 ```
 
+Works in Flutter apps and Dart programs without native setup. See the
+[supported platforms](https://pub.dev/packages/openfood#supported-platforms).
+
 Register `OpenFoodFactsProvider` with an OpenFood client on a native target.
 Identify your application with its name, version, and a contact address or URL.
 

@@ -54,12 +54,32 @@ SDK sorts higher scores first, preserves the order of ties, and still groups
 matching records using the shared Rust rules. Observe the ranking request's
 cancellation signal when awaiting work.
 
-## Native libraries
+## Supported platforms
 
-The package includes prebuilt native libraries, and `OpenFoodClient.create()`
-finds the one for the current platform. For a standalone Linux x64 AOT
-executable, place the libraries in `lib/openfood/linux_x64/` next to the
-executable. Pass `nativeLibraryPath` to load a library from another location.
+Dart 3.10 or Flutter 3.38 and later bundle the right native library with your app.
+There is no native setup.
+
+| Platform | Architectures |
+| --- | --- |
+| Android 7 (API 24) and later | ARM64, x64 |
+| iOS 16 and later | ARM64 devices, ARM64 and x64 simulators |
+| macOS 13 and later | ARM64, x64 |
+| Linux with glibc 2.34 and later | ARM64, x64 |
+| Windows | ARM64, x64 |
+| Web | See [Browser setup](#browser-setup) |
+
+- **32-bit Android is not supported.** A Flutter APK also includes 32-bit ARM code by
+  default. The SDK fails to load on such devices, so leave them out of your release with
+  `flutter build apk --target-platform android-arm64,android-x64`.
+- **Network access** follows the usual Flutter rules. Add the `INTERNET` permission to
+  the main `AndroidManifest.xml`, and the `com.apple.security.network.client`
+  entitlement on macOS.
+- **Command-line programs** are compiled with `dart build cli`. Dart does not support
+  `dart compile exe` for packages that bundle native libraries. Deploy the whole
+  `bundle` directory it creates.
+- **On macOS,** `dart run` and `dart build` need the Xcode command-line tools.
+
+Pass `nativeLibraryPath` to load a library from another location.
 
 ## Browser setup
 

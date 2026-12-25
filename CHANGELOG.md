@@ -7,8 +7,12 @@ Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
 
 ## [Unreleased]
 
+Dart packages `0.1.1`. The other ecosystems stay at `0.1.0`.
+
 ### Added
 
+- The Dart packages include Android and iOS libraries, and build hooks that bundle the
+  native libraries with Flutter apps and `dart build` programs.
 - A static browser demo in `examples/web-demo` that searches live Open Food Facts
   data together with an offline USDA sample.
 - Examples and wider API documentation for the three Dart packages.
@@ -20,20 +24,17 @@ Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
   validation tables moved to `docs/platform-support.md`.
 - The package guides show installation from the public registries, and state that
   nutrition values require the nutrition profile.
+- Dart command-line programs must be compiled with `dart build cli`. Dart does not support
+  `dart compile exe` for packages with build hooks.
 
 ### Fixed
 
+- The `0.1.0` pub.dev packages did not work in Flutter apps, because Flutter did not
+  bundle their native libraries.
 - The Kotlin and Java guide listed the unpublished Maven group `org.openfood`. The
   published group is `io.github.mehmetbahadirgungor`.
-
 - Dart command-line programs that registered a `FoodProvider` or ranker written in
   Dart never exited, even after the client was closed.
-
-### Known issues
-
-- The pub.dev packages do not work in Flutter apps. They contain desktop libraries that
-  Flutter does not bundle, and no Android or iOS libraries, so `OpenFoodClient.create()`
-  fails to load the native library. Plain Dart programs are not affected.
 
 ## [0.1.0] — Full Multi-Ecosystem Release (M13.2 Published 2026-12-23)
 

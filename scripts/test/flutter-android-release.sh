@@ -10,13 +10,12 @@ if [[ $# != 2 ]]; then
 fi
 
 ndk_tools=$(cd -- "$1" && pwd)
-bash scripts/test/dart-android-build.sh "$ndk_tools"
-target=$(cd -- "${CARGO_TARGET_DIR:-target}" && pwd)
-library="$target/aarch64-linux-android/release/libopenfood_dart_bridge.so"
 mkdir -p "$2" "$root/target"
 output=$(cd -- "$2" && pwd)
 app=$(mktemp -d "$root/target/flutter-android.XXXXXXXX")
 trap 'rm -rf -- "$app"' EXIT
+bash scripts/package/dart-android.sh "$ndk_tools" "$app/natives"
+library="$app/natives/openfood/android_arm64/libopenfood_dart_bridge.so"
 
 flutter create --no-pub --platforms android --project-name openfood_flutter_example \
     --org org.openfood.sdk "$app"

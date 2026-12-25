@@ -1,6 +1,6 @@
 name: openfood_off
 description: Open Food Facts provider for the OpenFood SDK on native Dart and Flutter.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/mehmetbahadirgungor/openfood-sdk
 homepage: https://github.com/mehmetbahadirgungor/openfood-sdk
 issue_tracker: https://github.com/mehmetbahadirgungor/openfood-sdk/issues
@@ -12,4 +12,6 @@ topics:
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:
-  openfood: ^0.1.0
+  code_assets: '>=1.0.0 <3.0.0'
+  hooks: '>=1.0.0 <3.0.0'
+  openfood: ^0.1.1

@@ -43,7 +43,10 @@ if [[ $native_os == win ]]; then
 else
     ln -s "$(command -v chmod)" "$work/tools/chmod"
     if [[ $native_os == osx ]]; then
-        ln -s "$(command -v codesign)" "$work/tools/codesign"
+        # The Dart SDK rewrites install names and signs libraries bundled by build hooks.
+        for tool in codesign install_name_tool otool; do
+            ln -s "$(command -v "$tool")" "$work/tools/$tool"
+        done
     fi
 fi
 cat > "$work/sdk.dart" <<'DART'
@@ -71,7 +74,8 @@ fi
 for name in openfood openfood_off openfood_usda; do
     stage="$work/staging/$name"
     mkdir -p "$stage"
-    cp -- "$archives/$name-0.1.0.tar.gz" "$work/archives/$name.tar.gz"
+    version=$(sed -n 's/^version: //p' "packages/dart/$name/pubspec.yaml")
+    cp -- "$archives/$name-$version.tar.gz" "$work/archives/$name.tar.gz"
     tar -xzf "$work/archives/$name.tar.gz" -C "$stage"
 done
 
@@ -187,21 +191,23 @@ for name in openfood openfood_off openfood_usda; do
     done
 done
 
-bundle="$work/bundle"
-mkdir -p "$bundle/lib/openfood/$dart_abi"
-for name in openfood openfood_off openfood_usda; do
-    cp "$work/staging/$name/lib/src/native/$dart_abi/"*."$lib_suffix" "$bundle/lib/openfood/$dart_abi/"
-done
 (
     cd "$work/providers"
     export PATH="$consumer_path"
     export PUB_HOSTED_URL="$registry" PUB_CACHE="$work/pub-cache"
     export NO_PROXY=127.0.0.1
-    "$dart_vm" compile exe --output "$bundle/openfood_consumer$exe_suffix" bin/main.dart
-    cd "$bundle"
-    "./openfood_consumer$exe_suffix"
-    printf '%s\n' 'PASS standalone Dart AOT bundle with prebuilt SDK libraries'
+    "$dart_vm" build cli --output "$work/build" --target bin/main.dart
 )
+# Run a copy elsewhere, so the executable cannot find libraries in the package or build directory.
+mkdir "$work/deployed"
+mv "$work/build/bundle" "$work/deployed/app"
+mv "$work/pub-cache" "$work/pub-cache.unavailable"
+(
+    cd "$work/deployed"
+    "./app/bin/main$exe_suffix"
+    printf '%s\n' 'PASS relocated Dart AOT bundle with libraries from build hooks'
+)
+mv "$work/pub-cache.unavailable" "$work/pub-cache"
 
 if [[ $web == true ]]; then
     site="$work/site"

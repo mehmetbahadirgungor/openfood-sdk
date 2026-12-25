@@ -79,7 +79,7 @@ it or estimated it, and each record keeps its data license.
 | --- | --- | --- |
 | Python 3.10+ | `pip install openfood openfood-off openfood-usda` | [Guide](packages/python/openfood/README.md) |
 | Node.js 22+ and browsers | `npm install openfood openfood-off openfood-usda` | [Guide](packages/javascript/openfood/README.md) |
-| Dart 3.10+ and Flutter | `dart pub add openfood openfood_off openfood_usda` | [Guide](packages/dart/openfood/README.md) |
+| Dart 3.10+ and Flutter 3.38+ | `dart pub add openfood openfood_off openfood_usda` | [Guide](packages/dart/openfood/README.md) |
 | Rust 1.91+ | `cargo add openfood openfood-off openfood-usda` | [Guide](crates/openfood/README.md) |
 | Kotlin and Java 17+ | `io.github.mehmetbahadirgungor:openfood-jvm:0.1.0` | [Guide](packages/jvm/README.md) |
 | Android API 24+ | `io.github.mehmetbahadirgungor:openfood-android:0.1.0` | [Guide](packages/jvm/README.md) |

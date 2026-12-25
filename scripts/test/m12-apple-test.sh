@@ -529,11 +529,11 @@ for cross in aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64
 done
 
 # 10. Verify dart-packages.sh exposes macOS codesign inside its isolated Rust-free consumer PATH
-#     for standalone AOT compilation (dart compile exe).
+#     for AOT bundles (dart build cli).
 dart_mock="$work/dart-mock-bin"
 dart_archives="$work/dart-archives"
 mkdir -p "$dart_mock" "$dart_archives"
-for cmd in bash cat chmod cp dirname grep gzip ln mkdir mktemp printf python3 rm sleep tar tr; do
+for cmd in bash cat chmod cp dirname grep gzip ln mkdir mktemp mv printf python3 rm sed sleep tar tr; do
     ln -s -- "$(type -P -- "$cmd")" "$dart_mock/$cmd"
 done
 python3 - "$root" "$dart_archives" <<'PY'
@@ -549,14 +549,16 @@ for name, lib in (
     ("openfood_off", "libopenfood_off_native.dylib"),
     ("openfood_usda", "libopenfood_usda_native.dylib"),
 ):
-    with tarfile.open(out / f"{name}-0.1.0.tar.gz", "w:gz") as tf:
+    pubspec = (root / "packages/dart" / name / "pubspec.yaml").read_text(encoding="utf-8")
+    version = next(line.split(": ")[1] for line in pubspec.splitlines() if line.startswith("version: "))
+    with tarfile.open(out / f"{name}-{version}.tar.gz", "w:gz") as tf:
         for rel, data in (
             ("./LICENSE", b"MIT\n"),
-            ("./CHANGELOG.md", b"0.1.0\n"),
+            ("./CHANGELOG.md", version.encode("utf-8")),
             ("./THIRD_PARTY_NOTICES.txt", notices),
             ("./LICENSE-APACHE", b"Apache-2.0\n"),
             ("./LICENSE-MIT", b"MIT\n"),
-            ("./pubspec.yaml", f"name: {name}\nversion: 0.1.0\n".encode("utf-8")),
+            ("./pubspec.yaml", f"name: {name}\nversion: {version}\n".encode("utf-8")),
             (f"./lib/src/native/macos_x64/{lib}", b"stub"),
         ):
             info = tarfile.TarInfo(name=rel)
@@ -601,14 +603,16 @@ fi
 if [ "\$1" = 'run' ]; then
     exit 0
 fi
-if [ "\$1" = 'compile' ] && [ "\$2" = 'exe' ]; then
+if [ "\$1" = 'build' ] && [ "\$2" = 'cli' ]; then
     for forbidden in cargo rustc rustup; do
         if command -v "\$forbidden" >/dev/null 2>&1; then
             printf 'Forbidden Rust tool on AOT PATH: %s\n' "\$forbidden" >&2
             exit 1
         fi
     done
-    out=\$4
+    "$mkdir_bin" -p "\$4/bundle/bin"
+    out=\$4/bundle/bin/main
+    "$mkdir_bin" -p "\$PUB_CACHE"
     printf '#!/bin/sh\nexit 0\n' > "\$out"
     chmod +x "\$out"
     codesign -o linker-signed -f -s - "\$out"
@@ -617,12 +621,16 @@ fi
 printf '%s\n' "\$0"
 exit 0
 SH
+for tool in install_name_tool otool; do
+    printf '#!/bin/sh\nexit 0\n' > "$dart_mock/$tool"
+    chmod +x "$dart_mock/$tool"
+done
 chmod +x "$dart_mock/rustc" "$dart_mock/cargo" "$dart_mock/codesign" "$dart_mock/dart"
 PATH="$dart_mock" DART="$dart_mock/dart" HOST_PYTHON="$(type -P python3)" \
     OPENFOOD_TEST_CODESIGN_LOG="$work/dart-codesign.log" \
     bash scripts/test/dart-packages.sh --archives "$dart_archives" > "$work/dart-aot.log" 2>&1 \
     || { cat "$work/dart-aot.log" >&2; exit 1; }
-grep -Fxq 'PASS standalone Dart AOT bundle with prebuilt SDK libraries' "$work/dart-aot.log"
+grep -Fxq 'PASS relocated Dart AOT bundle with libraries from build hooks' "$work/dart-aot.log"
 grep -Fq -- '-o linker-signed -f -s -' "$work/dart-codesign.log"
 
 # 11. Verify compatibility.sh defaults to release profile on Darwin, isolates test-CA builds
@@ -1038,6 +1046,7 @@ fi
 
 # 18. Verify m12-physical-android.sh actually refuses emulator serials and ro.kernel.qemu=1,
 #     and m12-physical-ios-verify.sh supports static-linked Runner symbols & rejects non-PASS verdicts.
+revision=$(git rev-parse HEAD)
 mkdir -p "$work/fake-android/platform-tools" "$work/fake-stage" "$work/fake-phys-bin"
 for cmd in bash awk tr dirname python3 sha256sum grep; do
     ln -s -- "$(type -P -- "$cmd")" "$work/fake-phys-bin/$cmd"
@@ -1057,12 +1066,12 @@ exit 0
 SH
 chmod +x "$work/fake-phys-bin/git" "$work/fake-android/platform-tools/adb"
 if PATH="$work/fake-phys-bin" ANDROID_HOME="$work/fake-android" ANDROID_SERIAL=emulator-5554 \
-    bash scripts/test/m12-physical-android.sh "$work/fake-stage" "$work/fake-phys-out" > "$work/emu-serial.log" 2>&1; then
+    bash scripts/test/m12-physical-android.sh "$work/fake-stage" "$work/fake-phys-out" "$revision" > "$work/emu-serial.log" 2>&1; then
     printf '%s\n' 'm12-physical-android.sh accepted emulator-5554 serial.' >&2; exit 1
 fi
 grep -Fq 'Refusing to record emulator (emulator-5554)' "$work/emu-serial.log"
 if PATH="$work/fake-phys-bin" ANDROID_HOME="$work/fake-android" ANDROID_SERIAL=FAKE12345 \
-    bash scripts/test/m12-physical-android.sh "$work/fake-stage" "$work/fake-phys-out" > "$work/emu-qemu.log" 2>&1; then
+    bash scripts/test/m12-physical-android.sh "$work/fake-stage" "$work/fake-phys-out" "$revision" > "$work/emu-qemu.log" 2>&1; then
     printf '%s\n' 'm12-physical-android.sh accepted ro.kernel.qemu=1.' >&2; exit 1
 fi
 grep -Fq 'Refusing emulated Android device (ro.kernel.qemu=1' "$work/emu-qemu.log"
@@ -1102,7 +1111,7 @@ SH
 chmod +x "$work/fake-ios-bin/"{uname,codesign,xcodebuild,shasum,xcrun}
 if PATH="$work/fake-ios-bin" OPENFOOD_PHYSICAL_NONINTERACTIVE=1 OPENFOOD_IOS_DEVICE_MODEL='iPhone 15 Pro' \
     OPENFOOD_IOS_VERSION='26.5' OPENFOOD_IOS_PANTRY_VERDICT=FAIL \
-    bash scripts/test/m12-physical-ios-verify.sh "$work/fake-runner.app" "$work/fake-ios-out" > "$work/ios-fail.log" 2>&1; then
+    bash scripts/test/m12-physical-ios-verify.sh "$work/fake-runner.app" "$work/fake-ios-out" "$revision" > "$work/ios-fail.log" 2>&1; then
     printf '%s\n' 'm12-physical-ios-verify.sh accepted non-PASS verdict.' >&2; exit 1
 fi
 grep -Fq 'Physical iPhone Pantry check not confirmed (FAIL)' "$work/ios-fail.log"
@@ -1117,7 +1126,7 @@ cat > "$fin_stage/.m12-finalize-meta.json" <<JSON
   "batch": "desktop-continuation",
   "channel": "GitHub-Actions",
   "target": "apple-desktop-continuation-x86_64",
-  "candidate": "b75a98ca416cdd6f2a08734ccca20b966de5b7c2",
+  "candidate": "$revision",
   "revision": "$(git rev-parse HEAD)",
   "toolchains": ["Xcode 16.4", "Rust 1.96.0 x86_64-apple-darwin"]
 }
