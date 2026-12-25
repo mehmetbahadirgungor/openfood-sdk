@@ -54,13 +54,6 @@ SDK sorts higher scores first, preserves the order of ties, and still groups
 matching records using the shared Rust rules. Observe the ranking request's
 cancellation signal when awaiting work.
 
-## Custom providers in command-line programs
-
-After a client registers a `FoodProvider` or a ranker written in Dart, the Dart VM
-stays alive even when the client is closed. Command-line programs should call
-`exit(0)` from `dart:io` when they finish. Flutter apps and programs that only use
-the packaged providers are not affected.
-
 ## Native libraries
 
 The package includes prebuilt native libraries, and `OpenFoodClient.create()`

@@ -25,8 +25,10 @@ Future<void> _initializeBridge(String? path) async {
   }
 }
 
-Future<void> _loadBridge(String? path) async =>
-    RustLib.init(externalLibrary: await loadOpenFoodLibrary(path));
+Future<void> _loadBridge(String? path) async {
+  final library = await loadOpenFoodLibrary(path);
+  await RustLib.init(externalLibrary: library, api: createBridgeApi(library));
+}
 
 /// The lifecycle state of an [OpenFoodClient].
 enum ClientLifecycle { created, active, closing, closed }

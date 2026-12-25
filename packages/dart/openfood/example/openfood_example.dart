@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:openfood/openfood.dart';
 
 /// An application-owned source. It runs offline and needs no API key.
@@ -54,7 +52,4 @@ Future<void> main() async {
   } finally {
     await client.close();
   }
-  // Callbacks into Dart keep a command-line process alive after the client
-  // closes, so exit explicitly. Flutter apps do not need this.
-  exit(0);
 }

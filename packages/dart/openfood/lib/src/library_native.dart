@@ -1,9 +1,54 @@
-import 'dart:ffi' show Abi;
+import 'dart:ffi' show Abi, NativePort;
 import 'dart:io';
 import 'dart:isolate';
 
+// The callback port has no public setting for isolate lifetime. The exact
+// flutter_rust_bridge version is pinned, so these internal APIs are stable.
+// ignore_for_file: implementation_imports
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+    show BaseHandler, ExternalLibrary;
+import 'package:flutter_rust_bridge/src/generalized_frb_rust_binding/generalized_frb_rust_binding.dart'
+    show GeneralizedFrbRustBinding;
+import 'package:flutter_rust_bridge/src/main_components/port_manager.dart'
+    show DartHandlerPortManager, PortManager;
+
+import 'generated/frb_generated.dart' show RustLibApi, RustLibApiImpl;
+import 'generated/frb_generated.io.dart' show RustLibWire;
+
+/// Creates the binding API for [library], or null to use the default one.
+RustLibApi? createBridgeApi(ExternalLibrary? library) {
+  if (library == null) return null;
+  final handler = BaseHandler();
+  final binding = GeneralizedFrbRustBinding(library);
+  return RustLibApiImpl(
+    handler: handler,
+    wire: RustLibWire.fromExternalLibrary(library),
+    generalizedFrbRustBinding: binding,
+    portManager: _CallbackPortManager(binding, handler),
+  );
+}
+
+/// Receives provider and ranker callbacks without keeping the isolate alive.
+///
+/// The default port stays open for the life of the isolate, so a program that
+/// registered a Dart callback could never exit. A pending SDK operation has its
+/// own port, which keeps the isolate alive while callbacks are still needed.
+class _CallbackPortManager extends PortManager {
+  _CallbackPortManager(super.binding, super.handler)
+    : _messages = DartHandlerPortManager(binding, handler);
+
+  final DartHandlerPortManager _messages;
+  late final _port = RawReceivePort(
+    (Object? message) => _messages.onData(message! as List<Object?>),
+    'openfood_callbacks',
+  )..keepIsolateAlive = false;
+
+  @override
+  int get dartHandlerPort => _port.sendPort.nativePort;
+
+  @override
+  void dispose() => _port.close();
+}
 
 Future<ExternalLibrary?> loadOpenFoodLibrary(String? path) async {
   final libraryPath =

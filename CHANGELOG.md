@@ -26,11 +26,14 @@ Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
 - The Kotlin and Java guide listed the unpublished Maven group `org.openfood`. The
   published group is `io.github.mehmetbahadirgungor`.
 
+- Dart command-line programs that registered a `FoodProvider` or ranker written in
+  Dart never exited, even after the client was closed.
+
 ### Known issues
 
-- Dart command-line programs that register a `FoodProvider` or ranker written in
-  Dart do not exit on their own after the client closes. Call `exit(0)` when done.
-  Flutter apps are not affected.
+- The pub.dev packages do not work in Flutter apps. They contain desktop libraries that
+  Flutter does not bundle, and no Android or iOS libraries, so `OpenFoodClient.create()`
+  fails to load the native library. Plain Dart programs are not affected.
 
 ## [0.1.0] — Full Multi-Ecosystem Release (M13.2 Published 2026-12-23)
 

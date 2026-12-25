@@ -646,4 +646,25 @@ void main() {
       );
     },
   );
+
+  for (final ending in ['close', 'leave-open']) {
+    test('a program with Dart callbacks exits on its own ($ending)', () async {
+      final process = await Process.start(Platform.resolvedExecutable, [
+        'test/fixtures/host_callbacks.dart',
+        library,
+        ending,
+      ]);
+      final output = process.stdout.transform(systemEncoding.decoder).join();
+      final errors = process.stderr.transform(systemEncoding.decoder).join();
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 20),
+        onTimeout: () {
+          process.kill(ProcessSignal.sigkill);
+          return -1;
+        },
+      );
+      expect(exitCode, 0, reason: await errors);
+      expect(await output, contains('found Rolled oats'));
+    });
+  }
 }

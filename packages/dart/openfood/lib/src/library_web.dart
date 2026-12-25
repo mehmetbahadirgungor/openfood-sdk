@@ -3,6 +3,9 @@ import 'dart:js_interop';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart'
     show ExternalLibrary;
 
+/// Browser contexts have no isolate lifetime to manage, so use the default API.
+Null createBridgeApi(ExternalLibrary library) => null;
+
 @JS('openfoodDartBridgeReady')
 external JSPromise<JSAny?>? get _wasmReady;
 

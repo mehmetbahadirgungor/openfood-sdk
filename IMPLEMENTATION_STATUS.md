@@ -2515,6 +2515,22 @@ maintainer approved the push to `main` and the GitHub Pages demo on 2026-12-25.
   `release-m13-2.yml` is pinned to `0.1.0` and its preflight rejects any change under
   `packages/`, so `0.1.1` needs an updated release workflow and new candidate builds.
 
+### `0.1.1` preparation (2026-12-25 — IN PROGRESS, NOT PUBLISHED)
+
+- **Fixed:** Dart programs with host callbacks now exit on their own. The binding uses a
+  callback port with `keepIsolateAlive = false`; pending operations keep their own ports.
+  The new process test passes for closed and open clients, and fails with the old setting.
+  `dart-native.sh` passed 22 tests. `dart-packages.sh --web` passed.
+- **Found:** the published `0.1.0` pub.dev packages do not work in Flutter apps. A clean
+  Linux release app failed at startup with `Failed to load dynamic library`. A clean
+  Android ARM64 release APK contained no OpenFood library. iOS was not run, but the
+  packages contain no iOS library. Earlier Flutter validation copied the libraries by hand.
+- **Prototype, not committed:** Dart build hooks (`hooks` and `code_assets` 2.2.0) bundled
+  the libraries without app setup. The Linux app completed a live barcode lookup and the
+  APK contained both libraries, but was not run on a device. With a hook, `dart compile`
+  is rejected and consumers must use `dart build`.
+- **Blocked on a maintainer decision:** whether `0.1.1` adopts build hooks.
+
 ## Hosted validation and recovery
 
 Local preparation consumed zero hosted CI minutes. External Linux ARM64,
