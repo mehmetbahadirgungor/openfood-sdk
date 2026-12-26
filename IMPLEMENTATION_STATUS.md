@@ -2568,8 +2568,16 @@ maintainer approved the push to `main` and the GitHub Pages demo on 2026-12-25.
   - `openfood-0.1.1.tar.gz`: `692b7545bc99a729aa7dd0a3dc807a87f88200c9f581a5c158b91a230e61b469`
   - `openfood_off-0.1.1.tar.gz`: `c92e35f02922750f4606f2084297a91cf6f16954ada015c9ab3861c74608d97f`
   - `openfood_usda-0.1.1.tar.gz`: `ff2323a99c8cb230566810d84fbb2ef1ab920d435e9adf42d40b4624b3eb211d`
-- **Remaining gates:** maintainer approval to merge, tag and publish. Physical Android and
-  iOS checks stay deferred.
+- **Physical Android verification (2026-12-26):** Clean release APK built from the
+  hosted `0.1.1` Dart archives (`scripts/test/flutter-bundle.sh android`) passed on a
+  physical Redmi Note 8 Pro (Android 14, API 34, ARM64):
+  - Bundled `openfood`, `openfood_off`, `openfood_usda` and custom Dart provider passed
+    without native setup (`PASS Flutter app with OpenFood build hooks`).
+  - Live HTTPS Open Food Facts barcode lookup (`3017620422003`, `DataProfile.nutrition`)
+    passed (`Nutella`, `539.0` kcal).
+  - `zipalign -c -P 16 4` passed for 16 KiB page alignment.
+- **Remaining gates:** maintainer approved merge, tag, GitHub Release and pub.dev
+  publication on 2026-12-26. Physical iOS device runtime check stays deferred.
 
 ## Hosted validation and recovery
 

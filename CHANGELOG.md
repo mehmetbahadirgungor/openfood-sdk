@@ -7,7 +7,10 @@ Versioning follows [SemVer 2.0.0](https://semver.org/) (with canonical PEP 440
 
 ## [Unreleased]
 
-Dart packages `0.1.1`. The other ecosystems stay at `0.1.0`.
+## [0.1.1] — Dart and Flutter Release (2026-12-26)
+
+Dart packages `0.1.1` (`openfood`, `openfood_off`, `openfood_usda`). The other
+ecosystems stay at `0.1.0`.
 
 ### Added
 
